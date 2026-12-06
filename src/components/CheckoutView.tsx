@@ -91,7 +91,7 @@ export const CheckoutView: React.FC = () => {
           applicationNumber: `VISBUY_${user.uid}_${Date.now()}`,
           customerName: customerName.trim(),
           customerEmail: customerEmail.trim(),
-          customerPhone: `${currentCountry.phonePrefix}${customerPhone.replace(/\\s+/g, '')}`,
+          customerPhone: `${currentCountry.phonePrefix}${customerPhone.replace(/\s+/g, '')}`,
           items: [{
             productId: item.product.id,
             name: item.product.name,

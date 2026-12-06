@@ -1,244 +1,98 @@
 import React, { useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
-import { X, ShieldCheck, CreditCard, Building2, Smartphone, CheckCircle2, Loader2, ArrowRight } from 'lucide-react';
+import { auth } from '../firebase';
+import { X, ShieldCheck, CreditCard, Loader2, ArrowRight, ExternalLink } from 'lucide-react';
 
 export const PaymentModal: React.FC = () => {
   const { paymentModal, closePaymentModal, currentCountry, formatPrice, toLocalAmount } = useVisbuy();
-  const [method, setMethod] = useState<'card' | 'transfer' | 'momo'>('card');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
-  const [cardNumber, setCardNumber] = useState('4084 0841 8291 0021');
-  const [cardExpiry, setCardExpiry] = useState('08/29');
-  const [cardCvv, setCardCvv] = useState('883');
-  const [mobileNumber, setMobileNumber] = useState('0803 123 4567');
+  const [authorizationUrl, setAuthorizationUrl] = useState('');
+  const [reference, setReference] = useState('');
+  const [error, setError] = useState('');
 
   if (!paymentModal.isOpen) return null;
-
-  const localAmount = toLocalAmount(paymentModal.amountUSD);
   const formattedAmount = formatPrice(paymentModal.amountUSD);
+  const isNigeriaPaystack = currentCountry.code === 'NG' && currentCountry.currencyCode === 'NGN';
 
-  const handleSimulatePayment = () => {
+  const initializePayment = async () => {
+    setError('');
+    const user = auth.currentUser;
+    if (!user) { setError('Please sign in before making payment.'); return; }
+    if (!isNigeriaPaystack) { setError('Live Paystack checkout is currently configured for Nigerian Naira only.'); return; }
+    const email = user.email;
+    if (!email) { setError('Your account needs a verified email address for Paystack checkout.'); return; }
     setIsProcessing(true);
-    setTimeout(() => {
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch('/api/payments/paystack/initialize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ amountNgn: Math.round(toLocalAmount(paymentModal.amountUSD)), email }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || 'Paystack could not start this payment.');
+      setAuthorizationUrl(result.authorizationUrl);
+      setReference(result.reference);
+      const popup = window.open(result.authorizationUrl, 'visbuy-paystack-checkout', 'popup,width=520,height=760');
+      if (!popup) setError('Your browser blocked the Paystack pop-up. Allow pop-ups for VISBUY, then tap Open Paystack Checkout.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Payment initialization failed.');
+    } finally {
       setIsProcessing(false);
-      setIsSuccess(true);
-      setTimeout(() => {
-        paymentModal.onSuccess();
-        setIsSuccess(false);
-        closePaymentModal();
-      }, 1500);
-    }, 1800);
+    }
+  };
+
+  const verifyPayment = async () => {
+    const user = auth.currentUser;
+    if (!user || !reference) return;
+    setIsProcessing(true); setError('');
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch('/api/payments/paystack/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ reference }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Paystack has not confirmed this payment yet.');
+      paymentModal.onSuccess();
+      closePaymentModal();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not verify payment.');
+    } finally { setIsProcessing(false); }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
       <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-        {/* Top brand header */}
         <div className="bg-[#0047FF] text-white px-6 py-5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img
-              src="/assets/aistudio/file_000000003fcc81f48a1417e03ba4b722_39cea0f0.png"
-              alt="VISBUY"
-              className="w-9 h-9 rounded-full bg-white p-0.5 object-cover"
-            />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold tracking-tight text-white font-display">VISBUY Secure Checkout</span>
-                <span className="text-[10px] bg-white/20 text-white px-1.5 py-0.5 rounded font-mono">
-                  {currentCountry.supportedGateways[0]}
-                </span>
-              </div>
-              <p className="text-xs text-blue-100">{paymentModal.paymentModeLabel}</p>
-            </div>
-          </div>
-          <button
-            onClick={closePaymentModal}
-            className="p-1.5 text-blue-100 hover:text-white rounded-lg hover:bg-white/10 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-3"><CreditCard className="w-8 h-8"/><div><div className="font-bold">VISBUY Secure Checkout</div><p className="text-xs text-blue-100">{paymentModal.paymentModeLabel}</p></div></div>
+          <button onClick={closePaymentModal} className="p-2 rounded-lg hover:bg-white/10"><X className="w-5 h-5"/></button>
         </div>
-
-        {/* Amount bar */}
-        <div className="bg-blue-50 px-6 py-3.5 border-b border-blue-100 flex items-center justify-between">
-          <div>
-            <div className="text-xs text-slate-500">Payable in {currentCountry.name} ({currentCountry.currencyCode})</div>
-            <div className="text-xl font-extrabold text-[#0047FF] font-mono tabular-nums">{formattedAmount}</div>
-          </div>
-          <div className="text-right text-xs text-slate-400">
-            Base: ${paymentModal.amountUSD.toFixed(2)} USD
-          </div>
+        <div className="bg-blue-50 px-6 py-4 border-b border-blue-100 flex justify-between items-center">
+          <div><div className="text-xs text-slate-500">Total payable ({currentCountry.currencyCode})</div><div className="text-2xl font-extrabold text-[#0047FF]">{formattedAmount}</div></div>
+          <span className="text-xs font-semibold text-slate-500">Paystack</span>
         </div>
-
-        {isSuccess ? (
-          <div className="p-8 text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto animate-bounce">
-              <CheckCircle2 className="w-10 h-10" />
-            </div>
-            <div>
-              <h3 className="text-xl font-bold text-slate-900 font-display">Transaction Verified!</h3>
-              <p className="text-sm text-slate-600 mt-1">
-                Your payment of {formattedAmount} has been verified and settled via {currentCountry.supportedGateways[0]}.
-              </p>
-            </div>
-            <p className="text-xs text-slate-400 font-mono">Reference: VIS-{Date.now().toString().slice(-8)}</p>
+        <div className="p-6 space-y-5">
+          <div className="rounded-xl border border-slate-200 p-4 space-y-2">
+            <div className="font-semibold text-slate-900">Secure card or bank payment</div>
+            <p className="text-sm text-slate-600">VISBUY will open Paystack's hosted checkout. Your card details and PIN are entered only on Paystack, never on this website.</p>
           </div>
-        ) : (
-          <div className="p-6 space-y-5">
-            {/* Payment Method Selector */}
-            <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setMethod('card')}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                  method === 'card'
-                    ? 'bg-white text-[#0047FF] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-                <span>Card</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMethod('transfer')}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                  method === 'transfer'
-                    ? 'bg-white text-[#0047FF] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Building2 className="w-3.5 h-3.5" />
-                <span>Bank Transfer</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMethod('momo')}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                  method === 'momo'
-                    ? 'bg-white text-[#0047FF] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Smartphone className="w-3.5 h-3.5" />
-                <span>Mobile Money</span>
-              </button>
-            </div>
-
-            {/* Method Details */}
-            {method === 'card' && (
-              <div className="space-y-3.5">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Card Number</label>
-                  <input
-                    type="text"
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl font-mono focus:ring-2 focus:ring-[#0047FF]/20 focus:border-[#0047FF] outline-hidden"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Expires</label>
-                    <input
-                      type="text"
-                      value={cardExpiry}
-                      onChange={(e) => setCardExpiry(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl font-mono focus:ring-2 focus:ring-[#0047FF]/20 focus:border-[#0047FF] outline-hidden"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">CVV</label>
-                    <input
-                      type="text"
-                      value={cardCvv}
-                      onChange={(e) => setCardCvv(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl font-mono focus:ring-2 focus:ring-[#0047FF]/20 focus:border-[#0047FF] outline-hidden"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {method === 'transfer' && (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                <div className="text-xs text-slate-600">
-                  Transfer exactly <strong className="text-[#0047FF] font-mono">{formattedAmount}</strong> to the generated dynamic virtual account below:
-                </div>
-                <div className="bg-white p-3 rounded-lg border border-slate-200 space-y-1.5">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Bank:</span>
-                    <span className="font-semibold text-slate-800">VISBUY / Providus Escrow</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Account Number:</span>
-                    <span className="font-mono font-bold text-slate-900 tracking-wider">9948201948</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Account Name:</span>
-                    <span className="font-medium text-slate-800">VISBUY Tech - {currentCountry.name}</span>
-                  </div>
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  Virtual account expires in 30 minutes. Auto-monitored by webhook listener.
-                </p>
-              </div>
-            )}
-
-            {method === 'momo' && (
-              <div className="space-y-3">
-                <div className="text-xs text-slate-600">
-                  Supported via M-Pesa, MTN MoMo, Airtel Money & Orange Money in {currentCountry.name}.
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Mobile Money Number ({currentCountry.phonePrefix})
-                  </label>
-                  <div className="flex gap-2">
-                    <span className="px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-mono text-slate-600 flex items-center">
-                      {currentCountry.phonePrefix}
-                    </span>
-                    <input
-                      type="text"
-                      value={mobileNumber}
-                      onChange={(e) => setMobileNumber(e.target.value)}
-                      className="flex-1 px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl font-mono focus:ring-2 focus:ring-[#0047FF]/20 focus:border-[#0047FF] outline-hidden"
-                    />
-                  </div>
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  A USSD prompt will be sent to your phone to enter your 4-digit PIN.
-                </p>
-              </div>
-            )}
-
-            {/* Action button */}
-            <button
-              onClick={handleSimulatePayment}
-              disabled={isProcessing}
-              className="w-full py-3.5 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white font-semibold rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
-            >
-              {isProcessing ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Verifying via {currentCountry.supportedGateways[0]}...</span>
-                </>
-              ) : (
-                <>
-                  <span>
-                    {method === 'transfer' ? 'I Have Completed the Transfer' : `Authorize ${formattedAmount}`}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
+          {error && <div className="rounded-lg bg-red-50 text-red-700 text-sm p-3">{error}</div>}
+          {!reference ? (
+            <button onClick={initializePayment} disabled={isProcessing || !isNigeriaPaystack} className="w-full py-3.5 px-4 bg-[#0047FF] text-white font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-50">
+              {isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : <><span>Continue to Paystack</span><ArrowRight className="w-4 h-4"/></>}
             </button>
-
-            <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>256-Bit Bank-Grade Encryption · PCI-DSS Level 1 Certified</span>
+          ) : (
+            <div className="space-y-3">
+              <button onClick={() => window.open(authorizationUrl, 'visbuy-paystack-checkout', 'popup,width=520,height=760')} className="w-full py-3 bg-slate-100 text-slate-800 rounded-xl font-semibold flex justify-center items-center gap-2"><ExternalLink className="w-4 h-4"/>Open Paystack Checkout</button>
+              <button onClick={verifyPayment} disabled={isProcessing} className="w-full py-3.5 bg-[#0047FF] text-white rounded-xl font-semibold flex justify-center items-center gap-2 disabled:opacity-60">{isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : 'I have paid — verify payment'}</button>
+              <p className="text-xs text-slate-500 text-center">Do not close this window. Return here after completing payment and tap verify.</p>
             </div>
-          </div>
-        )}
+          )}
+          {!isNigeriaPaystack && <p className="text-xs text-amber-700">Other currencies are not enabled for live payment yet. No simulated payment will be accepted.</p>}
+          <div className="flex justify-center items-center gap-2 text-xs text-slate-400"><ShieldCheck className="w-4 h-4 text-emerald-600"/>Payment confirmation is checked directly with Paystack.</div>
+        </div>
       </div>
     </div>
   );

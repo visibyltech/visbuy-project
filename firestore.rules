@@ -52,10 +52,25 @@ service cloud.firestore {
         allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
         allow create: if signedIn() && request.auth.uid == uid
           && request.resource.data.ownerUid == uid
-          && request.resource.data.paymentStatus != 'PAID';
+          && (
+            (request.resource.data.paymentStatus == 'PENDING'
+              && !('paymentReference' in request.resource.data))
+            ||
+            (request.resource.data.paymentStatus in ['PAID', 'SAVINGS_ESCROW']
+              && request.resource.data.paymentReference is string
+              && request.resource.data.paymentAmountKobo is int
+              && exists(/databases/$(database)/documents/paymentVerifications/$(request.resource.data.paymentReference))
+              && get(/databases/$(database)/documents/paymentVerifications/$(request.resource.data.paymentReference)).data.uid == uid
+              && get(/databases/$(database)/documents/paymentVerifications/$(request.resource.data.paymentReference)).data.amountKobo == request.resource.data.paymentAmountKobo
+              && get(/databases/$(database)/documents/paymentVerifications/$(request.resource.data.paymentReference)).data.status == 'success')
+          );
         allow update: if isAdmin();
         allow delete: if isSuperAdmin();
       }
+    }
+    match /paymentVerifications/{reference} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update, delete: if false;
     }
     match /osusuGroups/{groupId} {
       allow read: if true;

@@ -91,7 +91,7 @@ export const AdminDashboardView: React.FC = () => {
   const handleProductImageUpload = async (product: Product, file?: File) => {
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) { window.alert('Choose a JPEG, PNG, WebP or AVIF image.'); return; }
-    if (file.size > 8 * 1024 * 1024) { window.alert('Image must be 8 MB or smaller.'); return; }
+    if (file.size > 4 * 1024 * 1024) { window.alert('Image must be 4 MB or smaller.'); return; }
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in as an administrator.'); return; }
     setUploadingProductId(product.id);

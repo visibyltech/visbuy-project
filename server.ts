@@ -773,9 +773,9 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? fullTotalUSD * 0.30 : fullTotalUSD;
     const expectedKobo = Math.round(expectedUSD * country.exchangeRateToUSD) * 100;
     if (amountKobo !== expectedKobo) return res.status(409).json({ error: 'The checkout total changed or a reward discount is not supported by the verified payment quote. Refresh checkout and try again without rewards.' });
+    }
     if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
-    }
     }
     const reference = paystackReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'), paymentContext);
     const response = await fetch('https://api.paystack.co/transaction/initialize', {

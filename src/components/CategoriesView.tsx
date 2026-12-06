@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
-import { PRODUCTS } from '../data/products';
+import { PRODUCTS, Product } from '../data/products';
 import { ChevronRight } from 'lucide-react';
 
 type Group = { label: string; categories: string[] };
@@ -29,13 +31,22 @@ export const CategoriesView: React.FC = () => {
   const { setActiveView, setSelectedCategory, setSearchQuery } = useVisbuy();
   const [activeSide, setActiveSide] = useState('Home & Office');
   const [showAllGroups, setShowAllGroups] = useState(true);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>(PRODUCTS);
+  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
+    const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
+    setCatalogProducts((previous) => {
+      const merged = new Map(previous.map((product) => [product.id, product]));
+      saved.forEach((product) => merged.set(product.id, { ...merged.get(product.id), ...product }));
+      return Array.from(merged.values());
+    });
+  }, (error) => console.error('VISBUY categories catalog sync failed:', error)), []);
 
   const availableGroups = useMemo(() => GROUPS.map(group => ({
     ...group,
     categories: group.categories.filter(category =>
-      PRODUCTS.some(product => product.category === category)
+      catalogProducts.some(product => product.category === category)
     ),
-  })).filter(group => group.categories.length > 0), []);
+  })).filter(group => group.categories.length > 0), [catalogProducts]);
 
   const visibleGroups = showAllGroups
     ? availableGroups
@@ -49,7 +60,7 @@ export const CategoriesView: React.FC = () => {
   };
 
   const getCategoryImage = (category: string) => {
-    const product = PRODUCTS.find(item => item.category === category && item.images.length);
+    const product = catalogProducts.find(item => item.category === category && item.images.length);
     return product?.images.find(src => src.startsWith('http')) || product?.images[0] || '';
   };
 

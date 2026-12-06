@@ -1,4 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCTS, PRODUCT_CATEGORIES, Product } from '../data/products';
 import { ProductCard } from './ProductCard';
@@ -26,8 +28,17 @@ const ProductRail: React.FC<{ title: string; products: Product[]; subtitle?: str
 export const MarketplaceView: React.FC = () => {
   const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, sortBy, setSortBy, setActiveView } = useVisbuy();
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'bnpl' | 'saveToBuy' | 'osusu'>('all');
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>(PRODUCTS);
+  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
+    const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
+    setCatalogProducts((previous) => {
+      const merged = new Map(previous.map((product) => [product.id, product]));
+      saved.forEach((product) => merged.set(product.id, { ...merged.get(product.id), ...product }));
+      return Array.from(merged.values());
+    });
+  }, (error) => console.error('VISBUY marketplace catalog sync failed:', error)), []);
 
-  const filteredProducts = useMemo(() => PRODUCTS.filter((p) => {
+  const filteredProducts = useMemo(() => catalogProducts.filter((p) => {
     const matchesSearch = searchQuery === '' || p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.brand.toLowerCase().includes(searchQuery.toLowerCase()) || p.category.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCat = selectedCategory === 'All Categories' || p.category === selectedCategory;
     const matchesPayment = paymentFilter === 'all' || (paymentFilter === 'bnpl' && p.paymentOptions.bnpl) || (paymentFilter === 'saveToBuy' && p.paymentOptions.saveToBuy) || (paymentFilter === 'osusu' && p.paymentOptions.osusu);
@@ -37,7 +48,7 @@ export const MarketplaceView: React.FC = () => {
     if (sortBy === 'price-desc') return b.basePriceUSD - a.basePriceUSD;
     if (sortBy === 'rating') return b.rating - a.rating;
     return (Number(b.isFeatured) - Number(a.isFeatured)) || (Number(b.isPopular) - Number(a.isPopular));
-  }), [searchQuery, selectedCategory, paymentFilter, sortBy]);
+  }), [catalogProducts, searchQuery, selectedCategory, paymentFilter, sortBy]);
 
   const categoryItems = PRODUCT_CATEGORIES.filter(category => category !== 'All Categories').map(category => ({
     name: category,

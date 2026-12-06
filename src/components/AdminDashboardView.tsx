@@ -130,6 +130,7 @@ export const AdminDashboardView: React.FC = () => {
   if (adminAccess !== 'granted') return <div className="max-w-xl mx-auto p-10 text-center space-y-3"><Shield className="w-10 h-10 mx-auto text-red-500"/><h2 className="text-xl font-bold">Administrator access required</h2><p className="text-sm text-slate-600">Sign in with an account that has been granted VISBUY administrator access.</p></div>;
 
   const totalGMV_USD = orders.reduce((sum, order) => sum + (order.paymentStatus === 'PAID' ? order.totalUSD : 0), 0);
+  const paymentModeCount = (mode: string) => orders.filter((order) => order.items.some((item) => item.selectedPaymentMode === mode)).length;
   const activeOsusuVolumeUSD = osusuGroups.reduce((sum, g) => sum + g.totalPriceUSD, 0);
   const lockedRentSavingsUSD = rentSavingsTargets.reduce((sum, t) => sum + t.savedAmountUSD, 0);
 
@@ -285,19 +286,19 @@ export const AdminDashboardView: React.FC = () => {
               <div className="space-y-2.5 text-xs text-slate-600">
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
                   <span>Pay Now (Card / Transfers):</span>
-                  <strong className="text-slate-900 font-mono">42% of volume</strong>
+                  <strong className="text-slate-900 font-mono">{paymentModeCount('payNow')} orders</strong>
                 </div>
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
                   <span>Buy with Osusu (Group Purchasing):</span>
-                  <strong className="text-blue-700 font-mono">26% of volume</strong>
+                  <strong className="text-blue-700 font-mono">{paymentModeCount('osusu')} orders</strong>
                 </div>
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
                   <span>Save to Buy (30% Deposit Layaway):</span>
-                  <strong className="text-emerald-700 font-mono">19% of volume</strong>
+                  <strong className="text-emerald-700 font-mono">{paymentModeCount('saveToBuy')} orders</strong>
                 </div>
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
                   <span>Buy Now, Pay Later (BNPL Installments):</span>
-                  <strong className="text-indigo-700 font-mono">13% of volume</strong>
+                  <strong className="text-indigo-700 font-mono">{paymentModeCount('bnpl')} orders</strong>
                 </div>
               </div>
             </div>

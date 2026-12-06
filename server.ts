@@ -705,7 +705,7 @@ function getVerifiedPaymentFirestore() {
   try { serviceAccount = JSON.parse(raw); } catch { throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.'); }
   if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) throw new Error('Firebase service-account JSON is missing project_id, client_email or private_key.');
   const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin')
-    || initializeAdminApp({ credential: cert({ projectId: serviceAccount.project_id, clientEmail: serviceAccount.client_email, privateKey: String(serviceAccount.private_key).replace(/\\\\n/g, '\\n') }) }, 'visbuy-admin');
+    || initializeAdminApp({ credential: cert({ projectId: serviceAccount.project_id, clientEmail: serviceAccount.client_email, privateKey: String(serviceAccount.private_key).replace(/\\n/g, '\n') }) }, 'visbuy-admin');
   return getAdminFirestore(app);
 }
 
@@ -759,7 +759,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     const taxUSD = subtotalUSD * country.taxRatePercent / 100;
     const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;
     const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? fullTotalUSD * 0.30 : fullTotalUSD;
-    const expectedKobo = Math.round(expectedUSD * country.exchangeRateToUSD * 100);
+    const expectedKobo = Math.round(expectedUSD * country.exchangeRateToUSD) * 100;
     if (amountKobo !== expectedKobo) return res.status(409).json({ error: 'The checkout total changed or a reward discount is not supported by the verified payment quote. Refresh checkout and try again without rewards.' });
     if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });

@@ -126,10 +126,7 @@ interface VisbuyContextType {
     const uid = auth.currentUser?.uid; if (!uid) return;
     rentSavingsTargets.forEach((target) => void setDoc(doc(db, 'users', uid, 'rentSavingsTargets', target.id), target, { merge: true }).catch((error) => console.error(error)));
   }, [rentSavingsTargets]);
-  useEffect(() => {
-    const uid = auth.currentUser?.uid; if (!uid) return;
-    if (rewardsWallet.userId === uid) void setDoc(doc(db, 'users', uid, 'wallets', 'rewards'), rewardsWallet, { merge: true }).catch((error) => console.error(error));
-  }, [rewardsWallet]);
+  // Rewards wallet is read-only in the client; only trusted payment/rewards processing may change balances.
   useEffect(() => {
     const uid = auth.currentUser?.uid; if (!uid) return;
     notifications.forEach((notification) => void setDoc(doc(db, 'users', uid, 'notifications', notification.id), notification, { merge: true }).catch((error) => console.error(error)));

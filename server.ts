@@ -616,9 +616,15 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
       } catch { /* try next JSON-LD block */ }
     }
     const meta = (property: string) => {
-      const tags = Array.from(html.matchAll(/<meta\\b[^>]*>/gi)).map((match) => match[0]);
-      const tag = tags.find((entry) => new RegExp("(?:property|name)=[\\\"']" + property + "[\\\"']", 'i').test(entry));
-      const contentMatch = tag?.match(new RegExp("content=[\\\"']([^\\\"']+)[\\\"']", 'i'));
+      const tags = Array.from(html.matchAll(/<meta\b[^>]*>/gi)).map((match) => match[0]);
+      const tag = tags.find((entry) => {
+        const lower = entry.toLowerCase();
+        return lower.includes('property="' + property.toLowerCase() + '"')
+          || lower.includes("property='" + property.toLowerCase() + "'")
+          || lower.includes('name="' + property.toLowerCase() + '"')
+          || lower.includes("name='" + property.toLowerCase() + "'");
+      });
+      const contentMatch = tag?.match(/\bcontent=["']([^"']+)["']/i);
       return contentMatch?.[1]?.replace(/&amp;/g, '&').replace(/&quot;/g, '"') || '';
     };
     const name = String(product?.name || meta('og:title')).trim();

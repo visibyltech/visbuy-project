@@ -538,27 +538,10 @@ app.get('/api/credably/status/:reference', requireAuth, async (req: AuthedReques
 });
 
 // Credibly BNPL Webhook Callback
-app.post('/api/webhooks/credably', (req: Request, res: Response) => {
-  const apiKey = process.env.CREDABLY_API_KEY;
-  if (!apiKey) {
-    res.status(503).json({ error: 'CREDABLY_API_KEY not configured' });
-    return;
-  }
-  const authSig = req.headers['x-credibly-signature'];
-  if (typeof authSig !== 'string' || !authSig.trim()) {
-    res.status(401).json({ error: 'Missing Credibly webhook signature' });
-    return;
-  }
-  const body = req.body as { reference?: string; status?: string };
-  if (body?.reference && body?.status) {
-    webhookEvents.unshift({
-      event: `credibly.${body.status}`,
-      reference: String(body.reference),
-      receivedAt: new Date().toISOString(),
-    });
-    if (webhookEvents.length > 100) webhookEvents.pop();
-  }
-  res.status(200).json({ received: true });
+app.post('/api/webhooks/credably', (_req: Request, res: Response) => {
+  // Do not trust a caller merely because it supplied a signature header.
+  // Verify installment status server-to-server using /api/credably/status/:reference.
+  return res.status(501).json({ error: 'Credably webhook signature verification is not enabled. Use the authenticated live status endpoint.' });
 });
 
 
@@ -610,17 +593,17 @@ app.get('/api/products', (req: Request, res: Response) => {
 
 
 function paystackReference(uid: string, amountKobo: number, nonce: string) {
-  const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce })).toString('base64url');
-  const signature = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(payload).digest('base64url');
+  const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce })).toString('hex');
+  const signature = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(payload).digest('hex');
   return `vb_${payload}_${signature}`;
 }
 function readPaystackReference(reference: string) {
-  const parts = reference.split('_');
-  if (parts.length !== 3 || parts[0] !== 'vb') throw new Error('Invalid payment reference');
+  const parts = reference.match(/^vb_([a-f0-9]+)_([a-f0-9]{64})$/i);
+  if (!parts) throw new Error('Invalid payment reference');
   const expected = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(parts[1]).digest();
-  const actual = Buffer.from(parts[2], 'base64url');
+  const actual = Buffer.from(parts[2], 'hex');
   if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) throw new Error('Invalid payment reference signature');
-  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  const payload = JSON.parse(Buffer.from(parts[1], 'hex').toString('utf8'));
   if (!payload.uid || !Number.isSafeInteger(payload.amountKobo) || payload.amountKobo <= 0) throw new Error('Invalid payment reference payload');
   return payload as { uid: string; amountKobo: number; nonce: string };
 }

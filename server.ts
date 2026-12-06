@@ -565,6 +565,81 @@ app.get('/api/countries', (_req: Request, res: Response) => {
   });
 });
 
+
+app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== 'talk2visibyl@gmail.com') {
+    return res.status(403).json({ error: 'Only the verified VISBUY super administrator can import products.' });
+  }
+  const rawUrl = String(req.body?.url || '').trim();
+  let parsed: URL;
+  try { parsed = new URL(rawUrl); } catch { return res.status(400).json({ error: 'Enter a valid Jumia Nigeria product URL.' }); }
+  if (parsed.protocol !== 'https:' || !['jumia.com.ng', 'www.jumia.com.ng'].includes(parsed.hostname)) {
+    return res.status(400).json({ error: 'Only public product pages on jumia.com.ng are supported.' });
+  }
+  try {
+    const page = await fetch(parsed.toString(), {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VISBUYProductImporter/1.0)', Accept: 'text/html,application/xhtml+xml' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(15000),
+    });
+    const finalUrl = new URL(page.url);
+    if (!['jumia.com.ng', 'www.jumia.com.ng'].includes(finalUrl.hostname)) return res.status(400).json({ error: 'Jumia redirected to an unsupported domain.' });
+    if (!page.ok) return res.status(502).json({ error: 'Jumia returned HTTP ' + page.status + '. The page may block automated imports; try a different public product page.' });
+    const html = await page.text();
+    const scripts = Array.from(html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi));
+    const flatten = (value: any): any[] => Array.isArray(value) ? value.flatMap(flatten) : value && typeof value === 'object' ? [value, ...Object.values(value).flatMap(flatten)] : [];
+    let product: any = null;
+    for (const match of scripts) {
+      try {
+        const parsedJson = JSON.parse(match[1].replace(/&quot;/g, '"'));
+        product = flatten(parsedJson).find((entry) => {
+          const type = entry['@type'];
+          return type === 'Product' || (Array.isArray(type) && type.includes('Product'));
+        });
+        if (product) break;
+      } catch { /* try next JSON-LD block */ }
+    }
+    const meta = (property: string) => {
+      const tag = html.match(new RegExp('<meta[^>]+(?:property|name)=["\\']' + property + '["\\'][^>]+content=["\\']([^"\\']+)["\\'][^>]*>', 'i'))
+        || html.match(new RegExp('<meta[^>]+content=["\\']([^"\\']+)["\\'][^>]+(?:property|name)=["\\']' + property + '["\\'][^>]*>', 'i'));
+      return tag?.[1]?.replace(/&amp;/g, '&').replace(/&quot;/g, '"') || '';
+    };
+    const name = String(product?.name || meta('og:title')).trim();
+    const description = String(product?.description || meta('og:description') || name).trim();
+    const imageValue = product?.image || meta('og:image');
+    const image = Array.isArray(imageValue) ? imageValue[0] : typeof imageValue === 'object' ? imageValue?.url : imageValue;
+    const priceRaw = product?.offers?.price || product?.offers?.lowPrice || html.match(/"price"\s*:\s*"?([0-9,.]+)"?/)?.[1];
+    const priceNgn = Number(String(priceRaw || '').replace(/,/g, ''));
+    if (!name || !image || !Number.isFinite(priceNgn) || priceNgn <= 0) {
+      return res.status(422).json({ error: 'Jumia did not expose a usable product title, image and price in its public page data. This page needs manual product entry.' });
+    }
+    const categoryText = String(product?.category || '').toLowerCase();
+    const titleText = name.toLowerCase();
+    let category = 'Electronics & Audio';
+    if (/phone|iphone|samsung galaxy|tablet/.test(titleText)) category = 'Phones & Tablets';
+    else if (/laptop|macbook|computer/.test(titleText)) category = 'Computers & Laptops';
+    else if (/fridge|refrigerator|freezer|washing machine|microwave|blender|air conditioner/.test(titleText)) category = 'Home Appliances';
+    else if (/fashion|shoe|shirt|dress|bag/.test(categoryText + ' ' + titleText)) category = 'Fashion & Shoes';
+    else if (/beauty|hair|wig|skincare/.test(categoryText + ' ' + titleText)) category = 'Beauty & Care';
+    else if (/food|grocery/.test(categoryText)) category = 'Groceries';
+    const nigeria = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG');
+    const exchangeRate = Number(nigeria?.exchangeRateToUSD || 1500);
+    const brand = String(product?.brand?.name || product?.brand || name.split(' ')[0]).trim();
+    const imported = {
+      id: 'jumia-' + crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0, 14),
+      name, brand, category, basePriceUSD: Number((priceNgn / exchangeRate).toFixed(2)),
+      rating: Number(product?.aggregateRating?.ratingValue || 0), ratingCount: Number(product?.aggregateRating?.reviewCount || 0),
+      stockCount: 0, images: [String(image)], description,
+      specifications: { Source: 'Jumia Nigeria', SourceUrl: finalUrl.toString(), ImportedAt: new Date().toISOString(), OriginalPriceNGN: String(priceNgn) },
+      paymentOptions: { payNow: true, bnpl: false, saveToBuy: true, osusu: true },
+      saveToBuyMinDepositPercent: 30, isFeatured: false, isPopular: false,
+    };
+    return res.json({ success: true, product: imported, sourcePriceNgn: priceNgn, sourceUrl: finalUrl.toString(), note: 'Review product details, price, stock and image rights before publishing.' });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not retrieve the Jumia product page.' });
+  }
+});
+
 // API: Products Catalog
 app.get('/api/products', (req: Request, res: Response) => {
   const { category, search, paymentMode } = req.query;

@@ -40,16 +40,18 @@ export const OsusuHubView: React.FC = () => {
   const [newFrequency, setNewFrequency] = useState<'weekly' | 'monthly'>('monthly');
 
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
+  const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING' && group.members.length < group.maxMembers);
 
   const handleCreateGroup = (e: React.FormEvent) => {
     e.preventDefault();
     const product = PRODUCTS.find((p) => p.id === newProductId) || PRODUCTS[0];
-    const created = createOsusuGroup({
+    let created;
+    try { created = createOsusuGroup({
       productId: product.id,
       title: `${product.brand} ${product.name.slice(0, 22)} Circle`,
       maxMembers: newGroupSize,
       frequency: newFrequency,
-    });
+    }); } catch (error) { window.alert(error instanceof Error ? error.message : 'Please sign in to create a group.'); return; }
     setIsCreateModalOpen(false);
     setSelectedGroupId(created.id);
     setActiveTab('dashboard');
@@ -140,7 +142,7 @@ export const OsusuHubView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {osusuGroups.map((group) => {
+            {availableGroups.map((group) => {
               const spacesLeft = group.maxMembers - group.members.length;
               const product = PRODUCTS.find((p) => p.id === group.productId);
               return (
@@ -233,6 +235,7 @@ export const OsusuHubView: React.FC = () => {
                 </div>
               );
             })}
+            {availableGroups.length === 0 && <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center"><Users2 className="w-9 h-9 mx-auto text-slate-400 mb-3"/><h3 className="font-bold text-slate-900">No open Osusu groups yet</h3><p className="text-sm text-slate-500 mt-1">New product and electronics circles will appear here as soon as they are published.</p><button onClick={() => setIsCreateModalOpen(true)} className="mt-4 px-4 py-2 rounded-xl bg-[#0047FF] text-white text-sm font-semibold">Create a group</button></div>}
           </div>
         </div>
       )}
@@ -376,7 +379,8 @@ export const OsusuHubView: React.FC = () => {
                   </div>
                   <button
                     onClick={() => {
-                      const nextPos = selectedGroup.members.length + 1;
+                      const nextPos = Array.from({ length: selectedGroup.maxMembers }, (_, index) => index + 1).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
+                      if (!nextPos) { window.alert('This group is full.'); return; }
                       openPaymentModal(
                         `Join ${selectedGroup.title}`,
                         selectedGroup.contributionPerCycleUSD,

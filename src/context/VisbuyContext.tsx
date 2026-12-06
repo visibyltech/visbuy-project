@@ -449,7 +449,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const createSaveToBuyPlan = (product: Product, initialDepositUSD: number, frequency: 'weekly' | 'monthly') => {
     const newPlan: SaveToBuyPlan = {
       id: `save-${Date.now()}`,
-      userId: 'current-user',
+      userId: auth.currentUser?.uid || '',
       productId: product.id,
       productName: product.name,
       productImage: product.images[0],
@@ -566,7 +566,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const createRentSavingsTarget = (target: Partial<RentSavingsTarget>) => {
     const newTarget: RentSavingsTarget = {
       id: `rent-${Date.now()}`,
-      userId: 'current-user',
+      userId: auth.currentUser?.uid || '',
       title: target.title || 'Apartment Rent Target',
       city: target.city || currentCountry.majorCities[0] || 'Capital City',
       countryCode: target.countryCode || currentCountry.code,

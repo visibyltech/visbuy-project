@@ -608,12 +608,34 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const name = String(product?.name || meta('og:title')).trim();
     const description = String(product?.description || meta('og:description') || name).trim();
     const imageValue = product?.image || meta('og:image');
-    const image = Array.isArray(imageValue) ? imageValue[0] : typeof imageValue === 'object' ? imageValue?.url : imageValue;
+    let image = Array.isArray(imageValue) ? imageValue[0] : typeof imageValue === 'object' ? imageValue?.url : imageValue;
     const priceRaw = product?.offers?.price || product?.offers?.lowPrice || html.match(/"price"\s*:\s*"?([0-9,.]+)"?/)?.[1];
     const priceNgn = Number(String(priceRaw || '').replace(/,/g, ''));
     if (!name || !image || !Number.isFinite(priceNgn) || priceNgn <= 0) {
       return res.status(422).json({ error: 'Jumia did not expose a usable product title, image and price in its public page data. This page needs manual product entry.' });
     }
+    // Copy the product image into the merchant's R2 bucket instead of hotlinking Jumia.
+    const imageUrl = new URL(String(image));
+    if (imageUrl.protocol !== 'https:' || !imageUrl.hostname.endsWith('.jumia.is')) {
+      return res.status(422).json({ error: 'Jumia did not provide a supported secure product image URL.' });
+    }
+    const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
+    if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) {
+      return res.status(503).json({ error: 'Configure Cloudflare R2 before importing Jumia product images.' });
+    }
+    const imageResponse = await fetch(imageUrl.toString(), { signal: AbortSignal.timeout(15000), redirect: 'follow' });
+    const finalImageUrl = new URL(imageResponse.url);
+    if (!imageResponse.ok || finalImageUrl.protocol !== 'https:' || !finalImageUrl.hostname.endsWith('.jumia.is')) {
+      return res.status(502).json({ error: 'Could not securely retrieve the Jumia product image.' });
+    }
+    const imageType = (imageResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(imageType)) return res.status(422).json({ error: 'Jumia product image is not a supported image format.' });
+    const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
+    if (imageBytes.length === 0 || imageBytes.length > 8 * 1024 * 1024) return res.status(422).json({ error: 'Jumia product image is empty or larger than 8 MB.' });
+    const imageKey = 'catalog/jumia-' + crypto.createHash('sha1').update(finalUrl.toString()).digest('hex') + '.' + imageType.split('/')[1];
+    const r2 = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
+    await r2.send(new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: imageKey, Body: imageBytes, ContentType: imageType }));
+    image = R2_PUBLIC_URL.replace(/\\/+$/, '') + '/' + imageKey;
     const categoryText = String(product?.category || '').toLowerCase();
     const titleText = name.toLowerCase();
     let category = 'Electronics & Audio';

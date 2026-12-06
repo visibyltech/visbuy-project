@@ -579,7 +579,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
   try {
     const page = await fetch(parsed.toString(), {
       headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VISBUYProductImporter/1.0)', Accept: 'text/html,application/xhtml+xml' },
-      redirect: 'follow',
+      redirect: 'error',
       signal: AbortSignal.timeout(15000),
     });
     const finalUrl = new URL(page.url);
@@ -623,7 +623,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) {
       return res.status(503).json({ error: 'Configure Cloudflare R2 before importing Jumia product images.' });
     }
-    const imageResponse = await fetch(imageUrl.toString(), { signal: AbortSignal.timeout(15000), redirect: 'follow' });
+    const imageResponse = await fetch(imageUrl.toString(), { signal: AbortSignal.timeout(15000), redirect: 'error' });
     const finalImageUrl = new URL(imageResponse.url);
     if (!imageResponse.ok || finalImageUrl.protocol !== 'https:' || !finalImageUrl.hostname.endsWith('.jumia.is')) {
       return res.status(502).json({ error: 'Could not securely retrieve the Jumia product image.' });
@@ -752,7 +752,7 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
 });
 
 // Authenticated Cloudflare R2 uploads: browser receives a short-lived signed PUT URL, never R2 credentials.
-app.post('/api/storage/r2/upload', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], limit: '8mb' }), async (req: AuthedRequest, res: Response) => {
+app.post('/api/storage/r2/upload', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], limit: '4mb' }), async (req: AuthedRequest, res: Response) => {
   const superAdminEmail = 'talk2visibyl@gmail.com';
   if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== superAdminEmail) return res.status(403).json({ error: 'Only the verified VISBUY super administrator can upload catalog assets.' });
   const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;

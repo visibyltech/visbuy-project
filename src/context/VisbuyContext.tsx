@@ -149,7 +149,7 @@ interface VisbuyContextType {
     title: string;
     amountUSD: number;
     paymentModeLabel: string;
-    paymentContext?: { cartItems: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod: string; paymentMode: string };
+    paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; osusuGroupId?: string; osusuPosition?: number };
     onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   };
   openPaymentModal: (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void) => void;

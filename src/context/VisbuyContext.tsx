@@ -377,7 +377,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           avatar: '',
           countryCode: currentCountry.code,
           allocationPosition: position,
-          paymentStatus: 'PAID',
+          paymentStatus: orderData.paymentStatus || 'PAID',
           deliveryStatus: 'AWAITING_CYCLE',
           joinedAt: new Date().toISOString(),
         };
@@ -736,7 +736,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     setOrders((prev) => [newOrder, ...prev]);
     const activeUser = auth.currentUser;
-    if (activeUser) void setDoc(doc(db, 'users', activeUser.uid, 'orders', newOrder.id), { ...newOrder, ownerUid: activeUser.uid, createdAt: new Date().toISOString() }).catch((error) => console.error('VISBUY order save failed:', error));
+    if (activeUser && newOrder.paymentStatus !== 'PAID') void setDoc(doc(db, 'users', activeUser.uid, 'orders', newOrder.id), { ...newOrder, ownerUid: activeUser.uid, createdAt: new Date().toISOString() }).catch((error) => console.error('VISBUY order save failed:', error));
     setLastPlacedOrder(newOrder);
     clearCart();
 

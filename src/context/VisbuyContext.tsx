@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, collectionGroup, doc, getDoc, onSnapshot, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
@@ -216,6 +216,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [notifications, setNotifications] = useState<VisbuyNotification[]>([]);
 
   // User-owned financial plans, wallet and notifications are synchronized with Firestore.
+  const persistedSnapshots = useRef<Record<string, string>>({});
   useEffect(() => {
     let subscriptions: Array<() => void> = [];
     const stopAuth = onAuthStateChanged(auth, (user) => {
@@ -228,10 +229,26 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return;
       }
       const base = (name: string) => collection(db, 'users', user.uid, name);
-      subscriptions.push(onSnapshot(base('saveToBuyPlans'), (snap) => setSaveToBuyPlans(snap.docs.map((entry) => entry.data() as SaveToBuyPlan))));
-      subscriptions.push(onSnapshot(base('bnplPlans'), (snap) => setBnplPlans(snap.docs.map((entry) => entry.data() as BNPLPlan))));
-      subscriptions.push(onSnapshot(base('rentSavingsTargets'), (snap) => setRentSavingsTargets(snap.docs.map((entry) => entry.data() as RentSavingsTarget))));
-      subscriptions.push(onSnapshot(base('notifications'), (snap) => setNotifications(snap.docs.map((entry) => entry.data() as VisbuyNotification))));
+      subscriptions.push(onSnapshot(base('saveToBuyPlans'), (snap) => {
+        const rows = snap.docs.map((entry) => entry.data() as SaveToBuyPlan);
+        persistedSnapshots.current.saveToBuyPlans = JSON.stringify(rows);
+        setSaveToBuyPlans(rows);
+      }));
+      subscriptions.push(onSnapshot(base('bnplPlans'), (snap) => {
+        const rows = snap.docs.map((entry) => entry.data() as BNPLPlan);
+        persistedSnapshots.current.bnplPlans = JSON.stringify(rows);
+        setBnplPlans(rows);
+      }));
+      subscriptions.push(onSnapshot(base('rentSavingsTargets'), (snap) => {
+        const rows = snap.docs.map((entry) => entry.data() as RentSavingsTarget);
+        persistedSnapshots.current.rentSavingsTargets = JSON.stringify(rows);
+        setRentSavingsTargets(rows);
+      }));
+      subscriptions.push(onSnapshot(base('notifications'), (snap) => {
+        const rows = snap.docs.map((entry) => entry.data() as VisbuyNotification);
+        persistedSnapshots.current.notifications = JSON.stringify(rows);
+        setNotifications(rows);
+      }));
       subscriptions.push(onSnapshot(doc(db, 'users', user.uid, 'wallets', 'rewards'), (snap) => {
         if (snap.exists()) setRewardsWallet(snap.data() as RewardsWallet);
         else setRewardsWallet({ userId: user.uid, pointsBalance: 0, equivalentUSD: 0, lifetimeEarnedUSD: 0, transactions: [] });
@@ -243,21 +260,33 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Persist state changes under the authenticated account; no demo records are seeded.
   useEffect(() => {
     const uid = auth.currentUser?.uid; if (!uid) return;
+    const serialized = JSON.stringify(saveToBuyPlans);
+    if (persistedSnapshots.current.saveToBuyPlans === serialized) return;
+    persistedSnapshots.current.saveToBuyPlans = serialized;
     saveToBuyPlans.forEach((plan) => void setDoc(doc(db, 'users', uid, 'saveToBuyPlans', plan.id), plan, { merge: true }).catch((error) => console.error(error)));
-  }, [saveToBuyPlans]);
+  }, [saveToBuyPlans]);;
   useEffect(() => {
     const uid = auth.currentUser?.uid; if (!uid) return;
+    const serialized = JSON.stringify(bnplPlans);
+    if (persistedSnapshots.current.bnplPlans === serialized) return;
+    persistedSnapshots.current.bnplPlans = serialized;
     bnplPlans.forEach((plan) => void setDoc(doc(db, 'users', uid, 'bnplPlans', plan.id), plan, { merge: true }).catch((error) => console.error(error)));
-  }, [bnplPlans]);
+  }, [bnplPlans]);;
   useEffect(() => {
     const uid = auth.currentUser?.uid; if (!uid) return;
+    const serialized = JSON.stringify(rentSavingsTargets);
+    if (persistedSnapshots.current.rentSavingsTargets === serialized) return;
+    persistedSnapshots.current.rentSavingsTargets = serialized;
     rentSavingsTargets.forEach((target) => void setDoc(doc(db, 'users', uid, 'rentSavingsTargets', target.id), target, { merge: true }).catch((error) => console.error(error)));
-  }, [rentSavingsTargets]);
+  }, [rentSavingsTargets]);;
   // Rewards wallet is read-only in the client; only trusted payment/rewards processing may change balances.
   useEffect(() => {
     const uid = auth.currentUser?.uid; if (!uid) return;
+    const serialized = JSON.stringify(notifications);
+    if (persistedSnapshots.current.notifications === serialized) return;
+    persistedSnapshots.current.notifications = serialized;
     notifications.forEach((notification) => void setDoc(doc(db, 'users', uid, 'notifications', notification.id), notification, { merge: true }).catch((error) => console.error(error)));
-  }, [notifications]);
+  }, [notifications]);;
 
 
 

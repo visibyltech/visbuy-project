@@ -45,7 +45,7 @@ export const Navbar: React.FC = () => {
 
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center gap-3">
           <button onClick={goHome} className="flex items-center gap-2 shrink-0 text-left">
-            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#0757ee] to-[#082d86] text-white flex items-center justify-center font-black text-lg shadow-sm">V</span>
+            <img src="/assets/aistudio/file_000000003fcc81f48a1417e03ba4b722_39cea0f0.png" alt="VISBUY logo" className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-contain bg-white" />
             <span className="leading-none"><span className="block text-lg sm:text-xl font-black tracking-tight text-[#09285c]">VISBUY</span><span className="block mt-1 text-[8px] sm:text-[9px] tracking-[0.2em] font-bold text-[#1768df]">SHOP SMART</span></span>
           </button>
 

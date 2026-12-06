@@ -284,6 +284,17 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
   const appRef = applicationNumber || `VISBUY_${req.auth!.uid}_${Date.now()}`;
   if (!Number.isFinite(Number(item.unitPriceNgn)) || Number(item.unitPriceNgn) <= 0) { res.status(400).json({ error: 'Invalid product amount.' }); return; }
   try {
+    const paymentDb = getVerifiedPaymentFirestore();
+    const savedProduct = await paymentDb.collection('products').doc(String(item.productId)).get();
+    const catalogProduct = savedProduct.exists ? savedProduct.data() : PRODUCTS.find((product) => product.id === item.productId);
+    const authoritativePrice = Number(catalogProduct?.basePriceUSD);
+    const nigeria = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')!;
+    const authoritativeNgn = Math.round(authoritativePrice * nigeria.exchangeRateToUSD);
+    if (!catalogProduct || !Number.isFinite(authoritativePrice) || authoritativePrice <= 0
+      || Number(item.unitPriceNgn) !== authoritativeNgn
+      || String(item.name).trim() !== String(catalogProduct.name).trim()) {
+      return res.status(409).json({ error: 'The product price or details changed. Refresh the product page and try again.' });
+    }
     const validatedBase = validateExternalHttpsUrl(baseUrl, ['api.credably.ng']);
     const origin = validatedBase.origin;
 

@@ -188,7 +188,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
           countryCode: 'NG',
           allocationPosition: 1,
-          paymentStatus: orderData.paymentStatus || 'PAID',
+          paymentStatus: 'PAID',
           deliveryStatus: 'DELIVERED',
           joinedAt: 'Oct 01, 2026',
         },

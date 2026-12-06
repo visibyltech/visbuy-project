@@ -387,7 +387,8 @@ export const OsusuHubView: React.FC = () => {
                         `Join ${selectedGroup.title}`,
                         selectedGroup.contributionPerCycleUSD,
                         `Osusu Slot #${nextPos} Contribution`,
-                        () => joinOsusuGroup(selectedGroup.id, nextPos)
+                        () => {},
+                        { countryCode: selectedGroup.countryCode, paymentMode: 'osusu', osusuGroupId: selectedGroup.id, osusuPosition: nextPos }
                       );
                     }}
                     className="py-1.5 px-3 bg-[#0047FF] text-white rounded-lg text-xs font-semibold hover:bg-[#0036cc] transition-colors"

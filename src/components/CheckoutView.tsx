@@ -81,6 +81,10 @@ export const CheckoutView: React.FC = () => {
     try {
       const token = await user.getIdToken();
       const item = cart[0];
+      const phoneDigits = customerPhone.replace(/\D/g, '');
+      const countryPrefixDigits = currentCountry.phonePrefix.replace(/\D/g, '');
+      const nationalPhone = phoneDigits.startsWith(countryPrefixDigits) ? phoneDigits.slice(countryPrefixDigits.length) : phoneDigits.replace(/^0+/, '');
+      const normalizedPhone = `+${countryPrefixDigits}${nationalPhone}`;
       const response = await fetch('/api/credably/apply', {
         method: 'POST',
         headers: {
@@ -91,7 +95,7 @@ export const CheckoutView: React.FC = () => {
           applicationNumber: `VISBUY_${user.uid}_${Date.now()}`,
           customerName: customerName.trim(),
           customerEmail: customerEmail.trim(),
-          customerPhone: `${currentCountry.phonePrefix}${customerPhone.replace(/\s+/g, '')}`,
+          customerPhone: normalizedPhone,
           items: [{
             productId: item.product.id,
             name: item.product.name,

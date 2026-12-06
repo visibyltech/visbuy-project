@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { fileURLToPath } from 'url';
 import { ALL_54_AFRICAN_COUNTRIES } from './src/data/africanCountries';
 import { PRODUCTS } from './src/data/products';
@@ -10,6 +12,12 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+
+// Firebase project identity used when validating Firebase ID tokens.
+const firebaseConfig = {
+  projectId: process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || 'visbuy-3d76d',
+};
+
 
 app.use(express.json());
 
@@ -271,7 +279,8 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
     return;
   }
 
-  const appRef = applicationNumber || `BNPL_${Date.now()}`;
+  const appRef = applicationNumber || `VISBUY_${req.auth!.uid}_${Date.now()}`;
+  if (!Number.isFinite(Number(item.unitPriceNgn)) || Number(item.unitPriceNgn) <= 0) { res.status(400).json({ error: 'Invalid product amount.' }); return; }
   try {
     const validatedBase = validateExternalHttpsUrl(baseUrl, ['api.credably.ng']);
     const origin = validatedBase.origin;
@@ -288,7 +297,7 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
     });
     let crediblyProductId = match ? findStringDeep(match, ['id', 'productId']) : undefined;
 
-    // Automatically mirror a Luxe product into Credably when it is missing.
+    // Automatically mirror a VISBUY product into Credably when it is missing.
     // A stable SKU lets later checkouts find and reuse the same merchant record.
     if (!crediblyProductId) {
       const createdProduct = await crediblyRequest('/products', apiKey, origin, {
@@ -297,7 +306,7 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
         body: {
           name: String(item.name).trim(),
           description: String(item.name).trim(),
-          brand: String((item as any).brand || 'Luxe Appliances').trim(),
+          brand: String((item as any).brand || 'VISBUY').trim(),
           category: (() => { const raw = String((item as any).category || '').trim().toUpperCase(); return ['PHONE', 'TABLET', 'LAPTOP', 'ELECTRONICS'].includes(raw) ? raw : 'ELECTRONICS'; })(),
           sku: localSku,
           price: Number(item.unitPriceNgn),
@@ -599,7 +608,96 @@ app.get('/api/products', (req: Request, res: Response) => {
   res.json({ count: result.length, products: result });
 });
 
-// API: Server-side Payment Verification Webhook
+
+function paystackReference(uid: string, amountKobo: number, nonce: string) {
+  const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce })).toString('base64url');
+  const signature = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(payload).digest('base64url');
+  return `vb_${payload}_${signature}`;
+}
+function readPaystackReference(reference: string) {
+  const parts = reference.split('_');
+  if (parts.length !== 3 || parts[0] !== 'vb') throw new Error('Invalid payment reference');
+  const expected = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(parts[1]).digest();
+  const actual = Buffer.from(parts[2], 'base64url');
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) throw new Error('Invalid payment reference signature');
+  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  if (!payload.uid || !Number.isSafeInteger(payload.amountKobo) || payload.amountKobo <= 0) throw new Error('Invalid payment reference payload');
+  return payload as { uid: string; amountKobo: number; nonce: string };
+}
+
+// Paystack: initialize using server-calculated NGN amount and verify against a signed reference.
+app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  const amountKobo = Math.round(Number(req.body?.amountNgn) * 100);
+  const email = String(req.body?.email || req.auth?.email || '').trim();
+  if (!secret) return res.status(503).json({ error: 'Paystack secret key is not configured on the server.' });
+  if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
+  }
+  try {
+    const reference = paystackReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'));
+    const response = await fetch('https://api.paystack.co/transaction/initialize', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=paystack` }),
+    });
+    const data = await response.json() as any;
+    if (!response.ok || !data.status || !data.data?.authorization_url) return res.status(502).json({ error: data.message || 'Paystack could not initialize this payment.' });
+    return res.json({ authorizationUrl: data.data.authorization_url, reference });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'Paystack initialization failed.' });
+  }
+});
+
+app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  const reference = String(req.body?.reference || '');
+  if (!secret) return res.status(503).json({ error: 'Paystack secret key is not configured on the server.' });
+  try {
+    const signed = readPaystackReference(reference);
+    if (signed.uid !== req.auth!.uid) return res.status(403).json({ error: 'This payment reference belongs to another account.' });
+    const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+      headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
+    });
+    const result = await response.json() as any;
+    if (!response.ok || !result.status || result.data?.status !== 'success') return res.status(402).json({ success: false, error: result.message || 'Paystack has not confirmed this payment.' });
+    if (Number(result.data.amount) !== signed.amountKobo || result.data.currency !== 'NGN' || result.data.reference !== reference) {
+      return res.status(409).json({ success: false, error: 'The confirmed payment amount or currency does not match this checkout.' });
+    }
+    return res.json({ success: true, reference, amountNgn: signed.amountKobo / 100, currency: 'NGN', status: 'success' });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Payment verification failed.' });
+  }
+});
+
+// Authenticated Cloudflare R2 uploads: browser receives a short-lived signed PUT URL, never R2 credentials.
+app.post('/api/storage/r2/sign-upload', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const superAdminEmail = 'talk2visibyl@gmail.com';
+  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== superAdminEmail) return res.status(403).json({ error: 'Only the verified VISBUY super administrator can upload catalog assets.' });
+  const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL } = process.env;
+  if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) return res.status(503).json({ error: 'Cloudflare R2 is not fully configured in the server environment.' });
+  const filename = String(req.body?.filename || '').split(/[\\/]/).pop() || '';
+  const contentType = String(req.body?.contentType || '');
+  const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+  if (!filename || !allowed.has(contentType)) return res.status(400).json({ error: 'Only JPEG, PNG, WebP and AVIF images are accepted.' });
+  const safeName = filename.normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100);
+  const key = `catalog/${Date.now()}-${crypto.randomUUID()}-${safeName}`;
+  try {
+    const client = new S3Client({ region: 'auto', endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`, credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
+    const command = new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, ContentType: contentType, Metadata: { uploadedby: req.auth!.uid } });
+    const uploadUrl = await getSignedUrl(client, command, { expiresIn: 300 });
+    const publicBase = R2_PUBLIC_URL.replace(/\\/+$/, '');
+    return res.json({ uploadUrl, publicUrl: `${publicBase}/${key}`, key, expiresIn: 300 });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not create R2 upload URL.' });
+  }
+});
+
+// Legacy verification route intentionally disabled; payment status must be verified with Paystack.
+app.post('/api/payments/verify', (_req: Request, res: Response) => {
+  return res.status(410).json({ error: 'This legacy client-trusted endpoint is disabled. Use /api/payments/paystack/verify.' });
+});
+/*
 app.post('/api/payments/verify', (req: Request, res: Response) => {
   const { reference, amountUSD, gateway, countryCode, currencyCode } = req.body;
 
@@ -629,6 +727,7 @@ app.post('/api/payments/verify', (req: Request, res: Response) => {
   });
 });
 
+*/
 // API: Create Order
 app.post('/api/orders', (req: Request, res: Response) => {
   const orderData = req.body;

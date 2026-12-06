@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, onSnapshot, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, collectionGroup, doc, getDoc, onSnapshot, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES, AfricanCountry, AFRICAN_COUNTRIES_BY_CODE, formatCurrency, convertAmount } from '../data/africanCountries';
 import { PRODUCTS, Product } from '../data/products';
@@ -238,12 +238,19 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (unsubscribeOrders) unsubscribeOrders();
       if (!user) { setOrders([]); setLastPlacedOrder(null); return; }
-      unsubscribeOrders = onSnapshot(collection(db, 'users', user.uid, 'orders'), (snapshot) => {
-        const rows = snapshot.docs.map((entry) => entry.data() as Order);
-        rows.sort((left, right) => String(right.id).localeCompare(String(left.id)));
-        setOrders(rows);
-        setLastPlacedOrder((current) => current ? rows.find((order) => order.id === current.id) || current : null);
-      }, (error) => console.error('VISBUY order sync failed:', error));
+      void (async () => {
+        const adminRecord = await getDoc(doc(db, 'adminUsers', user.uid)).catch(() => null);
+        const isSuperAdmin = user.emailVerified && user.email?.toLowerCase() === 'talk2visibyl@gmail.com';
+        const orderCollection = isSuperAdmin || adminRecord?.exists()
+          ? collectionGroup(db, 'orders')
+          : collection(db, 'users', user.uid, 'orders');
+        unsubscribeOrders = onSnapshot(orderCollection, (snapshot) => {
+          const rows = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id, ownerUid: entry.ref.parent.parent?.id } as Order));
+          rows.sort((left, right) => String(right.id).localeCompare(String(left.id)));
+          setOrders(rows);
+          setLastPlacedOrder((current) => current ? rows.find((order) => order.id === current.id) || current : null);
+        }, (error) => console.error('VISBUY order sync failed:', error));
+      })();
     });
     return () => { unsubscribeAuth(); if (unsubscribeOrders) unsubscribeOrders(); };
   }, []);

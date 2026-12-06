@@ -25,6 +25,8 @@ export interface OsusuMember {
 
 export interface OsusuGroup {
   id: string;
+  purposeType?: 'product' | 'rent';
+  targetDescription?: string;
   title: string;
   productId: string;
   productName: string;

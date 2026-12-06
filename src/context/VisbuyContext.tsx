@@ -1,4 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { collection, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES, AfricanCountry, AFRICAN_COUNTRIES_BY_CODE, formatCurrency, convertAmount } from '../data/africanCountries';
 import { PRODUCTS, Product } from '../data/products';
 import {
@@ -410,51 +413,25 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
 
   // Orders
-  const [orders, setOrders] = useState<Order[]>([
-    {
-      id: 'ord-1001',
-      orderNumber: 'VB-98240-NG',
-      date: 'Nov 02, 2026',
-      customer: {
-        name: 'Oluwaseun Adebayo',
-        email: 'seun.adebayo@example.com',
-        phone: '+234 803 123 4567',
-        countryCode: 'NG',
-        stateOrRegion: 'Lagos State',
-        city: 'Ikeja',
-        streetAddress: '14 Allen Avenue',
-        nearestLandmark: 'Beside Mega Plaza',
-      },
-      items: [
-        {
-          product: PRODUCTS[5], // Sony headphones
-          quantity: 1,
-          selectedPaymentMode: 'bnpl',
-          bnplDurationMonths: 3,
-        },
-      ],
-      subtotalUSD: 349,
-      shippingCostUSD: 3.5,
-      taxUSD: 26.18,
-      rewardsDiscountUSD: 0,
-      totalUSD: 378.68,
-      paymentMethod: 'Paystack BNPL Installment',
-      paymentStatus: 'PAID',
-      deliveryMethod: 'DOORSTEP_EXPRESS',
-      deliveryStatus: 'IN_TRANSIT',
-      trackingNumber: 'VBLOG-NG-88492019',
-      estimatedDeliveryDate: 'Nov 08, 2026',
-      timeline: [
-        { title: 'Order Verified & Secured', location: 'VISBUY Hub Lagos', time: 'Nov 02, 10:14 AM', isDone: true },
-        { title: 'Warehouse Dispatched', location: 'Oregun Logistics Center', time: 'Nov 03, 02:40 PM', isDone: true },
-        { title: 'In Transit to Regional Station', location: 'Ikeja Main Sort Facility', time: 'Nov 05, 08:30 AM', isDone: true },
-        { title: 'Out for Delivery', location: 'Courier Van 12 (Driver: Tunde)', time: 'Expected Today', isDone: false },
-        { title: 'Delivered', location: 'Customer Address', time: 'Pending', isDone: false },
-      ],
-    },
-  ]);
+  const [orders, setOrders] = useState<Order[]>([]);
 
   const [lastPlacedOrder, setLastPlacedOrder] = useState<Order | null>(null);
+
+  // Orders are account-scoped in Firestore; no seeded/demo orders are shown.
+  useEffect(() => {
+    let unsubscribeOrders: (() => void) | undefined;
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      if (unsubscribeOrders) unsubscribeOrders();
+      if (!user) { setOrders([]); setLastPlacedOrder(null); return; }
+      unsubscribeOrders = onSnapshot(collection(db, 'users', user.uid, 'orders'), (snapshot) => {
+        const rows = snapshot.docs.map((entry) => entry.data() as Order);
+        rows.sort((left, right) => String(right.id).localeCompare(String(left.id)));
+        setOrders(rows);
+        setLastPlacedOrder((current) => current ? rows.find((order) => order.id === current.id) || current : null);
+      }, (error) => console.error('VISBUY order sync failed:', error));
+    });
+    return () => { unsubscribeAuth(); if (unsubscribeOrders) unsubscribeOrders(); };
+  }, []);
 
   // In-App Notifications
   const [notifications, setNotifications] = useState<VisbuyNotification[]>([
@@ -985,6 +962,8 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     setOrders((prev) => [newOrder, ...prev]);
+    const activeUser = auth.currentUser;
+    if (activeUser) void setDoc(doc(db, 'users', activeUser.uid, 'orders', newOrder.id), { ...newOrder, ownerUid: activeUser.uid, createdAt: new Date().toISOString() }).catch((error) => console.error('VISBUY order save failed:', error));
     setLastPlacedOrder(newOrder);
     clearCart();
 

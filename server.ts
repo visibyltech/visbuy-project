@@ -608,8 +608,10 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const name = String(product?.name || meta('og:title')).trim();
     const description = String(product?.description || meta('og:description') || name).trim();
     const imageValue = product?.image || meta('og:image');
-    let image = Array.isArray(imageValue) ? imageValue[0] : typeof imageValue === 'object' ? imageValue?.url : imageValue;
-    const priceRaw = product?.offers?.price || product?.offers?.lowPrice || html.match(/"price"\s*:\s*"?([0-9,.]+)"?/)?.[1];
+    const imageCandidate = Array.isArray(imageValue) ? imageValue[0] : imageValue;
+    let image = typeof imageCandidate === 'object' ? imageCandidate?.url : imageCandidate;
+    const offer = Array.isArray(product?.offers) ? product.offers[0] : product?.offers;
+    const priceRaw = offer?.price || offer?.lowPrice || html.match(/"price"\s*:\s*"?([0-9,.]+)"?/)?.[1];
     const priceNgn = Number(String(priceRaw || '').replace(/,/g, ''));
     if (!name || !image || !Number.isFinite(priceNgn) || priceNgn <= 0) {
       return res.status(422).json({ error: 'Jumia did not expose a usable product title, image and price in its public page data. This page needs manual product entry.' });

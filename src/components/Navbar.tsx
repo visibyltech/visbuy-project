@@ -94,6 +94,7 @@ export const Navbar: React.FC = () => {
           <button onClick={() => setActiveView('cart')} className={'relative flex flex-col items-center justify-center gap-1 ' + (activeView === 'cart' ? 'text-[#0757ee]' : 'text-slate-600')}><span className="relative"><ShoppingCart className="w-5 h-5"/>{cartItemCount > 0 && <span className="absolute -top-2 -right-2 min-w-4 h-4 px-1 rounded-full bg-orange-500 text-white text-[9px] flex items-center justify-center">{cartItemCount}</span>}</span><span className="text-[10px] font-semibold">Cart</span></button>
           <button onClick={() => setActiveView('osusu-hub')} className={'flex flex-col items-center justify-center gap-1 ' + (activeView === 'osusu-hub' ? 'text-[#0757ee]' : 'text-slate-600')}><UsersRound className="w-5 h-5"/><span className="text-[10px] font-semibold">Osusu</span></button>
 
+          <button onClick={() => setActiveView('customer-dashboard')} className="flex flex-col items-center justify-center gap-1 text-slate-600"><Heart className="w-5 h-5"/><span className="text-[10px] font-semibold">Wishlist</span></button>
           <button onClick={() => setActiveView('customer-dashboard')} className={'flex flex-col items-center justify-center gap-1 ' + (activeView === 'customer-dashboard' ? 'text-[#0757ee]' : 'text-slate-600')}><UserRound className="w-5 h-5"/><span className="text-[10px] font-semibold">Account</span></button>
         </div>
       </nav>

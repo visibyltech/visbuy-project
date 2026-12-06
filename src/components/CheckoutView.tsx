@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { auth } from '../firebase';
 import type { PaymentMode } from '../types/visbuy';
 import { useVisbuy } from '../context/VisbuyContext';
 import {
@@ -59,7 +60,73 @@ export const CheckoutView: React.FC = () => {
   const rewardsDiscountUSD = applyRewards ? maxRewardsDiscountUSD : 0;
   const totalPayableUSD = cartTotalUSD + shippingCostUSD + taxUSD - rewardsDiscountUSD;
 
+  const handleCredablyApplication = async () => {
+    if (currentCountry.code !== 'NG' || currentCountry.currencyCode !== 'NGN') {
+      window.alert('Credably financing is currently available for Nigerian Naira purchases only.');
+      return;
+    }
+    if (cart.length !== 1 || cart[0].quantity !== 1) {
+      window.alert('Please apply for Credably financing for one product unit at a time.');
+      return;
+    }
+    const user = auth.currentUser;
+    if (!user) {
+      window.alert('Please sign in before applying for Buy Now, Pay Later.');
+      return;
+    }
+    if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim()) {
+      window.alert('Please complete your name, email address and phone number before continuing.');
+      return;
+    }
+    try {
+      const token = await user.getIdToken();
+      const item = cart[0];
+      const response = await fetch('/api/credably/apply', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          applicationNumber: `VISBUY_${user.uid}_${Date.now()}`,
+          customerName: customerName.trim(),
+          customerEmail: customerEmail.trim(),
+          customerPhone: `${currentCountry.phonePrefix}${customerPhone.replace(/\\s+/g, '')}`,
+          items: [{
+            productId: item.product.id,
+            name: item.product.name,
+            quantity: 1,
+            unitPriceNgn: Math.round(toLocalAmount(item.product.basePriceUSD)),
+            brand: item.product.brand,
+            category: item.product.category,
+          }],
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.providerMessage || result.error || 'Credably could not process this application.');
+      if (result.checkoutUrl) {
+        window.location.assign(result.checkoutUrl);
+        return;
+      }
+      if (result.status === 'customer_invited') {
+        window.alert(result.providerMessage || 'Credably sent you an invitation. Complete your Credably profile, then return to checkout.');
+        return;
+      }
+      if (result.status === 'awaiting_credentials' && result.checkoutUrl) {
+        window.location.assign(result.checkoutUrl);
+        return;
+      }
+      window.alert(result.providerMessage || 'Credably received the request but has not returned a checkout link yet. No approval has been assumed.');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to connect to Credably. Please try again.');
+    }
+  };
+
   const handleCompleteOrder = () => {
+    if (selectedPaymentMode === 'bnpl') {
+      void handleCredablyApplication();
+      return;
+    }
     if (selectedPaymentMode === 'osusu') {
       setActiveView('osusu-hub');
       return;

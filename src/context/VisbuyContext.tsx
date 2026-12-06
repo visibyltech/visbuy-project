@@ -149,6 +149,7 @@ interface VisbuyContextType {
     title: string;
     amountUSD: number;
     paymentModeLabel: string;
+    paymentContext?: { cartItems: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod: string; paymentMode: string };
     onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   };
   openPaymentModal: (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void) => void;
@@ -264,12 +265,14 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     title: string;
     amountUSD: number;
     paymentModeLabel: string;
+    paymentContext?: { cartItems: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod: string; paymentMode: string };
     onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   }>({
     isOpen: false,
     title: '',
     amountUSD: 0,
     paymentModeLabel: '',
+    paymentContext: undefined,
     onSuccess: () => {},
   });
 
@@ -797,12 +800,13 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Payment Modal Helper
-  const openPaymentModal = (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void) => {
+  const openPaymentModal = (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void, paymentContext?: { cartItems: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod: string; paymentMode: string }) => {
     setPaymentModal({
       isOpen: true,
       title,
       amountUSD,
       paymentModeLabel: label,
+      paymentContext,
       onSuccess,
     });
   };

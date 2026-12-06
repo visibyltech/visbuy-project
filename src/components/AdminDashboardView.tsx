@@ -396,12 +396,16 @@ export const AdminDashboardView: React.FC = () => {
                     <span className="text-[11px] text-slate-500">Stock: {prod.stockCount} units</span>
                   </div>
 
+                  <label className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-semibold cursor-pointer">
+                    {uploadingProductId === prod.id ? 'Uploading…' : 'Change photo'}
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" disabled={uploadingProductId === prod.id} onChange={(event) => { void handleProductImageUpload(prod, event.target.files?.[0]); event.currentTarget.value = ''; }} />
+                  </label>
                   <button
                     onClick={() => {
                       const newStock = prod.stockCount + 10;
-                      setProductList((prev) =>
-                        prev.map((p) => (p.id === prod.id ? { ...p, stockCount: newStock } : p))
-                      );
+                      const updatedProduct = { ...prod, stockCount: newStock };
+                      setProductList((prev) => prev.map((p) => (p.id === prod.id ? updatedProduct : p)));
+                      void setDoc(doc(db, 'products', prod.id), updatedProduct, { merge: true }).catch((error) => window.alert(error instanceof Error ? error.message : 'Could not save stock update.'));
                       addNotification('Stock Restocked', `Added 10 units to ${prod.name}`, 'order');
                     }}
                     className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors"

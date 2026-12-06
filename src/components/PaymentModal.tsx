@@ -27,7 +27,7 @@ export const PaymentModal: React.FC = () => {
       const response = await fetch('/api/payments/paystack/initialize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ amountNgn: Math.round(toLocalAmount(paymentModal.amountUSD)), email }),
+        body: JSON.stringify({ amountNgn: Math.round(toLocalAmount(paymentModal.amountUSD)), email, paymentContext: paymentModal.paymentContext }),
       });
       const result = await response.json();
       if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || 'Paystack could not start this payment.');

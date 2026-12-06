@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCTS, Product } from '../data/products';
@@ -58,6 +58,30 @@ export const AdminDashboardView: React.FC = () => {
   // Product management state
   const [productList, setProductList] = useState<Product[]>(PRODUCTS);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
+  const handleProductImageUpload = async (product: Product, file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) { window.alert('Choose a JPEG, PNG, WebP or AVIF image.'); return; }
+    if (file.size > 8 * 1024 * 1024) { window.alert('Image must be 8 MB or smaller.'); return; }
+    const user = auth.currentUser;
+    if (!user) { window.alert('Please sign in as an administrator.'); return; }
+    setUploadingProductId(product.id);
+    try {
+      const token = await user.getIdToken();
+      const signed = await fetch('/api/storage/r2/sign-upload', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ filename: file.name, contentType: file.type }) });
+      const upload = await signed.json();
+      if (!signed.ok) throw new Error(upload.error || 'Could not prepare Cloudflare upload.');
+      const put = await fetch(upload.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
+      if (!put.ok) throw new Error('Cloudflare R2 rejected the image upload.');
+      const updated = { ...product, images: [upload.publicUrl, ...product.images.filter((url) => url !== upload.publicUrl)] };
+      await setDoc(doc(db, 'products', product.id), updated, { merge: true });
+      setProductList((previous) => previous.map((entry) => entry.id === product.id ? updated : entry));
+      addNotification('Product image updated', `${product.name} image saved to Cloudflare R2.`, 'order');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Image upload failed.');
+    } finally { setUploadingProductId(null); }
+  };
+
 
   // System audit logs
   const [auditLogs, setAuditLogs] = useState([

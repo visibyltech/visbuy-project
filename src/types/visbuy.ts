@@ -154,7 +154,9 @@ export interface Order {
   rewardsDiscountUSD: number;
   totalUSD: number;
   paymentMethod: string;
-  paymentStatus: 'PAID' | 'PARTIALLY_PAID' | 'SAVINGS_ESCROW' | 'OSUSU_COMMITTED';
+  paymentReference?: string;
+  paymentAmountKobo?: number;
+  paymentStatus: 'PENDING' | 'PAID' | 'PARTIALLY_PAID' | 'SAVINGS_ESCROW' | 'OSUSU_COMMITTED';
   deliveryMethod: 'DOORSTEP_EXPRESS' | 'HUB_PICKUP';
   deliveryStatus: 'ORDER_CONFIRMED' | 'PROCESSING' | 'DISPATCHED' | 'IN_TRANSIT' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
   trackingNumber: string;

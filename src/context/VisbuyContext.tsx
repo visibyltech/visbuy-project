@@ -88,6 +88,53 @@ interface VisbuyContextType {
   redeemRewardsDiscount: (amountUSD: number) => boolean;
   requestRewardsWithdrawal: (amountUSD: number, bankOrMoMoDetails: string) => { success: boolean; message: string };
 
+  // User-owned financial plans, wallet and notifications are synchronized with Firestore.
+  useEffect(() => {
+    let subscriptions: Array<() => void> = [];
+    const stopAuth = onAuthStateChanged(auth, (user) => {
+      subscriptions.forEach((unsubscribe) => unsubscribe());
+      subscriptions = [];
+      if (!user) {
+        setSaveToBuyPlans([]); setBnplPlans([]); setRentSavingsTargets([]);
+        setRewardsWallet({ userId: '', pointsBalance: 0, equivalentUSD: 0, lifetimeEarnedUSD: 0, transactions: [] });
+        setNotifications([]);
+        return;
+      }
+      const base = (name: string) => collection(db, 'users', user.uid, name);
+      subscriptions.push(onSnapshot(base('saveToBuyPlans'), (snap) => setSaveToBuyPlans(snap.docs.map((entry) => entry.data() as SaveToBuyPlan))));
+      subscriptions.push(onSnapshot(base('bnplPlans'), (snap) => setBnplPlans(snap.docs.map((entry) => entry.data() as BNPLPlan))));
+      subscriptions.push(onSnapshot(base('rentSavingsTargets'), (snap) => setRentSavingsTargets(snap.docs.map((entry) => entry.data() as RentSavingsTarget))));
+      subscriptions.push(onSnapshot(base('notifications'), (snap) => setNotifications(snap.docs.map((entry) => entry.data() as VisbuyNotification))));
+      subscriptions.push(onSnapshot(doc(db, 'users', user.uid, 'wallets', 'rewards'), (snap) => {
+        if (snap.exists()) setRewardsWallet(snap.data() as RewardsWallet);
+        else setRewardsWallet({ userId: user.uid, pointsBalance: 0, equivalentUSD: 0, lifetimeEarnedUSD: 0, transactions: [] });
+      }));
+    });
+    return () => { stopAuth(); subscriptions.forEach((unsubscribe) => unsubscribe()); };
+  }, []);
+
+  // Persist state changes under the authenticated account; no demo records are seeded.
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) return;
+    saveToBuyPlans.forEach((plan) => void setDoc(doc(db, 'users', uid, 'saveToBuyPlans', plan.id), plan, { merge: true }).catch((error) => console.error(error)));
+  }, [saveToBuyPlans]);
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) return;
+    bnplPlans.forEach((plan) => void setDoc(doc(db, 'users', uid, 'bnplPlans', plan.id), plan, { merge: true }).catch((error) => console.error(error)));
+  }, [bnplPlans]);
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) return;
+    rentSavingsTargets.forEach((target) => void setDoc(doc(db, 'users', uid, 'rentSavingsTargets', target.id), target, { merge: true }).catch((error) => console.error(error)));
+  }, [rentSavingsTargets]);
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) return;
+    if (rewardsWallet.userId === uid) void setDoc(doc(db, 'users', uid, 'wallets', 'rewards'), rewardsWallet, { merge: true }).catch((error) => console.error(error));
+  }, [rewardsWallet]);
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) return;
+    notifications.forEach((notification) => void setDoc(doc(db, 'users', uid, 'notifications', notification.id), notification, { merge: true }).catch((error) => console.error(error)));
+  }, [notifications]);
+
   // Orders
   orders: Order[];
   placeOrder: (orderData: Partial<Order>) => Order;
@@ -175,97 +222,13 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, (error) => console.error('VISBUY Osusu listings failed to load:', error)), []);
 
   // Save to Buy Plans
-  const [saveToBuyPlans, setSaveToBuyPlans] = useState<SaveToBuyPlan[]>([
-    {
-      id: 'save-plan-1',
-      userId: 'current-user',
-      productId: 'prod-hisense-65-qled',
-      productName: 'Hisense 65" 4K Smart QLED TV with Dolby Vision',
-      productImage: 'https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?w=800&auto=format&fit=crop&q=80',
-      totalAmountUSD: 590,
-      minDepositPercent: 30,
-      initialDepositUSD: 177,
-      totalDepositedUSD: 413,
-      frequency: 'monthly',
-      nextDepositDue: 'Nov 28, 2026',
-      status: 'SAVING',
-      deposits: [
-        { id: 'dep-1', date: 'Sep 28, 2026', amountUSD: 177, paymentRef: 'DEP-884920' },
-        { id: 'dep-2', date: 'Oct 28, 2026', amountUSD: 236, paymentRef: 'DEP-991204' },
-      ],
-    },
-  ]);
+  const [saveToBuyPlans, setSaveToBuyPlans] = useState<SaveToBuyPlan[]>([]);
 
-  // BNPL Plans
-  const [bnplPlans, setBnplPlans] = useState<BNPLPlan[]>([
-    {
-      id: 'bnpl-plan-1',
-      orderId: 'ORD-984210',
-      productName: 'Sony WH-1000XM5 Wireless Noise-Canceling Headphones',
-      totalAmountUSD: 349,
-      downPaymentUSD: 87.25,
-      remainingAmountUSD: 261.75,
-      installmentsCount: 3,
-      monthlyInstallmentUSD: 87.25,
-      status: 'ACTIVE',
-      installments: [
-        { id: 'inst-1', number: 1, dueDate: 'Oct 15, 2026', amountUSD: 87.25, status: 'PAID', paidAt: 'Oct 15, 2026' },
-        { id: 'inst-2', number: 2, dueDate: 'Nov 15, 2026', amountUSD: 87.25, status: 'UPCOMING' },
-        { id: 'inst-3', number: 3, dueDate: 'Dec 15, 2026', amountUSD: 87.25, status: 'UPCOMING' },
-      ],
-    },
-  ]);
+  const [bnplPlans, setBnplPlans] = useState<BNPLPlan[]>([]);
 
-  // Rent Savings Targets
-  const [rentSavingsTargets, setRentSavingsTargets] = useState<RentSavingsTarget[]>([
-    {
-      id: 'rent-tgt-1',
-      userId: 'current-user',
-      title: '2-Bedroom Apartment Rent (Lekki Phase 1)',
-      city: 'Lagos',
-      countryCode: 'NG',
-      targetAmountUSD: 3500,
-      savedAmountUSD: 2450,
-      frequency: 'monthly',
-      targetDate: 'Feb 28, 2027',
-      createdAt: 'May 01, 2026',
-      status: 'ACTIVE',
-      autoSaveEnabled: true,
-      history: [
-        { id: 'rst-1', date: 'May 01, 2026', amountUSD: 500, method: 'Direct Bank Transfer', txRef: 'RNT-TX-101' },
-        { id: 'rst-2', date: 'Jun 01, 2026', amountUSD: 500, method: 'Paystack Card Debit', txRef: 'RNT-TX-102' },
-        { id: 'rst-3', date: 'Jul 01, 2026', amountUSD: 500, method: 'Paystack Card Debit', txRef: 'RNT-TX-103' },
-        { id: 'rst-4', date: 'Aug 01, 2026', amountUSD: 450, method: 'Paystack Card Debit', txRef: 'RNT-TX-104' },
-        { id: 'rst-5', date: 'Sep 01, 2026', amountUSD: 500, method: 'Paystack Card Debit', txRef: 'RNT-TX-105' },
-      ],
-    },
-  ]);
+  const [rentSavingsTargets, setRentSavingsTargets] = useState<RentSavingsTarget[]>([]);
 
-  // Rewards Wallet
-  const [rewardsWallet, setRewardsWallet] = useState<RewardsWallet>({
-    userId: 'current-user',
-    pointsBalance: 1250, // ~$25.00
-    equivalentUSD: 25.0,
-    lifetimeEarnedUSD: 68.5,
-    transactions: [
-      {
-        id: 'rwd-1',
-        type: 'EARNED',
-        amountUSD: 8.72,
-        date: 'Oct 15, 2026',
-        description: '2.5% Cashback on Sony Headphones Purchase',
-        status: 'COMPLETED',
-      },
-      {
-        id: 'rwd-2',
-        type: 'EARNED',
-        amountUSD: 16.28,
-        date: 'Sep 28, 2026',
-        description: 'Osusu Early Contributor Bonus',
-        status: 'COMPLETED',
-      },
-    ],
-  });
+  const [rewardsWallet, setRewardsWallet] = useState<RewardsWallet>({ userId: '', pointsBalance: 0, equivalentUSD: 0, lifetimeEarnedUSD: 0, transactions: [] });
 
   // Orders
   const [orders, setOrders] = useState<Order[]>([]);
@@ -289,32 +252,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   // In-App Notifications
-  const [notifications, setNotifications] = useState<VisbuyNotification[]>([
-    {
-      id: 'notif-1',
-      title: 'Osusu Cycle 2 Payment Confirmed',
-      message: 'Your monthly contribution of ₦456,000 ($300) for iPhone 16 Pro Max was received and verified.',
-      type: 'osusu',
-      timestamp: '2 hours ago',
-      read: false,
-    },
-    {
-      id: 'notif-2',
-      title: 'Order VB-98240-NG is In Transit',
-      message: 'Your Sony WH-1000XM5 headphones have departed the Ikeja central logistics hub.',
-      type: 'order',
-      timestamp: '5 hours ago',
-      read: false,
-    },
-    {
-      id: 'notif-3',
-      title: 'Rent Savings Milestone Reached! 🎉',
-      message: 'You have achieved 70% of your Lekki apartment rent target! Keep up the great savings streak.',
-      type: 'savings',
-      timestamp: 'Yesterday',
-      read: true,
-    },
-  ]);
+  const [notifications, setNotifications] = useState<VisbuyNotification[]>([]);
 
   // Payment Modal State
   const [paymentModal, setPaymentModal] = useState<{

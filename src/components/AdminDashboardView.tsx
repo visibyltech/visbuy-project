@@ -263,7 +263,6 @@ export const AdminDashboardView: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Regional breakdown table */}
             <div className="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-              <h3 className="text-base font-bold text-slate-900 font-display">Regional GMV Breakdown</h3>
 <h3 className="text-base font-bold text-slate-900 font-display">Recorded Orders by Country</h3>
               <div className="space-y-2 text-xs">
                 {Object.entries(orders.reduce((totals, order) => {
@@ -277,7 +276,7 @@ export const AdminDashboardView: React.FC = () => {
                   </div>
                 ))}
                 {orders.length === 0 && <p className="text-slate-500 py-6 text-center">No order records are available in this administrator session yet.</p>}
-              </div>>
+              </div>
             </div>
 
             {/* Payment Method distribution */}

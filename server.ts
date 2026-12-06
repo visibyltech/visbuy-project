@@ -829,32 +829,13 @@ app.post('/api/payments/verify', (req: Request, res: Response) => {
 });
 
 */
-// API: Create Order
-app.post('/api/orders', (req: Request, res: Response) => {
-  const orderData = req.body;
-  const orderId = `ORD-${Date.now()}`;
-  const record = {
-    ...orderData,
-    id: orderId,
-    orderNumber: `VB-${Math.floor(100000 + Math.random() * 900000)}`,
-    createdAt: new Date().toISOString(),
-    escrowStatus: 'SECURED',
-  };
-
-  orderLedger.push(record);
-  res.json({ success: true, order: record });
+// Legacy in-memory order and demo-metrics endpoints are intentionally disabled.
+// Orders and administrator analytics are sourced from authenticated Firestore records.
+app.all('/api/orders', (_req: Request, res: Response) => {
+  return res.status(410).json({ error: 'Legacy order endpoint is disabled. Use authenticated checkout and verified payment flows.' });
 });
-
-// API: Admin Metrics
-app.get('/api/admin/metrics', (_req: Request, res: Response) => {
-  res.json({
-    totalOrders: orderLedger.length + 142,
-    totalGMV_USD: 84250,
-    activeOsusuGroups: 18,
-    activeRentTargets: 34,
-    pendingWithdrawals: rewardsWithdrawals.length,
-    activeCountriesCount: 54,
-  });
+app.all('/api/admin/metrics', (_req: Request, res: Response) => {
+  return res.status(410).json({ error: 'Legacy demo metrics endpoint is disabled. Read live Firestore records in the admin dashboard.' });
 });
 
 // Dev server with Vite middleware or static prod files

@@ -460,16 +460,21 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const createOsusuGroup = (data: Partial<OsusuGroup>): OsusuGroup => {
     const user = auth.currentUser;
     if (!user) throw new Error('Please sign in before creating an Osusu group.');
+    const isRent = data.purposeType === 'rent';
     const product = PRODUCTS.find((p) => p.id === data.productId) || PRODUCTS[0];
     const maxMembers = data.maxMembers || 4;
-    const contribution = Number((product.basePriceUSD / maxMembers).toFixed(2));
+    const totalPriceUSD = Number(data.totalPriceUSD || product.basePriceUSD);
+    if (!Number.isFinite(totalPriceUSD) || totalPriceUSD <= 0) throw new Error('Enter a valid group target amount.');
+    const contribution = Number((totalPriceUSD / maxMembers).toFixed(2));
     const newGroup: OsusuGroup = {
       id: `osusu-${crypto.randomUUID()}`,
+      purposeType: isRent ? 'rent' : 'product',
+      targetDescription: data.targetDescription || (isRent ? data.title : product.name),
       title: data.title || `${product.brand} ${product.name.slice(0, 25)} Circle`,
-      productId: product.id,
-      productName: product.name,
-      productImage: product.images[0],
-      totalPriceUSD: product.basePriceUSD,
+      productId: isRent ? 'rent-savings' : (data.productId || product.id),
+      productName: data.productName || (isRent ? data.title || 'Shared rent savings' : product.name),
+      productImage: data.productImage || (isRent ? '/src/assets/images/rent_savings_home_1793992278571.jpg' : product.images[0]),
+      totalPriceUSD,
       maxMembers,
       contributionPerCycleUSD: contribution,
       frequency: data.frequency || 'monthly',
@@ -479,16 +484,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       totalCycles: maxMembers,
       countryCode: currentCountry.code,
       disputeOpen: false,
-      members: [{
-        userId: user.uid,
-        name: user.displayName || user.email || 'Group creator',
-        avatar: '',
-        countryCode: currentCountry.code,
-        allocationPosition: 1,
-        paymentStatus: 'PENDING',
-        deliveryStatus: 'AWAITING_CYCLE',
-        joinedAt: new Date().toISOString(),
-      }],
+      members: [],
     };
     void setDoc(doc(db, 'osusuGroups', newGroup.id), { ...newGroup, creatorUid: user.uid, createdAt: new Date().toISOString() })
       .catch((error) => window.alert(error instanceof Error ? error.message : 'Could not publish this Osusu group.'));

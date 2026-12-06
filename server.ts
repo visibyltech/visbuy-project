@@ -244,7 +244,7 @@ async function crediblyRequest(
   return { status: response.status, data };
 }
 
-app.post('/api/credibly/apply', requireAuth, async (req: AuthedRequest, res: Response) => {
+app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Response) => {
   const apiKey = process.env.CREDABLY_API_KEY;
   const baseUrl = process.env.CREDABLY_BASE_URL || 'https://api.credably.ng';
   const {
@@ -499,7 +499,7 @@ app.post('/api/credibly/apply', requireAuth, async (req: AuthedRequest, res: Res
   }
 });
 
-app.get('/api/credibly/status/:reference', requireAuth, async (req: AuthedRequest, res: Response) => {
+app.get('/api/credably/status/:reference', requireAuth, async (req: AuthedRequest, res: Response) => {
   const apiKey = process.env.CREDABLY_API_KEY;
   const baseUrl = process.env.CREDABLY_BASE_URL || 'https://api.credably.ng';
   if (!apiKey) {
@@ -529,7 +529,7 @@ app.get('/api/credibly/status/:reference', requireAuth, async (req: AuthedReques
 });
 
 // Credibly BNPL Webhook Callback
-app.post('/api/webhooks/credibly', (req: Request, res: Response) => {
+app.post('/api/webhooks/credably', (req: Request, res: Response) => {
   const apiKey = process.env.CREDABLY_API_KEY;
   if (!apiKey) {
     res.status(503).json({ error: 'CREDABLY_API_KEY not configured' });

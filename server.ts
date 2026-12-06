@@ -220,7 +220,7 @@ function crediblyIdempotencyKey(uid: string, applicationNumber: string, action: 
   return crypto.createHash('sha256').update(`visbuy:${uid}:${applicationNumber}:${action}`).digest('hex');
 }
 
-async function crediblyRequest(
+async async function crediblyRequest(
   pathName: string,
   apiKey: string,
   baseOrigin: string,
@@ -729,27 +729,42 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
 });
 
 // Authenticated Cloudflare R2 uploads: browser receives a short-lived signed PUT URL, never R2 credentials.
+app.post('/api/storage/r2/upload', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], limit: '8mb' }), async (req: AuthedRequest, res: Response) => {
+  const superAdminEmail = 'talk2visibyl@gmail.com';
+  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== superAdminEmail) return res.status(403).json({ error: 'Only the verified VISBUY super administrator can upload catalog assets.' });
+  const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
+  if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) return res.status(503).json({ error: 'Cloudflare R2 is not fully configured in the server environment.' });
+  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim();
+  const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+  if (!allowed.has(contentType) || !Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Upload a valid JPEG, PNG, WebP or AVIF image.' });
+  const originalName = String(req.headers['x-file-name'] || 'product-image').split(/[\\/]/).pop() || 'product-image';
+  const safeName = originalName.normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100);
+  const key = 'catalog/' + Date.now() + '-' + crypto.randomUUID() + '-' + safeName;
+  try {
+    const client = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
+    await client.send(new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, Body: req.body, ContentType: contentType, Metadata: { uploadedby: req.auth!.uid } }));
+    return res.json({ success: true, publicUrl: R2_PUBLIC_URL.replace(/\\/+$/, '') + '/' + key, key });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'Cloudflare R2 upload failed.' });
+  }
+});
+
 app.post('/api/storage/r2/sign-upload', requireAuth, async (req: AuthedRequest, res: Response) => {
   const superAdminEmail = 'talk2visibyl@gmail.com';
   if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== superAdminEmail) return res.status(403).json({ error: 'Only the verified VISBUY super administrator can upload catalog assets.' });
-  const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL } = process.env;
+  const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
   if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) return res.status(503).json({ error: 'Cloudflare R2 is not fully configured in the server environment.' });
   const filename = String(req.body?.filename || '').split(/[\\/]/).pop() || '';
   const contentType = String(req.body?.contentType || '');
-  const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
-  if (!filename || !allowed.has(contentType)) return res.status(400).json({ error: 'Only JPEG, PNG, WebP and AVIF images are accepted.' });
-  const safeName = filename.normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100);
-  const key = `catalog/${Date.now()}-${crypto.randomUUID()}-${safeName}`;
+  if (!filename || !['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(contentType)) return res.status(400).json({ error: 'Only JPEG, PNG, WebP and AVIF images are accepted.' });
+  const key = 'catalog/' + Date.now() + '-' + crypto.randomUUID() + '-' + filename.normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100);
   try {
-    const client = new S3Client({ region: 'auto', endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`, credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
-    const command = new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, ContentType: contentType, Metadata: { uploadedby: req.auth!.uid } });
-    const uploadUrl = await getSignedUrl(client, command, { expiresIn: 300 });
-    const publicBase = R2_PUBLIC_URL.replace(/\\/+$/, '');
-    return res.json({ uploadUrl, publicUrl: `${publicBase}/${key}`, key, expiresIn: 300 });
-  } catch (error) {
-    return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not create R2 upload URL.' });
-  }
+    const client = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
+    const uploadUrl = await getSignedUrl(client, new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, ContentType: contentType }), { expiresIn: 300 });
+    return res.json({ uploadUrl, publicUrl: R2_PUBLIC_URL.replace(/\\/+$/, '') + '/' + key, key, expiresIn: 300 });
+  } catch (error) { return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not create R2 upload URL.' }); }
 });
+
 
 // Legacy verification route intentionally disabled; payment status must be verified with Paystack.
 app.post('/api/payments/verify', (_req: Request, res: Response) => {

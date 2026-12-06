@@ -509,6 +509,9 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
 });
 
 app.get('/api/credably/status/:reference', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== 'talk2visibyl@gmail.com') {
+    return res.status(403).json({ error: 'Only the verified VISBUY super administrator can inspect raw Credably installment records.' });
+  }
   const apiKey = process.env.CREDABLY_API_KEY;
   const baseUrl = process.env.CREDABLY_BASE_URL || 'https://api.credably.ng';
   if (!apiKey) {

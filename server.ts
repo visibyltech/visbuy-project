@@ -731,11 +731,39 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
   const amountKobo = Math.round(Number(req.body?.amountNgn) * 100);
   const email = String(req.body?.email || req.auth?.email || '').trim();
   if (!secret) return res.status(503).json({ error: 'Paystack secret key is not configured on the server.' });
-  try { getVerifiedPaymentFirestore(); } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Verified payment storage is not configured.' }); }
-  if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
+  let adminDb: ReturnType<typeof getVerifiedPaymentFirestore>;
+  try { adminDb = getVerifiedPaymentFirestore(); } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Verified payment storage is not configured.' }); }
+  const paymentContext = req.body?.paymentContext;
+  if (!paymentContext || !Array.isArray(paymentContext.cartItems) || paymentContext.cartItems.length < 1 || paymentContext.cartItems.length > 20) {
+    return res.status(400).json({ error: 'A valid checkout cart is required. Osusu and other non-cart contributions must use their dedicated verified payment flow.' });
   }
+  const country = ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === paymentContext.countryCode);
+  if (!country || country.code !== 'NG' || country.currencyCode !== 'NGN') return res.status(400).json({ error: 'Live Paystack checkout is currently available for Nigerian Naira orders only.' });
+  if (!['payNow', 'saveToBuy'].includes(String(paymentContext.paymentMode))) return res.status(400).json({ error: 'This payment mode is not available through Paystack checkout.' });
   try {
+    let subtotalUSD = 0;
+    for (const cartItem of paymentContext.cartItems) {
+      const productId = String(cartItem.productId || '');
+      const quantity = Number(cartItem.quantity);
+      if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) return res.status(400).json({ error: 'Invalid product or quantity in checkout cart.' });
+      const staticProduct = PRODUCTS.find((entry) => entry.id === productId);
+      const savedProduct = await adminDb.collection('products').doc(productId).get();
+      const productData = savedProduct.exists ? savedProduct.data() : staticProduct;
+      const unitPrice = Number(productData?.basePriceUSD);
+      const stockCount = Number(productData?.stockCount ?? staticProduct?.stockCount ?? 0);
+      if (!productData || !Number.isFinite(unitPrice) || unitPrice <= 0) return res.status(400).json({ error: 'A product in your cart is no longer available at a verified price. Refresh the marketplace and try again.' });
+      if (stockCount > 0 && quantity > stockCount) return res.status(409).json({ error: 'The requested product quantity is not currently in stock.' });
+      subtotalUSD += unitPrice * quantity;
+    }
+    const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? country.baseShippingUSD : 0;
+    const taxUSD = subtotalUSD * country.taxRatePercent / 100;
+    const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;
+    const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? fullTotalUSD * 0.30 : fullTotalUSD;
+    const expectedKobo = Math.round(expectedUSD * country.exchangeRateToUSD * 100);
+    if (amountKobo !== expectedKobo) return res.status(409).json({ error: 'The checkout total changed or a reward discount is not supported by the verified payment quote. Refresh checkout and try again without rewards.' });
+    if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
+    }
     const reference = paystackReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'));
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',

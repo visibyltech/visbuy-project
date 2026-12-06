@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isSuperAdmin() {
+      return signedIn()
+        && request.auth.token.email == 'talk2visibyl@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return isSuperAdmin()
+        || (signedIn() && exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid)));
+    }
+    match /adminUsers/{uid} {
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if isSuperAdmin()
+        && request.resource.data.uid == uid
+        && request.resource.data.email is string
+        && request.resource.data.role in ['super_admin', 'admin', 'finance', 'logistics'];
+      allow delete: if isSuperAdmin() && uid != request.auth.uid;
+    }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == uid;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && !('role' in request.resource.data)
+        && !('isAdmin' in request.resource.data);
+      allow delete: if isSuperAdmin();
+      match /orders/{orderId} {
+        allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.ownerUid == uid
+          && request.resource.data.paymentStatus != 'PAID';
+        allow update: if isAdmin();
+        allow delete: if isSuperAdmin();
+      }
+    }
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

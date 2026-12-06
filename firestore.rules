@@ -29,6 +29,25 @@ service cloud.firestore {
         && !('role' in request.resource.data)
         && !('isAdmin' in request.resource.data);
       allow delete: if isSuperAdmin();
+      match /saveToBuyPlans/{planId} {
+        allow read, create, update: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /bnplPlans/{planId} {
+        allow read, create, update: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /rentSavingsTargets/{targetId} {
+        allow read, create, update: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /notifications/{notificationId} {
+        allow read, create, update, delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /wallets/{walletId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if isSuperAdmin();
+      }
       match /orders/{orderId} {
         allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
         allow create: if signedIn() && request.auth.uid == uid

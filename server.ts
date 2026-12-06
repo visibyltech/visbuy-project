@@ -3,6 +3,8 @@ import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { cert, getApps as getAdminApps, initializeApp as initializeAdminApp } from 'firebase-admin/app';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { fileURLToPath } from 'url';
 import { ALL_54_AFRICAN_COUNTRIES } from './src/data/africanCountries';
 import { PRODUCTS } from './src/data/products';
@@ -695,6 +697,18 @@ app.get('/api/products', (req: Request, res: Response) => {
 });
 
 
+
+function getVerifiedPaymentFirestore() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is required to securely record verified payments.');
+  let serviceAccount: any;
+  try { serviceAccount = JSON.parse(raw); } catch { throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.'); }
+  if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) throw new Error('Firebase service-account JSON is missing project_id, client_email or private_key.');
+  const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin')
+    || initializeAdminApp({ credential: cert({ projectId: serviceAccount.project_id, clientEmail: serviceAccount.client_email, privateKey: String(serviceAccount.private_key).replace(/\\\\n/g, '\\n') }) }, 'visbuy-admin');
+  return getAdminFirestore(app);
+}
+
 function paystackReference(uid: string, amountKobo: number, nonce: string) {
   const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce })).toString('hex');
   const signature = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(payload).digest('hex');
@@ -717,6 +731,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
   const amountKobo = Math.round(Number(req.body?.amountNgn) * 100);
   const email = String(req.body?.email || req.auth?.email || '').trim();
   if (!secret) return res.status(503).json({ error: 'Paystack secret key is not configured on the server.' });
+  try { getVerifiedPaymentFirestore(); } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Verified payment storage is not configured.' }); }
   if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
   }
@@ -749,6 +764,13 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
     if (!response.ok || !result.status || result.data?.status !== 'success') return res.status(402).json({ success: false, error: result.message || 'Paystack has not confirmed this payment.' });
     if (Number(result.data.amount) !== signed.amountKobo || result.data.currency !== 'NGN' || result.data.reference !== reference) {
       return res.status(409).json({ success: false, error: 'The confirmed payment amount or currency does not match this checkout.' });
+    }
+    const paymentDoc = getVerifiedPaymentFirestore().collection('paymentVerifications').doc(reference);
+    const paymentRecord = { uid: req.auth!.uid, amountKobo: signed.amountKobo, currency: 'NGN', status: 'success', provider: 'paystack', verifiedAt: new Date().toISOString() };
+    try { await paymentDoc.create(paymentRecord); }
+    catch (writeError) {
+      const existing = await paymentDoc.get();
+      if (!existing.exists || existing.data()?.uid !== req.auth!.uid || existing.data()?.amountKobo !== signed.amountKobo) throw writeError;
     }
     return res.json({ success: true, reference, amountNgn: signed.amountKobo / 100, currency: 'NGN', status: 'success' });
   } catch (error) {

@@ -24,7 +24,8 @@
     "motion": "^12.23.24",
     "firebase": "^12.6.0",
     "@aws-sdk/client-s3": "^3.850.0",
-    "@aws-sdk/s3-request-presigner": "^3.850.0"
+    "@aws-sdk/s3-request-presigner": "^3.850.0",
+    "firebase-admin": "^13.5.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

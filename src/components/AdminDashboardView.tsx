@@ -97,11 +97,9 @@ export const AdminDashboardView: React.FC = () => {
     setUploadingProductId(product.id);
     try {
       const token = await user.getIdToken();
-      const signed = await fetch('/api/storage/r2/sign-upload', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ filename: file.name, contentType: file.type }) });
-      const upload = await signed.json();
-      if (!signed.ok) throw new Error(upload.error || 'Could not prepare Cloudflare upload.');
-      const put = await fetch(upload.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
-      if (!put.ok) throw new Error('Cloudflare R2 rejected the image upload.');
+      const uploaded = await fetch('/api/storage/r2/upload', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) }, body: file });
+      const upload = await uploaded.json();
+      if (!uploaded.ok || !upload.publicUrl) throw new Error(upload.error || 'Cloudflare R2 rejected the image upload.');
       const updated = { ...product, images: [upload.publicUrl, ...product.images.filter((url) => url !== upload.publicUrl)] };
       await setDoc(doc(db, 'products', product.id), updated, { merge: true });
       setProductList((previous) => previous.map((entry) => entry.id === product.id ? updated : entry));

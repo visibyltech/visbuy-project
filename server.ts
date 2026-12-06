@@ -709,8 +709,8 @@ function getVerifiedPaymentFirestore() {
   return getAdminFirestore(app);
 }
 
-function paystackReference(uid: string, amountKobo: number, nonce: string) {
-  const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce })).toString('hex');
+function paystackReference(uid: string, amountKobo: number, nonce: string, paymentContext?: any) {
+  const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce, paymentContext })).toString('hex');
   const signature = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(payload).digest('hex');
   return `vb_${payload}_${signature}`;
 }
@@ -722,7 +722,7 @@ function readPaystackReference(reference: string) {
   if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) throw new Error('Invalid payment reference signature');
   const payload = JSON.parse(Buffer.from(parts[1], 'hex').toString('utf8'));
   if (!payload.uid || !Number.isSafeInteger(payload.amountKobo) || payload.amountKobo <= 0) throw new Error('Invalid payment reference payload');
-  return payload as { uid: string; amountKobo: number; nonce: string };
+  return payload as { uid: string; amountKobo: number; nonce: string; paymentContext?: any };
 }
 
 // Paystack: initialize using server-calculated NGN amount and verify against a signed reference.
@@ -734,15 +734,27 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
   let adminDb: ReturnType<typeof getVerifiedPaymentFirestore>;
   try { adminDb = getVerifiedPaymentFirestore(); } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Verified payment storage is not configured.' }); }
   const paymentContext = req.body?.paymentContext;
-  if (!paymentContext || !Array.isArray(paymentContext.cartItems) || paymentContext.cartItems.length < 1 || paymentContext.cartItems.length > 20) {
-    return res.status(400).json({ error: 'A valid checkout cart is required. Osusu and other non-cart contributions must use their dedicated verified payment flow.' });
+  if (!paymentContext || !['osusu', 'payNow', 'saveToBuy'].includes(String(paymentContext.paymentMode))) {
+    return res.status(400).json({ error: 'A supported checkout payment context is required.' });
   }
   const country = ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === paymentContext.countryCode);
   if (!country || country.code !== 'NG' || country.currencyCode !== 'NGN') return res.status(400).json({ error: 'Live Paystack checkout is currently available for Nigerian Naira orders only.' });
-  if (!['payNow', 'saveToBuy'].includes(String(paymentContext.paymentMode))) return res.status(400).json({ error: 'This payment mode is not available through Paystack checkout.' });
   try {
-    let subtotalUSD = 0;
-    for (const cartItem of paymentContext.cartItems) {
+    if (paymentContext.paymentMode === 'osusu') {
+      if (!paymentContext.osusuGroupId || !Number.isInteger(paymentContext.osusuPosition)) return res.status(400).json({ error: 'A valid Osusu group and allocation position are required.' });
+      const groupDoc = await adminDb.collection('osusuGroups').doc(String(paymentContext.osusuGroupId)).get();
+      if (!groupDoc.exists) return res.status(404).json({ error: 'This Osusu group is no longer available.' });
+      const group = groupDoc.data()!;
+      if (group.status !== 'RECRUITING' || !Array.isArray(group.members) || group.members.length >= Number(group.maxMembers)) return res.status(409).json({ error: 'This Osusu group is full or closed.' });
+      if (group.members.some((member: any) => member.userId === req.auth!.uid)) return res.status(409).json({ error: 'You have already joined this Osusu group.' });
+      if (group.members.some((member: any) => Number(member.allocationPosition) === Number(paymentContext.osusuPosition))) return res.status(409).json({ error: 'That Osusu position has just been taken.' });
+      const expectedKobo = Math.round(Number(group.contributionPerCycleUSD) * country.exchangeRateToUSD) * 100;
+      if (!Number.isSafeInteger(amountKobo) || amountKobo !== expectedKobo) return res.status(409).json({ error: 'The Osusu contribution amount changed. Refresh the group and try again.' });
+    } else {
+      if (!Array.isArray(paymentContext.cartItems) || paymentContext.cartItems.length < 1 || paymentContext.cartItems.length > 20) return res.status(400).json({ error: 'A valid checkout cart is required.' });
+      if (!['payNow', 'saveToBuy'].includes(String(paymentContext.paymentMode))) return res.status(400).json({ error: 'This payment mode is not available through Paystack checkout.' });
+      let subtotalUSD = 0;
+      for (const cartItem of paymentContext.cartItems) {
       const productId = String(cartItem.productId || '');
       const quantity = Number(cartItem.quantity);
       if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) return res.status(400).json({ error: 'Invalid product or quantity in checkout cart.' });
@@ -764,7 +776,8 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
     }
-    const reference = paystackReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'));
+    }
+    const reference = paystackReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'), paymentContext);
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
@@ -799,6 +812,21 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
     catch (writeError) {
       const existing = await paymentDoc.get();
       if (!existing.exists || existing.data()?.uid !== req.auth!.uid || existing.data()?.amountKobo !== signed.amountKobo) throw writeError;
+    }
+    if (signed.paymentContext?.paymentMode === 'osusu') {
+      const groupRef = getVerifiedPaymentFirestore().collection('osusuGroups').doc(String(signed.paymentContext.osusuGroupId));
+      await getVerifiedPaymentFirestore().runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(groupRef);
+        if (!snapshot.exists) throw new Error('The Osusu group was removed before membership could be confirmed.');
+        const group = snapshot.data()!;
+        const members = Array.isArray(group.members) ? group.members : [];
+        const position = Number(signed.paymentContext.osusuPosition);
+        if (group.status !== 'RECRUITING' || members.length >= Number(group.maxMembers) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
+          throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Paystack reference.');
+        }
+        const nextMembers = [...members, { userId: req.auth!.uid, name: req.auth!.email, avatar: '', countryCode: 'NG', allocationPosition: position, paymentStatus: 'PAID', deliveryStatus: 'AWAITING_CYCLE', joinedAt: new Date().toISOString(), paymentReference: reference }];
+        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= Number(group.maxMembers) ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
+      });
     }
     return res.json({ success: true, reference, amountNgn: signed.amountKobo / 100, currency: 'NGN', status: 'success' });
   } catch (error) {

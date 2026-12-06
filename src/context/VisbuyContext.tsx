@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES, AfricanCountry, AFRICAN_COUNTRIES_BY_CODE, formatCurrency, convertAmount } from '../data/africanCountries';
 import { PRODUCTS, Product } from '../data/products';
@@ -62,7 +62,7 @@ interface VisbuyContextType {
 
   // Osusu Groups
   osusuGroups: OsusuGroup[];
-  joinOsusuGroup: (groupId: string, position: number) => boolean;
+  joinOsusuGroup: (groupId: string, position: number) => Promise<boolean>;
   createOsusuGroup: (data: Partial<OsusuGroup>) => OsusuGroup;
   makeOsusuContribution: (groupId: string, memberUserId: string) => void;
   selectedOsusuGroup: OsusuGroup | null;
@@ -166,158 +166,13 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isCountryModalOpen, setIsCountryModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Initial Osusu Groups
-  const [osusuGroups, setOsusuGroups] = useState<OsusuGroup[]>([
-    {
-      id: 'osusu-tech-101',
-      title: 'iPhone 16 Pro Max Elite Circle (Lagos & Nairobi)',
-      productId: 'prod-iphone-16-pro',
-      productName: 'Apple iPhone 16 Pro Max 256GB - Desert Titanium',
-      productImage: '/src/assets/images/product_tech_bundle_1793992277152.jpg',
-      totalPriceUSD: 1199,
-      maxMembers: 4,
-      contributionPerCycleUSD: 300,
-      frequency: 'monthly',
-      commencementDate: 'Nov 15, 2026',
-      status: 'ACTIVE',
-      currentCycle: 2,
-      totalCycles: 4,
-      countryCode: 'NG',
-      disputeOpen: false,
-      members: [
-        {
-          userId: 'usr-1',
-          name: 'Chinedu Eze',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          countryCode: 'NG',
-          allocationPosition: 1,
-          paymentStatus: 'PAID',
-          deliveryStatus: 'DELIVERED',
-          joinedAt: 'Oct 01, 2026',
-        },
-        {
-          userId: 'current-user',
-          name: 'You (Verified Buyer)',
-          avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-          countryCode: 'NG',
-          allocationPosition: 2,
-          paymentStatus: 'PAID',
-          deliveryStatus: 'DISPATCHED',
-          joinedAt: 'Oct 05, 2026',
-        },
-        {
-          userId: 'usr-3',
-          name: 'Wanjiku Kimani',
-          avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-          countryCode: 'KE',
-          allocationPosition: 3,
-          paymentStatus: 'PENDING',
-          deliveryStatus: 'AWAITING_CYCLE',
-          joinedAt: 'Oct 08, 2026',
-        },
-        {
-          userId: 'usr-4',
-          name: 'Amina Bello',
-          avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-          countryCode: 'NG',
-          allocationPosition: 4,
-          paymentStatus: 'PENDING',
-          deliveryStatus: 'AWAITING_CYCLE',
-          joinedAt: 'Oct 12, 2026',
-        },
-      ],
-    },
-    {
-      id: 'osusu-fridge-202',
-      title: 'LG Smart Inverter Family Group (Accra)',
-      productId: 'prod-lg-inverter-refrigerator',
-      productName: 'LG 335L Smart Inverter Linear Refrigerator',
-      productImage: 'https://images.unsplash.com/photo-1584992236310-6edddc08acff?w=800&auto=format&fit=crop&q=80',
-      totalPriceUSD: 740,
-      maxMembers: 4,
-      contributionPerCycleUSD: 185,
-      frequency: 'monthly',
-      commencementDate: 'Dec 01, 2026',
-      status: 'RECRUITING',
-      currentCycle: 1,
-      totalCycles: 4,
-      countryCode: 'GH',
-      disputeOpen: false,
-      members: [
-        {
-          userId: 'usr-gh-1',
-          name: 'Kwame Osei',
-          avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-          countryCode: 'GH',
-          allocationPosition: 1,
-          paymentStatus: 'PAID',
-          deliveryStatus: 'AWAITING_CYCLE',
-          joinedAt: 'Nov 02, 2026',
-        },
-        {
-          userId: 'usr-gh-2',
-          name: 'Akua Boateng',
-          avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-          countryCode: 'GH',
-          allocationPosition: 2,
-          paymentStatus: 'PAID',
-          deliveryStatus: 'AWAITING_CYCLE',
-          joinedAt: 'Nov 04, 2026',
-        },
-      ],
-    },
-    {
-      id: 'osusu-laptop-303',
-      title: 'MacBook Pro M4 Dev Guild (Nairobi & Kigali)',
-      productId: 'prod-macbook-pro-m4',
-      productName: 'Apple MacBook Pro 14" M4 Chip 16GB / 512GB',
-      productImage: '/src/assets/images/product_tech_bundle_1793992277152.jpg',
-      totalPriceUSD: 1599,
-      maxMembers: 6,
-      contributionPerCycleUSD: 266.5,
-      frequency: 'monthly',
-      commencementDate: 'Nov 20, 2026',
-      status: 'RECRUITING',
-      currentCycle: 1,
-      totalCycles: 6,
-      countryCode: 'KE',
-      disputeOpen: false,
-      members: [
-        {
-          userId: 'usr-ke-1',
-          name: 'David Omondi',
-          avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80',
-          countryCode: 'KE',
-          allocationPosition: 1,
-          paymentStatus: 'PAID',
-          deliveryStatus: 'AWAITING_CYCLE',
-          joinedAt: 'Nov 01, 2026',
-        },
-        {
-          userId: 'usr-rw-1',
-          name: 'Claire Uwase',
-          avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-          countryCode: 'RW',
-          allocationPosition: 2,
-          paymentStatus: 'PAID',
-          deliveryStatus: 'AWAITING_CYCLE',
-          joinedAt: 'Nov 03, 2026',
-        },
-        {
-          userId: 'usr-ke-2',
-          name: 'Kelvin Mutua',
-          avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
-          countryCode: 'KE',
-          allocationPosition: 3,
-          paymentStatus: 'PAID',
-          deliveryStatus: 'AWAITING_CYCLE',
-          joinedAt: 'Nov 05, 2026',
-        },
-      ],
-    },
-  ]);
-
-  const [selectedOsusuGroup, setSelectedOsusuGroup] = useState<OsusuGroup | null>(null);
+  // Public Osusu listings are loaded from Firestore; never display seeded demo circles.
+  const [osusuGroups, setOsusuGroups] = useState<OsusuGroup[]>([]);
+  useEffect(() => onSnapshot(collection(db, 'osusuGroups'), (snapshot) => {
+    const groups = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as OsusuGroup));
+    groups.sort((left, right) => String(left.commencementDate).localeCompare(String(right.commencementDate)));
+    setOsusuGroups(groups);
+  }, (error) => console.error('VISBUY Osusu listings failed to load:', error)), []);
 
   // Save to Buy Plans
   const [saveToBuyPlans, setSaveToBuyPlans] = useState<SaveToBuyPlan[]>([
@@ -569,55 +424,47 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Osusu Actions
-  const joinOsusuGroup = (groupId: string, position: number): boolean => {
-    let success = false;
-    setOsusuGroups((prev) =>
-      prev.map((g) => {
-        if (g.id === groupId) {
-          // Check if position taken
-          const isTaken = g.members.some((m) => m.allocationPosition === position);
-          if (isTaken || g.members.length >= g.maxMembers) {
-            return g;
-          }
-          success = true;
-          const newMember: OsusuMember = {
-            userId: 'current-user',
-            name: 'You (Verified Buyer)',
-            avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-            countryCode: currentCountry.code,
-            allocationPosition: position,
-            paymentStatus: 'PAID',
-            deliveryStatus: 'AWAITING_CYCLE',
-            joinedAt: 'Today',
-          };
-          const updatedMembers = [...g.members, newMember];
-          const isFull = updatedMembers.length >= g.maxMembers;
-          return {
-            ...g,
-            members: updatedMembers,
-            status: isFull ? 'ACTIVE' : 'RECRUITING',
-          };
-        }
-        return g;
-      })
-    );
-
-    if (success) {
-      addNotification(
-        'Joined Osusu Group! 🤝',
-        `You secured Allocation Position #${position}. Payment reminders & group updates will be sent via SMS & WhatsApp.`,
-        'osusu'
-      );
+  const joinOsusuGroup = async (groupId: string, position: number): Promise<boolean> => {
+    const user = auth.currentUser;
+    if (!user) { window.alert('Please sign in or create an account before joining an Osusu group.'); return false; }
+    try {
+      await runTransaction(db, async (transaction) => {
+        const groupRef = doc(db, 'osusuGroups', groupId);
+        const snapshot = await transaction.get(groupRef);
+        if (!snapshot.exists()) throw new Error('This Osusu group is no longer available.');
+        const group = snapshot.data() as OsusuGroup;
+        if (group.status !== 'RECRUITING' || group.members.length >= group.maxMembers) throw new Error('This group is already full or has stopped accepting members.');
+        if (group.members.some((member) => member.userId === user.uid)) throw new Error('You have already joined this group.');
+        if (group.members.some((member) => member.allocationPosition === position)) throw new Error('That allocation position was just taken. Please select another open position.');
+        const member: OsusuMember = {
+          userId: user.uid,
+          name: user.displayName || user.email || 'VISBUY member',
+          avatar: '',
+          countryCode: currentCountry.code,
+          allocationPosition: position,
+          paymentStatus: 'PAID',
+          deliveryStatus: 'AWAITING_CYCLE',
+          joinedAt: new Date().toISOString(),
+        };
+        const members = [...group.members, member];
+        transaction.update(groupRef, { members, status: members.length >= group.maxMembers ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
+      });
+      addNotification('Joined Osusu Group', 'Your membership and allocation position have been saved to VISBUY.', 'osusu');
+      return true;
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not join this Osusu group.');
+      return false;
     }
-    return success;
   };
 
   const createOsusuGroup = (data: Partial<OsusuGroup>): OsusuGroup => {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Please sign in before creating an Osusu group.');
     const product = PRODUCTS.find((p) => p.id === data.productId) || PRODUCTS[0];
     const maxMembers = data.maxMembers || 4;
     const contribution = Number((product.basePriceUSD / maxMembers).toFixed(2));
     const newGroup: OsusuGroup = {
-      id: `osusu-${Date.now()}`,
+      id: `osusu-${crypto.randomUUID()}`,
       title: data.title || `${product.brand} ${product.name.slice(0, 25)} Circle`,
       productId: product.id,
       productName: product.name,
@@ -626,31 +473,26 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       maxMembers,
       contributionPerCycleUSD: contribution,
       frequency: data.frequency || 'monthly',
-      commencementDate: 'Dec 01, 2026',
+      commencementDate: new Date(Date.now() + 7 * 86400000).toLocaleDateString(),
       status: 'RECRUITING',
       currentCycle: 1,
       totalCycles: maxMembers,
       countryCode: currentCountry.code,
       disputeOpen: false,
-      members: [
-        {
-          userId: 'current-user',
-          name: 'You (Group Creator)',
-          avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-          countryCode: currentCountry.code,
-          allocationPosition: 1,
-          paymentStatus: 'PAID',
-          deliveryStatus: 'AWAITING_CYCLE',
-          joinedAt: 'Today',
-        },
-      ],
+      members: [{
+        userId: user.uid,
+        name: user.displayName || user.email || 'Group creator',
+        avatar: '',
+        countryCode: currentCountry.code,
+        allocationPosition: 1,
+        paymentStatus: 'PENDING',
+        deliveryStatus: 'AWAITING_CYCLE',
+        joinedAt: new Date().toISOString(),
+      }],
     };
-    setOsusuGroups((prev) => [newGroup, ...prev]);
-    addNotification(
-      'Osusu Group Created! 🌟',
-      `Your Osusu Circle for ${product.name} is now live and accepting participants across Africa.`,
-      'osusu'
-    );
+    void setDoc(doc(db, 'osusuGroups', newGroup.id), { ...newGroup, creatorUid: user.uid, createdAt: new Date().toISOString() })
+      .catch((error) => window.alert(error instanceof Error ? error.message : 'Could not publish this Osusu group.'));
+    addNotification('Osusu Group Created', 'Your group has been published to the shared Osusu listings.', 'osusu');
     return newGroup;
   };
 

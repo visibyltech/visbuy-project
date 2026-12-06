@@ -88,50 +88,6 @@ interface VisbuyContextType {
   redeemRewardsDiscount: (amountUSD: number) => boolean;
   requestRewardsWithdrawal: (amountUSD: number, bankOrMoMoDetails: string) => { success: boolean; message: string };
 
-  // User-owned financial plans, wallet and notifications are synchronized with Firestore.
-  useEffect(() => {
-    let subscriptions: Array<() => void> = [];
-    const stopAuth = onAuthStateChanged(auth, (user) => {
-      subscriptions.forEach((unsubscribe) => unsubscribe());
-      subscriptions = [];
-      if (!user) {
-        setSaveToBuyPlans([]); setBnplPlans([]); setRentSavingsTargets([]);
-        setRewardsWallet({ userId: '', pointsBalance: 0, equivalentUSD: 0, lifetimeEarnedUSD: 0, transactions: [] });
-        setNotifications([]);
-        return;
-      }
-      const base = (name: string) => collection(db, 'users', user.uid, name);
-      subscriptions.push(onSnapshot(base('saveToBuyPlans'), (snap) => setSaveToBuyPlans(snap.docs.map((entry) => entry.data() as SaveToBuyPlan))));
-      subscriptions.push(onSnapshot(base('bnplPlans'), (snap) => setBnplPlans(snap.docs.map((entry) => entry.data() as BNPLPlan))));
-      subscriptions.push(onSnapshot(base('rentSavingsTargets'), (snap) => setRentSavingsTargets(snap.docs.map((entry) => entry.data() as RentSavingsTarget))));
-      subscriptions.push(onSnapshot(base('notifications'), (snap) => setNotifications(snap.docs.map((entry) => entry.data() as VisbuyNotification))));
-      subscriptions.push(onSnapshot(doc(db, 'users', user.uid, 'wallets', 'rewards'), (snap) => {
-        if (snap.exists()) setRewardsWallet(snap.data() as RewardsWallet);
-        else setRewardsWallet({ userId: user.uid, pointsBalance: 0, equivalentUSD: 0, lifetimeEarnedUSD: 0, transactions: [] });
-      }));
-    });
-    return () => { stopAuth(); subscriptions.forEach((unsubscribe) => unsubscribe()); };
-  }, []);
-
-  // Persist state changes under the authenticated account; no demo records are seeded.
-  useEffect(() => {
-    const uid = auth.currentUser?.uid; if (!uid) return;
-    saveToBuyPlans.forEach((plan) => void setDoc(doc(db, 'users', uid, 'saveToBuyPlans', plan.id), plan, { merge: true }).catch((error) => console.error(error)));
-  }, [saveToBuyPlans]);
-  useEffect(() => {
-    const uid = auth.currentUser?.uid; if (!uid) return;
-    bnplPlans.forEach((plan) => void setDoc(doc(db, 'users', uid, 'bnplPlans', plan.id), plan, { merge: true }).catch((error) => console.error(error)));
-  }, [bnplPlans]);
-  useEffect(() => {
-    const uid = auth.currentUser?.uid; if (!uid) return;
-    rentSavingsTargets.forEach((target) => void setDoc(doc(db, 'users', uid, 'rentSavingsTargets', target.id), target, { merge: true }).catch((error) => console.error(error)));
-  }, [rentSavingsTargets]);
-  // Rewards wallet is read-only in the client; only trusted payment/rewards processing may change balances.
-  useEffect(() => {
-    const uid = auth.currentUser?.uid; if (!uid) return;
-    notifications.forEach((notification) => void setDoc(doc(db, 'users', uid, 'notifications', notification.id), notification, { merge: true }).catch((error) => console.error(error)));
-  }, [notifications]);
-
   // Orders
   orders: Order[];
   placeOrder: (orderData: Partial<Order>) => Order;
@@ -152,7 +108,7 @@ interface VisbuyContextType {
     paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; osusuGroupId?: string; osusuPosition?: number };
     onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   };
-  openPaymentModal: (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void) => void;
+  openPaymentModal: (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void, paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; osusuGroupId?: string; osusuPosition?: number }) => void;
   closePaymentModal: () => void;
 
   // Mobile navigation drawer & country picker
@@ -259,13 +215,59 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // In-App Notifications
   const [notifications, setNotifications] = useState<VisbuyNotification[]>([]);
 
+  // User-owned financial plans, wallet and notifications are synchronized with Firestore.
+  useEffect(() => {
+    let subscriptions: Array<() => void> = [];
+    const stopAuth = onAuthStateChanged(auth, (user) => {
+      subscriptions.forEach((unsubscribe) => unsubscribe());
+      subscriptions = [];
+      if (!user) {
+        setSaveToBuyPlans([]); setBnplPlans([]); setRentSavingsTargets([]);
+        setRewardsWallet({ userId: '', pointsBalance: 0, equivalentUSD: 0, lifetimeEarnedUSD: 0, transactions: [] });
+        setNotifications([]);
+        return;
+      }
+      const base = (name: string) => collection(db, 'users', user.uid, name);
+      subscriptions.push(onSnapshot(base('saveToBuyPlans'), (snap) => setSaveToBuyPlans(snap.docs.map((entry) => entry.data() as SaveToBuyPlan))));
+      subscriptions.push(onSnapshot(base('bnplPlans'), (snap) => setBnplPlans(snap.docs.map((entry) => entry.data() as BNPLPlan))));
+      subscriptions.push(onSnapshot(base('rentSavingsTargets'), (snap) => setRentSavingsTargets(snap.docs.map((entry) => entry.data() as RentSavingsTarget))));
+      subscriptions.push(onSnapshot(base('notifications'), (snap) => setNotifications(snap.docs.map((entry) => entry.data() as VisbuyNotification))));
+      subscriptions.push(onSnapshot(doc(db, 'users', user.uid, 'wallets', 'rewards'), (snap) => {
+        if (snap.exists()) setRewardsWallet(snap.data() as RewardsWallet);
+        else setRewardsWallet({ userId: user.uid, pointsBalance: 0, equivalentUSD: 0, lifetimeEarnedUSD: 0, transactions: [] });
+      }));
+    });
+    return () => { stopAuth(); subscriptions.forEach((unsubscribe) => unsubscribe()); };
+  }, []);
+
+  // Persist state changes under the authenticated account; no demo records are seeded.
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) return;
+    saveToBuyPlans.forEach((plan) => void setDoc(doc(db, 'users', uid, 'saveToBuyPlans', plan.id), plan, { merge: true }).catch((error) => console.error(error)));
+  }, [saveToBuyPlans]);
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) return;
+    bnplPlans.forEach((plan) => void setDoc(doc(db, 'users', uid, 'bnplPlans', plan.id), plan, { merge: true }).catch((error) => console.error(error)));
+  }, [bnplPlans]);
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) return;
+    rentSavingsTargets.forEach((target) => void setDoc(doc(db, 'users', uid, 'rentSavingsTargets', target.id), target, { merge: true }).catch((error) => console.error(error)));
+  }, [rentSavingsTargets]);
+  // Rewards wallet is read-only in the client; only trusted payment/rewards processing may change balances.
+  useEffect(() => {
+    const uid = auth.currentUser?.uid; if (!uid) return;
+    notifications.forEach((notification) => void setDoc(doc(db, 'users', uid, 'notifications', notification.id), notification, { merge: true }).catch((error) => console.error(error)));
+  }, [notifications]);
+
+
+
   // Payment Modal State
   const [paymentModal, setPaymentModal] = useState<{
     isOpen: boolean;
     title: string;
     amountUSD: number;
     paymentModeLabel: string;
-    paymentContext?: { cartItems: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod: string; paymentMode: string };
+    paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; osusuGroupId?: string; osusuPosition?: number };
     onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   }>({
     isOpen: false,

@@ -384,7 +384,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           avatar: '',
           countryCode: currentCountry.code,
           allocationPosition: position,
-          paymentStatus: orderData.paymentStatus || 'PAID',
+          paymentStatus: 'PENDING',
           deliveryStatus: 'AWAITING_CYCLE',
           joinedAt: new Date().toISOString(),
         };
@@ -706,7 +706,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       rewardsDiscountUSD: orderData.rewardsDiscountUSD || 0,
       totalUSD: orderData.totalUSD || cartTotalUSD + currentCountry.baseShippingUSD,
       paymentMethod: orderData.paymentMethod || 'Paystack Direct Card',
-      paymentStatus: 'PAID',
+      paymentStatus: orderData.paymentStatus || 'PENDING',
       deliveryMethod: orderData.deliveryMethod || 'DOORSTEP_EXPRESS',
       deliveryStatus: 'ORDER_CONFIRMED',
       trackingNumber: `VBLOG-${currentCountry.code}-${Math.floor(10000000 + Math.random() * 90000000)}`,

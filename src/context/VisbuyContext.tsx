@@ -766,11 +766,9 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             }
             return stage;
           });
-          return {
-            ...o,
-            deliveryStatus: status,
-            timeline: updatedTimeline,
-          };
+          const updatedOrder = { ...o, deliveryStatus: status, timeline: updatedTimeline };
+          if (o.ownerUid) void updateDoc(doc(db, 'users', o.ownerUid, 'orders', o.id), { deliveryStatus: status, timeline: updatedTimeline, updatedAt: new Date().toISOString() }).catch((error) => console.error('VISBUY order status save failed:', error));
+          return updatedOrder;
         }
         return o;
       })

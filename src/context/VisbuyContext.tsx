@@ -149,9 +149,9 @@ interface VisbuyContextType {
     title: string;
     amountUSD: number;
     paymentModeLabel: string;
-    onSuccess: () => void;
+    onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   };
-  openPaymentModal: (title: string, amountUSD: number, label: string, onSuccess: () => void) => void;
+  openPaymentModal: (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void) => void;
   closePaymentModal: () => void;
 
   // Mobile navigation drawer & country picker
@@ -264,7 +264,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     title: string;
     amountUSD: number;
     paymentModeLabel: string;
-    onSuccess: () => void;
+    onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   }>({
     isOpen: false,
     title: '',
@@ -706,6 +706,8 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       rewardsDiscountUSD: orderData.rewardsDiscountUSD || 0,
       totalUSD: orderData.totalUSD || cartTotalUSD + currentCountry.baseShippingUSD,
       paymentMethod: orderData.paymentMethod || 'Paystack Direct Card',
+      paymentReference: orderData.paymentReference,
+      paymentAmountKobo: orderData.paymentAmountKobo,
       paymentStatus: orderData.paymentStatus || 'PENDING',
       deliveryMethod: orderData.deliveryMethod || 'DOORSTEP_EXPRESS',
       deliveryStatus: 'ORDER_CONFIRMED',
@@ -743,7 +745,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     setOrders((prev) => [newOrder, ...prev]);
     const activeUser = auth.currentUser;
-    if (activeUser && newOrder.paymentStatus !== 'PAID') void setDoc(doc(db, 'users', activeUser.uid, 'orders', newOrder.id), { ...newOrder, ownerUid: activeUser.uid, createdAt: new Date().toISOString() }).catch((error) => console.error('VISBUY order save failed:', error));
+    if (activeUser && (newOrder.paymentStatus !== 'PAID' || Boolean(newOrder.paymentReference))) void setDoc(doc(db, 'users', activeUser.uid, 'orders', newOrder.id), { ...newOrder, ownerUid: activeUser.uid, createdAt: new Date().toISOString() }).catch((error) => console.error('VISBUY order save failed:', error));
     setLastPlacedOrder(newOrder);
     clearCart();
 
@@ -795,7 +797,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Payment Modal Helper
-  const openPaymentModal = (title: string, amountUSD: number, label: string, onSuccess: () => void) => {
+  const openPaymentModal = (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void) => {
     setPaymentModal({
       isOpen: true,
       title,

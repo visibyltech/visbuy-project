@@ -111,12 +111,7 @@ export const AdminDashboardView: React.FC = () => {
 
 
   // System audit logs
-  const [auditLogs, setAuditLogs] = useState([
-    { id: 'log-1', time: '10 mins ago', user: 'Admin (System)', action: 'Exchange rate auto-synced for 54 African central banks', status: 'SUCCESS' },
-    { id: 'log-2', time: '25 mins ago', user: 'Logistics Officer (Ikeja)', action: 'Dispatched order VB-98240-NG to courier transit hub', status: 'SUCCESS' },
-    { id: 'log-3', time: '1 hour ago', user: 'Finance Arbiter', action: 'Approved Osusu cycle #2 payout for iPhone 16 Pro Max circle', status: 'SUCCESS' },
-    { id: 'log-4', time: '3 hours ago', user: 'Risk & Fraud Engine', action: 'Verified customer phone number KYC tier 2 elevation', status: 'VERIFIED' },
-  ]);
+  const [auditLogs] = useState<Array<{ id: string; time: string; user: string; action: string; status: string }>>([]);
 
   // Order status advance handler
   const handleAdvanceStatus = (orderId: string, currentStatus: string) => {
@@ -134,7 +129,7 @@ export const AdminDashboardView: React.FC = () => {
   if (adminAccess === 'checking') return <div className="max-w-xl mx-auto p-10 text-center text-slate-600">Checking administrator access…</div>;
   if (adminAccess !== 'granted') return <div className="max-w-xl mx-auto p-10 text-center space-y-3"><Shield className="w-10 h-10 mx-auto text-red-500"/><h2 className="text-xl font-bold">Administrator access required</h2><p className="text-sm text-slate-600">Sign in with an account that has been granted VISBUY administrator access.</p></div>;
 
-  const totalGMV_USD = 84250;
+  const totalGMV_USD = orders.reduce((sum, order) => sum + (order.paymentStatus === 'PAID' ? order.totalUSD : 0), 0);
   const activeOsusuVolumeUSD = osusuGroups.reduce((sum, g) => sum + g.totalPriceUSD, 0);
   const lockedRentSavingsUSD = rentSavingsTargets.reduce((sum, t) => sum + t.savedAmountUSD, 0);
 
@@ -170,7 +165,7 @@ export const AdminDashboardView: React.FC = () => {
           <div className="text-2xl font-extrabold text-slate-900 font-mono">
             {formatPrice(totalGMV_USD)}
           </div>
-          <div className="text-[11px] text-emerald-700 mt-1 font-semibold">+24.8% vs last month</div>
+          <div className="text-[11px] text-slate-500 mt-1 font-semibold">From recorded paid orders</div>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
@@ -200,8 +195,8 @@ export const AdminDashboardView: React.FC = () => {
             <span className="font-semibold">Pan-African Coverage</span>
             <Globe className="w-4 h-4 text-amber-600" />
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 font-mono">54 / 54</div>
-          <div className="text-[11px] text-slate-500 mt-1">All African nations active</div>
+          <div className="text-2xl font-extrabold text-slate-900 font-mono">54</div>
+          <div className="text-[11px] text-slate-500 mt-1">Configured country and currency options</div>
         </div>
       </div>
 
@@ -269,25 +264,20 @@ export const AdminDashboardView: React.FC = () => {
             {/* Regional breakdown table */}
             <div className="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
               <h3 className="text-base font-bold text-slate-900 font-display">Regional GMV Breakdown</h3>
-              <div className="space-y-3 text-xs">
-                {[
-                  { region: 'West Africa (Nigeria, Ghana, Senegal, Côte d’Ivoire)', share: '46%', gmvUSD: 38755 },
-                  { region: 'East Africa (Kenya, Rwanda, Tanzania, Uganda)', share: '28%', gmvUSD: 23590 },
-                  { region: 'Southern Africa (South Africa, Botswana, Namibia)', share: '14%', gmvUSD: 11795 },
-                  { region: 'North Africa (Egypt, Morocco, Tunisia)', share: '8%', gmvUSD: 6740 },
-                  { region: 'Central Africa (Cameroon, DR Congo, Gabon)', share: '4%', gmvUSD: 3370 },
-                ].map((r) => (
-                  <div key={r.region} className="p-3 bg-slate-50 rounded-xl space-y-1.5">
-                    <div className="flex justify-between font-bold text-slate-900">
-                      <span>{r.region}</span>
-                      <span className="font-mono">{formatPrice(r.gmvUSD)} ({r.share})</span>
-                    </div>
-                    <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                      <div className="h-full bg-[#0047FF]" style={{ width: r.share }} />
-                    </div>
+<h3 className="text-base font-bold text-slate-900 font-display">Recorded Orders by Country</h3>
+              <div className="space-y-2 text-xs">
+                {Object.entries(orders.reduce((totals, order) => {
+                  const code = order.customer.countryCode || 'Unknown';
+                  totals[code] = (totals[code] || 0) + 1;
+                  return totals;
+                }, {} as Record<string, number>)).map(([code, count]) => (
+                  <div key={code} className="p-3 bg-slate-50 rounded-xl flex items-center justify-between">
+                    <span className="font-semibold text-slate-800">{ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === code)?.name || code}</span>
+                    <span className="font-bold text-slate-700">{count} order(s)</span>
                   </div>
                 ))}
-              </div>
+                {orders.length === 0 && <p className="text-slate-500 py-6 text-center">No order records are available in this administrator session yet.</p>}
+              </div>>
             </div>
 
             {/* Payment Method distribution */}

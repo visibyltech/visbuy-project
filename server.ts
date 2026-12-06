@@ -873,4 +873,6 @@ async function startServer() {
   });
 }
 
-startServer();
+// Vercel serves this Express application through api/[...route].ts.
+export default app;
+if (!process.env.VERCEL) void startServer();

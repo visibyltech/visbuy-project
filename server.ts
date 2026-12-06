@@ -217,7 +217,7 @@ function findArrayDeep(value: unknown): Array<Record<string, unknown>> | undefin
 }
 
 function crediblyIdempotencyKey(uid: string, applicationNumber: string, action: string): string {
-  return crypto.createHash('sha256').update(`luxe:${uid}:${applicationNumber}:${action}`).digest('hex');
+  return crypto.createHash('sha256').update(`visbuy:${uid}:${applicationNumber}:${action}`).digest('hex');
 }
 
 async function crediblyRequest(
@@ -285,7 +285,7 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
     const validatedBase = validateExternalHttpsUrl(baseUrl, ['api.credably.ng']);
     const origin = validatedBase.origin;
 
-    // Credably merchant catalog IDs are distinct from Luxe's Firestore product IDs.
+    // Credably merchant catalog IDs are distinct from VISBUY's Firestore product IDs.
     const catalog = await crediblyRequest('/products?page=1&limit=100', apiKey, origin);
     let products = findArrayDeep(catalog.data) || [];
     const localSku = String(item.productId);
@@ -302,7 +302,7 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
     if (!crediblyProductId) {
       const createdProduct = await crediblyRequest('/products', apiKey, origin, {
         method: 'POST',
-        idempotencyKey: crediblyIdempotencyKey('luxe-catalog', localSku, 'product-create-v2'),
+        idempotencyKey: crediblyIdempotencyKey('visbuy-catalog', localSku, 'product-create-v2'),
         body: {
           name: String(item.name).trim(),
           description: String(item.name).trim(),
@@ -390,7 +390,7 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
     }
 
     // Credably must collect identity details such as date of birth directly
-    // from the customer. Do not ask for those sensitive details on the Luxe
+    // from the customer. Do not ask for those sensitive details on the VISBUY
     // checkout form. If the merchant API requires DOB before creating an
     // installment, send the customer to Credably's official customer portal
     // instead of leaving them stuck on a raw validation error.

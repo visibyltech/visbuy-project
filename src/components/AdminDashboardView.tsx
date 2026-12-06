@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCTS, Product } from '../data/products';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
@@ -35,7 +38,21 @@ export const AdminDashboardView: React.FC = () => {
     addNotification,
   } = useVisbuy();
 
-  const [adminRole, setAdminRole] = useState<'Super Admin' | 'Finance Controller' | 'Logistics Director'>('Super Admin');
+  const [adminAccess, setAdminAccess] = useState<'checking' | 'granted' | 'denied'>('checking');
+  const [adminEmail, setAdminEmail] = useState('');
+  useEffect(() => {
+    let unsubscribeRole: (() => void) | undefined;
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      if (unsubscribeRole) unsubscribeRole();
+      if (!user) { setAdminAccess('denied'); return; }
+      setAdminEmail(user.email || '');
+      if (user.emailVerified && user.email?.toLowerCase() === 'talk2visibyl@gmail.com') {
+        try { await setDoc(doc(db, 'adminUsers', user.uid), { uid: user.uid, email: user.email, role: 'super_admin', updatedAt: new Date().toISOString() }, { merge: true }); } catch (error) { console.error('Super admin bootstrap failed:', error); }
+      }
+      unsubscribeRole = onSnapshot(doc(db, 'adminUsers', user.uid), (snapshot) => setAdminAccess(snapshot.exists() ? 'granted' : 'denied'), () => setAdminAccess('denied'));
+    });
+    return () => { unsubscribeAuth(); if (unsubscribeRole) unsubscribeRole(); };
+  }, []);
   const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'osusu' | 'countries' | 'logs'>('analytics');
 
   // Product management state
@@ -63,6 +80,9 @@ export const AdminDashboardView: React.FC = () => {
     addNotification('Order Status Updated', `Order ${orderId} transitioned to ${nextStatus}`, 'order');
   };
 
+  if (adminAccess === 'checking') return <div className="max-w-xl mx-auto p-10 text-center text-slate-600">Checking administrator access…</div>;
+  if (adminAccess !== 'granted') return <div className="max-w-xl mx-auto p-10 text-center space-y-3"><Shield className="w-10 h-10 mx-auto text-red-500"/><h2 className="text-xl font-bold">Administrator access required</h2><p className="text-sm text-slate-600">Sign in with an account that has been granted VISBUY administrator access.</p></div>;
+
   const totalGMV_USD = 84250;
   const activeOsusuVolumeUSD = osusuGroups.reduce((sum, g) => sum + g.totalPriceUSD, 0);
   const lockedRentSavingsUSD = rentSavingsTargets.reduce((sum, t) => sum + t.savedAmountUSD, 0);
@@ -86,21 +106,7 @@ export const AdminDashboardView: React.FC = () => {
           </p>
         </div>
 
-        {/* Role Switcher */}
-        <div className="flex items-center gap-2 bg-white/10 p-1.5 rounded-2xl border border-white/10 text-xs">
-          <span className="text-slate-400 px-2 font-medium">Role:</span>
-          {(['Super Admin', 'Finance Controller', 'Logistics Director'] as const).map((role) => (
-            <button
-              key={role}
-              onClick={() => setAdminRole(role)}
-              className={`px-3 py-1.5 rounded-xl font-semibold transition-all ${
-                adminRole === role ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              {role}
-            </button>
-          ))}
-        </div>
+        <div className="text-xs text-blue-100 text-right"><div>Authenticated administrator</div><div className="font-semibold">{adminEmail}</div></div>
       </div>
 
       {/* KPI Cards */}

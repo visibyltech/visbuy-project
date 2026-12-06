@@ -820,6 +820,7 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
         if (!snapshot.exists) throw new Error('The Osusu group was removed before membership could be confirmed.');
         const group = snapshot.data()!;
         const members = Array.isArray(group.members) ? group.members : [];
+        if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
         const position = Number(signed.paymentContext.osusuPosition);
         if (group.status !== 'RECRUITING' || members.length >= Number(group.maxMembers) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
           throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Paystack reference.');

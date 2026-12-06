@@ -55,7 +55,7 @@ export const PaymentModal: React.FC = () => {
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Paystack has not confirmed this payment yet.');
-      paymentModal.onSuccess();
+      paymentModal.onSuccess({ reference, amountNgn: Number(result.amountNgn) });
       closePaymentModal();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not verify payment.');

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCT_CATEGORIES } from '../data/products';
-import { Search, ShoppingCart, Heart, Bell, Globe, UserRound, Shield, Menu, X, Sparkles, HelpCircle, Users2, PiggyBank, Home, House, LayoutGrid, Headphones } from 'lucide-react';
+import { Search, ShoppingCart, Heart, Bell, Globe, UserRound, Shield, Menu, X, Sparkles, HelpCircle, Users2, PiggyBank, Home, House, LayoutGrid, Headphones, UsersRound } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
   const {
@@ -88,11 +88,12 @@ export const Navbar: React.FC = () => {
       )}
 
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur border-t border-slate-200 shadow-[0_-4px_18px_rgba(15,23,42,0.08)]">
-        <div className="grid grid-cols-5 max-w-xl mx-auto h-[66px]">
+        <div className="grid grid-cols-6 max-w-xl mx-auto h-[66px]">
           <button onClick={goHome} className={'flex flex-col items-center justify-center gap-1 ' + (activeView === 'marketplace' && selectedCategory === 'All Categories' ? 'text-[#0757ee]' : 'text-slate-600')}><House className="w-5 h-5"/><span className="text-[10px] font-semibold">Home</span></button>
           <button onClick={goCategory} className={'flex flex-col items-center justify-center gap-1 ' + (activeView === 'categories' ? 'text-[#f28a24]' : 'text-slate-600')}><LayoutGrid className="w-5 h-5"/><span className="text-[10px] font-semibold">Categories</span></button>
           <button onClick={() => setActiveView('cart')} className={'relative flex flex-col items-center justify-center gap-1 ' + (activeView === 'cart' ? 'text-[#0757ee]' : 'text-slate-600')}><span className="relative"><ShoppingCart className="w-5 h-5"/>{cartItemCount > 0 && <span className="absolute -top-2 -right-2 min-w-4 h-4 px-1 rounded-full bg-orange-500 text-white text-[9px] flex items-center justify-center">{cartItemCount}</span>}</span><span className="text-[10px] font-semibold">Cart</span></button>
-          <button onClick={() => setActiveView('customer-dashboard')} className="flex flex-col items-center justify-center gap-1 text-slate-600"><Heart className="w-5 h-5"/><span className="text-[10px] font-semibold">Wishlist</span></button>
+          <button onClick={() => setActiveView('osusu-hub')} className={'flex flex-col items-center justify-center gap-1 ' + (activeView === 'osusu-hub' ? 'text-[#0757ee]' : 'text-slate-600')}><UsersRound className="w-5 h-5"/><span className="text-[10px] font-semibold">Osusu</span></button>
+
           <button onClick={() => setActiveView('customer-dashboard')} className={'flex flex-col items-center justify-center gap-1 ' + (activeView === 'customer-dashboard' ? 'text-[#0757ee]' : 'text-slate-600')}><UserRound className="w-5 h-5"/><span className="text-[10px] font-semibold">Account</span></button>
         </div>
       </nav>

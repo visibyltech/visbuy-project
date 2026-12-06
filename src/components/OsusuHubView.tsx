@@ -38,6 +38,9 @@ export const OsusuHubView: React.FC = () => {
   const [newProductId, setNewProductId] = useState(PRODUCTS[0].id);
   const [newGroupSize, setNewGroupSize] = useState<4 | 6>(4);
   const [newFrequency, setNewFrequency] = useState<'weekly' | 'monthly'>('monthly');
+  const [groupPurpose, setGroupPurpose] = useState<'product' | 'rent'>('product');
+  const [rentGroupTitle, setRentGroupTitle] = useState('Shared rent savings circle');
+  const [rentGroupTargetLocal, setRentGroupTargetLocal] = useState(3000000);
 
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
   const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING' && group.members.length < group.maxMembers);
@@ -46,12 +49,11 @@ export const OsusuHubView: React.FC = () => {
     e.preventDefault();
     const product = PRODUCTS.find((p) => p.id === newProductId) || PRODUCTS[0];
     let created;
-    try { created = createOsusuGroup({
-      productId: product.id,
-      title: `${product.brand} ${product.name.slice(0, 22)} Circle`,
-      maxMembers: newGroupSize,
-      frequency: newFrequency,
-    }); } catch (error) { window.alert(error instanceof Error ? error.message : 'Please sign in to create a group.'); return; }
+    try {
+      created = groupPurpose === 'rent'
+        ? createOsusuGroup({ purposeType: 'rent', title: rentGroupTitle.trim(), targetDescription: rentGroupTitle.trim(), productName: rentGroupTitle.trim(), productImage: '/src/assets/images/rent_savings_home_1793992278571.jpg', totalPriceUSD: rentGroupTargetLocal / currentCountry.exchangeRateToUSD, maxMembers: newGroupSize, frequency: newFrequency, countryCode: currentCountry.code })
+        : createOsusuGroup({ purposeType: 'product', productId: product.id, title: `${product.brand} ${product.name.slice(0, 22)} Circle`, maxMembers: newGroupSize, frequency: newFrequency });
+    } catch (error) { window.alert(error instanceof Error ? error.message : 'Please sign in to create a group.'); return; }
     setIsCreateModalOpen(false);
     setSelectedGroupId(created.id);
     setActiveTab('dashboard');
@@ -159,7 +161,7 @@ export const OsusuHubView: React.FC = () => {
                       />
                       <div className="min-w-0">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
-                          {group.frequency.toUpperCase()} CIRCLE
+                          {group.purposeType === 'rent' ? 'RENT SAVINGS CIRCLE' : group.frequency.toUpperCase() + ' CIRCLE'}
                         </span>
                         <h3 className="text-sm font-bold text-slate-900 truncate font-display">{group.title}</h3>
                         <p className="text-xs text-slate-500 truncate">{group.productName}</p>
@@ -476,6 +478,19 @@ export const OsusuHubView: React.FC = () => {
 
             <form onSubmit={handleCreateGroup} className="space-y-4 text-xs">
               <div>
+                <label className="block font-medium text-slate-700 mb-1">What is this group for?</label>
+                <select value={groupPurpose} onChange={(e) => setGroupPurpose(e.target.value as 'product' | 'rent')} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold">
+                  <option value="product">Electronics and other products</option>
+                  <option value="rent">Shared rent savings</option>
+                </select>
+              </div>
+              {groupPurpose === 'rent' ? (
+                <div className="space-y-3">
+                  <div><label className="block font-medium text-slate-700 mb-1">Rent goal / description</label><input value={rentGroupTitle} onChange={(e) => setRentGroupTitle(e.target.value)} required className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"/></div>
+                  <div><label className="block font-medium text-slate-700 mb-1">Total rent target ({currentCountry.currencyCode})</label><input type="number" min="1" value={rentGroupTargetLocal} onChange={(e) => setRentGroupTargetLocal(Number(e.target.value))} required className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"/></div>
+                </div>
+              ) : (
+              <div>
                 <label className="block font-medium text-slate-700 mb-1">Select Product</label>
                 <select
                   value={newProductId}
@@ -489,6 +504,7 @@ export const OsusuHubView: React.FC = () => {
                   ))}
                 </select>
               </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

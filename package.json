@@ -22,7 +22,9 @@
     "express": "^4.21.2",
     "dotenv": "^17.2.3",
     "motion": "^12.23.24",
-    "firebase": "^12.6.0"
+    "firebase": "^12.6.0",
+    "@aws-sdk/client-s3": "^3.850.0",
+    "@aws-sdk/s3-request-presigner": "^3.850.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

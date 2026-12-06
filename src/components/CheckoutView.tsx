@@ -152,7 +152,7 @@ export const CheckoutView: React.FC = () => {
       `${modeLabel}: ${cart.length} Item(s)`,
       modeDeposit,
       `VISBUY Checkout · ${modeLabel} via ${paymentGateway}`,
-      () => {
+      (verifiedPayment) => {
         if (applyRewards && rewardsDiscountUSD > 0) redeemRewardsDiscount(rewardsDiscountUSD);
 
         if (selectedPaymentMode === 'saveToBuy') {
@@ -187,7 +187,9 @@ export const CheckoutView: React.FC = () => {
           rewardsDiscountUSD,
           totalUSD: totalPayableUSD,
           paymentMethod: `${modeLabel} · ${paymentGateway}`,
-          paymentStatus: selectedPaymentMode === 'payNow' ? 'PAID' : selectedPaymentMode === 'bnpl' ? 'PARTIALLY_PAID' : 'SAVINGS_ESCROW',
+          paymentStatus: selectedPaymentMode === 'payNow' ? 'PAID' : 'SAVINGS_ESCROW',
+          paymentReference: verifiedPayment.reference,
+          paymentAmountKobo: Math.round(verifiedPayment.amountNgn * 100),
           deliveryMethod,
         });
         setActiveView('order-success');

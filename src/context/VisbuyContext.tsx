@@ -3,7 +3,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { collection, collectionGroup, doc, getDoc, onSnapshot, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES, AfricanCountry, AFRICAN_COUNTRIES_BY_CODE, formatCurrency, convertAmount } from '../data/africanCountries';
-import { PRODUCTS, Product } from '../data/products';
+import { Product } from '../data/products';
 import {
   CartItem,
   PaymentMode,
@@ -156,7 +156,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     window.addEventListener('popstate', handleBrowserBack);
     return () => window.removeEventListener('popstate', handleBrowserBack);
   }, []);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(PRODUCTS[0]);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'rating'>('featured');
@@ -438,19 +438,22 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const user = auth.currentUser;
     if (!user) throw new Error('Please sign in before creating an Osusu group.');
     const isRent = data.purposeType === 'rent';
-    const product = PRODUCTS.find((p) => p.id === data.productId) || PRODUCTS[0];
+    const productName = String(data.productName || '').trim();
+    const productId = String(data.productId || '').trim();
+    const productImage = String(data.productImage || '');
     const maxMembers = data.maxMembers || 4;
-    const totalPriceUSD = Number(data.totalPriceUSD || product.basePriceUSD);
+    const totalPriceUSD = Number(data.totalPriceUSD || 0);
+    if (!isRent && (!productId || !productName)) throw new Error('Select a currently published product for this Osusu circle.');
     if (!Number.isFinite(totalPriceUSD) || totalPriceUSD <= 0) throw new Error('Enter a valid group target amount.');
     const contribution = Number((totalPriceUSD / maxMembers).toFixed(2));
     const newGroup: OsusuGroup = {
       id: `osusu-${crypto.randomUUID()}`,
       purposeType: isRent ? 'rent' : 'product',
-      targetDescription: data.targetDescription || (isRent ? data.title : product.name),
-      title: data.title || `${product.brand} ${product.name.slice(0, 25)} Circle`,
-      productId: isRent ? 'rent-savings' : (data.productId || product.id),
-      productName: data.productName || (isRent ? data.title || 'Shared rent savings' : product.name),
-      productImage: data.productImage || (isRent ? '/src/assets/images/rent_savings_home_1793992278571.jpg' : product.images[0]),
+      targetDescription: data.targetDescription || (isRent ? data.title : productName),
+      title: data.title || `${productName.slice(0, 25)} Circle`,
+      productId: isRent ? 'rent-savings' : productId,
+      productName: data.productName || (isRent ? data.title || 'Shared rent savings' : productName),
+      productImage: data.productImage || (isRent ? '/src/assets/images/rent_savings_home_1793992278571.jpg' : productImage),
       totalPriceUSD,
       maxMembers,
       contributionPerCycleUSD: contribution,

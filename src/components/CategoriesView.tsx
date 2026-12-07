@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
-import { PRODUCTS, Product } from '../data/products';
+import { Product } from '../data/products';
 import { ChevronRight } from 'lucide-react';
 
 type Group = { label: string; categories: string[] };
@@ -31,14 +31,10 @@ export const CategoriesView: React.FC = () => {
   const { setActiveView, setSelectedCategory, setSearchQuery } = useVisbuy();
   const [activeSide, setActiveSide] = useState('Home & Office');
   const [showAllGroups, setShowAllGroups] = useState(true);
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>(PRODUCTS);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
   useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
     const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
-    setCatalogProducts((previous) => {
-      const merged = new Map(previous.map((product) => [product.id, product]));
-      saved.forEach((product) => merged.set(product.id, { ...merged.get(product.id), ...product }));
-      return Array.from(merged.values());
-    });
+    setCatalogProducts(saved);
   }, (error) => console.error('VISBUY categories catalog sync failed:', error)), []);
 
   const availableGroups = useMemo(() => GROUPS.map(group => ({

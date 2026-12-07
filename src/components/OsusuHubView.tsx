@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
-import { addDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import React, { useEffect, useState } from 'react';
+import { addDoc, collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { OsusuGroup } from '../types/visbuy';
-import { PRODUCTS } from '../data/products';
+import { Product } from '../data/products';
 import {
   Users2,
   Calendar,
@@ -62,7 +62,13 @@ export const OsusuHubView: React.FC = () => {
   };
 
   // New group form
-  const [newProductId, setNewProductId] = useState(PRODUCTS[0].id);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+  const [newProductId, setNewProductId] = useState('');
+  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
+    const products = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
+    setCatalogProducts(products);
+    setNewProductId((current) => current || products.find((product) => product.paymentOptions?.osusu)?.id || '');
+  }, (error) => console.error('VISBUY Osusu product catalog sync failed:', error)), []);
   const [newGroupSize, setNewGroupSize] = useState<4 | 6>(4);
   const [newFrequency, setNewFrequency] = useState<'weekly' | 'monthly'>('monthly');
   const [groupPurpose, setGroupPurpose] = useState<'product' | 'rent'>('product');
@@ -74,12 +80,13 @@ export const OsusuHubView: React.FC = () => {
 
   const handleCreateGroup = (e: React.FormEvent) => {
     e.preventDefault();
-    const product = PRODUCTS.find((p) => p.id === newProductId) || PRODUCTS[0];
+    const product = catalogProducts.find((item) => item.id === newProductId && item.paymentOptions?.osusu);
+    if (groupPurpose === 'product' && !product) { window.alert('There are no live products available for Osusu yet. Import or publish products first.'); return; }
     let created;
     try {
       created = groupPurpose === 'rent'
         ? createOsusuGroup({ purposeType: 'rent', title: rentGroupTitle.trim(), targetDescription: rentGroupTitle.trim(), productName: rentGroupTitle.trim(), productImage: '/src/assets/images/rent_savings_home_1793992278571.jpg', totalPriceUSD: rentGroupTargetLocal / currentCountry.exchangeRateToUSD, maxMembers: newGroupSize, frequency: newFrequency, countryCode: currentCountry.code })
-        : createOsusuGroup({ purposeType: 'product', productId: product.id, title: `${product.brand} ${product.name.slice(0, 22)} Circle`, maxMembers: newGroupSize, frequency: newFrequency });
+        : createOsusuGroup({ purposeType: 'product', productId: product!.id, productName: product!.name, productImage: product!.images?.[0] || '', totalPriceUSD: product!.basePriceUSD, title: `${product!.brand} ${product!.name.slice(0, 22)} Circle`, maxMembers: newGroupSize, frequency: newFrequency });
     } catch (error) { window.alert(error instanceof Error ? error.message : 'Please sign in to create a group.'); return; }
     setIsCreateModalOpen(false);
     setSelectedGroupId(created.id);
@@ -173,7 +180,6 @@ export const OsusuHubView: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {availableGroups.map((group) => {
               const spacesLeft = group.maxMembers - group.members.length;
-              const product = PRODUCTS.find((p) => p.id === group.productId);
               return (
                 <div
                   key={group.id}
@@ -524,11 +530,13 @@ export const OsusuHubView: React.FC = () => {
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Select Product</label>
                 <select
+                  required
                   value={newProductId}
                   onChange={(e) => setNewProductId(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                 >
-                  {PRODUCTS.filter((p) => p.paymentOptions.osusu).map((p) => (
+                  <option value="">Select a live product</option>
+                  {catalogProducts.filter((p) => p.paymentOptions?.osusu).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({formatPrice(p.basePriceUSD)})
                     </option>

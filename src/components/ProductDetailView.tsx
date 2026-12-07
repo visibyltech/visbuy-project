@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
-import { SAMPLE_REVIEWS } from '../data/products';
 import {
   ArrowLeft,
   Star,
@@ -565,38 +564,11 @@ export const ProductDetailView: React.FC = () => {
         <div className="lg:col-span-5 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-bold text-slate-900 font-display">Customer Feedback</h3>
-            <span className="text-xs text-slate-500">{SAMPLE_REVIEWS.length} recent reviews</span>
+            <span className="text-xs text-slate-500">Verified feedback only</span>
           </div>
 
-          <div className="space-y-3">
-            {SAMPLE_REVIEWS.map((rev) => (
-              <div key={rev.id} className="p-4 bg-white rounded-2xl border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-900">{rev.author}</span>
-                    <span className="text-slate-400">({rev.country})</span>
-                  </div>
-                  <span className="text-[11px] text-slate-400">{rev.date}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star
-                      key={i}
-                      className={`w-3.5 h-3.5 ${
-                        i < rev.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-200'
-                      }`}
-                    />
-                  ))}
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">{rev.comment}</p>
-                {rev.verifiedPurchase && (
-                  <div className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    Verified VISBUY Purchase
-                  </div>
-                )}
-              </div>
-            ))}
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-5 text-sm text-slate-500">
+            No verified customer feedback has been submitted for this product yet.
           </div>
         </div>
       </div>

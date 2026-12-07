@@ -138,15 +138,11 @@ export const CheckoutView: React.FC = () => {
 
     const modeDeposit = selectedPaymentMode === 'saveToBuy'
       ? totalPayableUSD * 0.30
-      : selectedPaymentMode === 'bnpl'
-        ? totalPayableUSD / (bnplMonths + 1)
-        : totalPayableUSD;
+      : totalPayableUSD;
 
     const modeLabel = selectedPaymentMode === 'payNow'
       ? 'Pay Now'
-      : selectedPaymentMode === 'bnpl'
-        ? `Buy Now, Pay Later · ${bnplMonths} months`
-        : 'Save to Buy · 30% initial deposit';
+      : 'Save to Buy · 30% initial deposit';
 
     openPaymentModal(
       `${modeLabel}: ${cart.length} Item(s)`,
@@ -159,13 +155,6 @@ export const CheckoutView: React.FC = () => {
           cart.forEach((item) => {
             const planProduct = { ...item.product, basePriceUSD: item.product.basePriceUSD * item.quantity };
             createSaveToBuyPlan(planProduct, planProduct.basePriceUSD * 0.30, 'monthly');
-          });
-        }
-
-        if (selectedPaymentMode === 'bnpl') {
-          cart.forEach((item) => {
-            const itemTotal = item.product.basePriceUSD * item.quantity;
-            createBnplPlan(item.product, itemTotal, itemTotal / (bnplMonths + 1), bnplMonths);
           });
         }
 

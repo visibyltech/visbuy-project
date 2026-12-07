@@ -832,7 +832,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Payment Modal Helper
-  const openPaymentModal = (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void, paymentContext?: { cartItems: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod: string; paymentMode: string }) => {
+  const openPaymentModal = (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void, paymentContext?: VisbuyContextType['paymentModal']['paymentContext']) => {
     setPaymentModal({
       isOpen: true,
       title,

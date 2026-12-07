@@ -83,6 +83,15 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isSuperAdmin();
     }
+    match /osusuApplications/{applicationId} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.idCardKey is string
+        && request.resource.data.idCardKey.matches('identity/osusu/' + request.auth.uid + '/.*');
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update: if isAdmin();
+      allow delete: if isSuperAdmin();
+    }
     match /products/{productId} {
       allow read: if true;
       allow create, update, delete: if isAdmin();

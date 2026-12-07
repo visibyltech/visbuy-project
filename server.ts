@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadBucketCommand, CreateBucketCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { cert, getApps as getAdminApps, initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
@@ -32,6 +32,7 @@ interface VerifiedAuthUser {
   uid: string;
   email: string;
   emailVerified: boolean;
+  idToken?: string;
 }
 
 interface AuthedRequest extends Request {
@@ -140,7 +141,7 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
     }
     const token = authHeader.slice(7).trim();
     const user = await verifyFirebaseIdToken(token);
-    req.auth = user;
+    req.auth = { ...user, idToken: token };
     next();
   } catch (err) {
     res.status(401).json({
@@ -858,6 +859,48 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
   } catch (error) {
     return res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Payment verification failed.' });
   }
+});
+
+
+// Private Cloudflare R2 storage for Osusu identity documents. These objects are never served from the public catalog domain.
+function getPrivateIdentityR2() {
+  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = process.env;
+  const bucket = process.env.R2_PRIVATE_BUCKET_NAME || 'visbuy-private-documents';
+  if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY) throw new Error('Cloudflare R2 credentials are not configured.');
+  return { bucket, client: new S3Client({ region: 'auto', endpoint: process.env.R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } }) };
+}
+async function ensurePrivateIdentityBucket(client: S3Client, bucket: string) {
+  try { await client.send(new HeadBucketCommand({ Bucket: bucket })); }
+  catch { try { await client.send(new CreateBucketCommand({ Bucket: bucket })); } catch (error) { if (!String(error).includes('BucketAlreadyOwnedByYou') && !String(error).includes('BucketAlreadyExists')) throw error; } }
+}
+async function isAuthorizedAdminRequest(req: AuthedRequest): Promise<boolean> {
+  if (!req.auth?.idToken) return false;
+  if (req.auth.emailVerified && req.auth.email.toLowerCase() === 'visibyl.biz@gmail.com') return true;
+  const url = 'https://firestore.googleapis.com/v1/projects/' + firebaseConfig.projectId + '/databases/(default)/documents/adminUsers/' + encodeURIComponent(req.auth.uid);
+  const response = await fetch(url, { headers: { Authorization: 'Bearer ' + req.auth.idToken } });
+  return response.ok;
+}
+app.post('/api/osusu/identity/upload', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], limit: '5mb' }), async (req: AuthedRequest, res: Response) => {
+  const groupId = String(req.headers['x-osusu-group'] || '').trim();
+  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim();
+  if (!groupId || !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(contentType) || !Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Provide a valid Osusu group and ID card file.' });
+  try {
+    const { bucket, client } = getPrivateIdentityR2(); await ensurePrivateIdentityBucket(client, bucket);
+    const ext = contentType === 'application/pdf' ? 'pdf' : contentType.split('/')[1];
+    const key = 'identity/osusu/' + req.auth!.uid + '/' + Date.now() + '-' + crypto.randomUUID() + '.' + ext;
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: req.body, ContentType: contentType, CacheControl: 'private, no-store', Metadata: { owneruid: req.auth!.uid, groupid: groupId } }));
+    return res.status(201).json({ success: true, key });
+  } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Private identity document storage is unavailable.' }); }
+});
+app.post('/api/osusu/identity/view', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const key = String(req.body?.key || '');
+  if (!key.startsWith('identity/osusu/') || key.includes('..')) return res.status(400).json({ error: 'Invalid identity document reference.' });
+  try {
+    if (!(await isAuthorizedAdminRequest(req))) return res.status(403).json({ error: 'Administrator access is required to view identity documents.' });
+    const { bucket, client } = getPrivateIdentityR2();
+    const url = await getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key, ResponseCacheControl: 'private, no-store' }), { expiresIn: 300 });
+    return res.json({ url, expiresIn: 300 });
+  } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Could not create a secure ID-card viewing link.' }); }
 });
 
 // Authenticated Cloudflare R2 uploads: browser receives a short-lived signed PUT URL, never R2 credentials.

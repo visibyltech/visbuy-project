@@ -180,6 +180,7 @@ export const OsusuHubView: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {availableGroups.map((group) => {
               const spacesLeft = group.maxMembers - group.members.length;
+              const product = catalogProducts.find((item) => item.id === group.productId);
               return (
                 <div
                   key={group.id}

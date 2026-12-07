@@ -198,7 +198,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!user) { setOrders([]); setLastPlacedOrder(null); return; }
       void (async () => {
         const adminRecord = await getDoc(doc(db, 'adminUsers', user.uid)).catch(() => null);
-        const isSuperAdmin = user.emailVerified && user.email?.toLowerCase() === 'visibyl.biz@gmail.com';
+        const isSuperAdmin = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(user.email?.toLowerCase() || '');
         const orderCollection = isSuperAdmin || adminRecord?.exists()
           ? collectionGroup(db, 'orders')
           : collection(db, 'users', user.uid, 'orders');

@@ -710,7 +710,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     if (/food|grocery|rice|beans|noodles|beverage|snack|meat|fish|vegetable|fruit/.test(categoryText + ' ' + titleText)) {
       return res.status(422).json({ error: 'Groceries and food products are excluded from the VISBUY catalogue.' });
     }
-    if (!/tv|television|home theatre|soundbar|speaker|audio|phone|iphone|tablet|laptop|computer|fridge|refrigerator|freezer|air conditioner|microwave|blender|kettle|cooker|toaster|washing machine|generator|inverter|power station|fan|iron|vacuum|water dispenser|kitchen|cookware|utensil|home appliance|electronics|camera|router|monitor|printer|accessor|headphone|earbud|smart watch|lighting|home office|furniture/.test(categoryText + ' ' + titleText)) {
+    if (!/tv|television|home theatre|soundbar|speaker|audio|phone|iphone|tablet|laptop|notebook|chromebook|ultrabook|computer|fridge|refrigerator|freezer|air conditioner|microwave|blender|kettle|cooker|toaster|washing machine|generator|inverter|power station|fan|iron|vacuum|water dispenser|kitchen|cookware|utensil|home appliance|electronics|camera|router|monitor|printer|accessor|headphone|earbud|smart watch|lighting|home office|furniture/.test(categoryText + ' ' + titleText)) {
       return res.status(422).json({ error: 'This product is outside the agreed VISBUY electronics, appliances and household catalogue.' });
     }
     if (!name || !image || !Number.isFinite(priceNgn) || priceNgn <= 0) {
@@ -745,7 +745,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     image = storedImages[0];
     let category = 'Electronics & Audio';
     if (/phone|iphone|samsung galaxy|tablet/.test(titleText)) category = 'Phones & Tablets';
-    else if (/laptop|macbook|computer/.test(titleText)) category = 'Computers & Laptops';
+    else if (/laptop|notebook|chromebook|ultrabook|macbook|computer/.test(titleText)) category = 'Computers & Laptops';
     else if (/fridge|refrigerator|freezer|washing machine|microwave|blender|air conditioner/.test(titleText)) category = 'Home Appliances';
     else if (/fashion|shoe|shirt|dress|bag/.test(categoryText + ' ' + titleText)) category = 'Fashion & Shoes';
     else if (/beauty|hair|wig|skincare/.test(categoryText + ' ' + titleText)) category = 'Beauty & Care';

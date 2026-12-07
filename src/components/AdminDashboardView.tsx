@@ -491,7 +491,7 @@ export const AdminDashboardView: React.FC = () => {
               <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Unavailable</div><strong>{jumiaImportProgress.failed}</strong></div>
             </div>
             <button onClick={importJumiaProduct} disabled={isImportingJumia} className="w-full px-4 py-3 rounded-xl bg-[#0047FF] text-white text-sm font-semibold disabled:opacity-60">{isImportingJumia ? 'Importing Jumia catalogue…' : 'Import up to 1,000 Jumia products'}</button>
-            <p className="text-[11px] text-slate-400">Markup rules: +₦7,000 up to ₦50,000; +₦9,000 from ₦51,000–₦99,999; +₦15,000 from ₦100,000–₦200,000; +₦25,000–₦30,000 from ₦200,001–₦300,000; +₦50,000–₦60,000 from ₦300,001–₦500,000; +₦100,000 from ₦500,001–₦1,000,000; +20% above ₦1,000,000.</p>
+            <p className="text-[11px] text-slate-400">Markup rules: +₦7,000 up to ₦50,000; +₦9,000 from ₦51,000–₦99,999; +₦15,000 from ₦100,000–₦200,000; +₦25,000–₦30,000 from ₦200,001–₦299,999; +₦50,000–₦60,000 from ₦300,000–₦500,000; +₦100,000 from ₦500,001–₦1,000,000; +20% above ₦1,000,000.</p>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">

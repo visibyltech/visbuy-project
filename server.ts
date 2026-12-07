@@ -760,8 +760,8 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const markupNgn = priceNgn <= 50000 ? 7000
       : priceNgn <= 99999 ? 9000
       : priceNgn <= 200000 ? 15000
-      : priceNgn <= 300000 ? interpolateMarkup(priceNgn, 200001, 300000, 25000, 30000)
-      : priceNgn <= 500000 ? interpolateMarkup(priceNgn, 300001, 500000, 50000, 60000)
+      : priceNgn < 300000 ? interpolateMarkup(priceNgn, 200001, 299999, 25000, 30000)
+      : priceNgn <= 500000 ? interpolateMarkup(priceNgn, 300000, 500000, 50000, 60000)
       : priceNgn <= 1000000 ? 100000
       : Math.round(priceNgn * 0.20);
     const sellingPriceNgn = priceNgn + markupNgn;

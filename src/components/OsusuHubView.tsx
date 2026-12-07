@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { addDoc, collection } from 'firebase/firestore';
+import { addDoc, collection, getDocs, query, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { OsusuGroup } from '../types/visbuy';
@@ -30,6 +30,7 @@ export const OsusuHubView: React.FC = () => {
     joinOsusuGroup,
     addNotification,
     openProductDetail,
+    setActiveView,
   } = useVisbuy();
 
   const [activeTab, setActiveTab] = useState<'browse' | 'dashboard'>('browse');
@@ -409,8 +410,16 @@ export const OsusuHubView: React.FC = () => {
                     onClick={() => {
                       const nextPos = Array.from({ length: selectedGroup.maxMembers }, (_, index) => index + 1).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
                       if (!nextPos) { window.alert('This group is full.'); return; }
-                      if (!auth.currentUser) { window.alert('Please sign in or create a VISBUY account before applying to join an Osusu circle.'); setActiveTab('browse'); return; }
-                      setApplicationPosition(nextPos); setApplicationError(''); setIsJoinApplicationOpen(true);
+                      const user = auth.currentUser;
+                      if (!user) { window.alert('Please sign in or create a VISBUY account before applying to join an Osusu circle.'); setActiveView('customer-dashboard'); return; }
+                      void (async () => {
+                        const ownApplications = await getDocs(query(collection(db, 'osusuApplications'), where('uid', '==', user.uid)));
+                        const existing = ownApplications.docs.map(entry => entry.data()).find(app => app.groupId === selectedGroup.id && app.status === 'APPROVED');
+                        const pending = ownApplications.docs.map(entry => entry.data()).find(app => app.groupId === selectedGroup.id && app.status === 'PENDING');
+                        if (existing) { openPaymentModal(`Join ${selectedGroup.title}`, selectedGroup.contributionPerCycleUSD, `Osusu Slot #${nextPos} Contribution`, () => {}, { countryCode: selectedGroup.countryCode, paymentMode: 'osusu', osusuGroupId: selectedGroup.id, osusuPosition: nextPos }); return; }
+                        if (pending) { window.alert('Your identity document is still being reviewed by VISBUY. We will enable joining once it is approved.'); return; }
+                        setApplicationPosition(nextPos); setApplicationError(''); setIsJoinApplicationOpen(true);
+                      })().catch(error => window.alert(error instanceof Error ? error.message : 'Could not check your Osusu application status.'));
                     }}
                     className="py-1.5 px-3 bg-[#0047FF] text-white rounded-lg text-xs font-semibold hover:bg-[#0036cc] transition-colors"
                   >

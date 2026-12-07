@@ -60,7 +60,7 @@ export const CustomerDashboardView: React.FC = () => {
         await setDoc(doc(db, 'users', credential.user.uid), { uid: credential.user.uid, email: credential.user.email || authEmail.trim(), displayName: authName.trim(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, { merge: true });
       } else {
         const credential = await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword);
-        await setDoc(doc(db, 'users', credential.user.uid), { uid: credential.user.uid, email: credential.user.email || authEmail.trim(), displayName: credential.user.displayName || '', updatedAt: new Date().toISOString() }, { merge: true });
+        await setDoc(doc(db, 'users', credential.user.uid), { uid: credential.user.uid, email: credential.user.email || authEmail.trim(), displayName: credential.user.displayName || '', createdAt: credential.user.metadata.creationTime || new Date().toISOString(), updatedAt: new Date().toISOString() }, { merge: true });
       }
     } catch (error) { setAuthError(error instanceof Error ? error.message : 'Authentication failed.'); }
     finally { setAuthBusy(false); }

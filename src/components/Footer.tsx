@@ -121,6 +121,27 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
+          {/* Customer Contact */}
+          <div className="space-y-3">
+            <h4 className="text-sm font-bold text-white uppercase tracking-wider font-display">Contact VISBUY</h4>
+            <a
+              href="https://wa.me/2349055977663"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 text-xs text-slate-300 hover:text-emerald-400 transition-colors"
+            >
+              <span className="inline-flex w-7 h-7 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400 font-bold">W</span>
+              <span><span className="block text-[10px] text-slate-500">WhatsApp</span>0905 597 7663</span>
+            </a>
+            <a
+              href="tel:+2348082450505"
+              className="flex items-center gap-2 text-xs text-slate-300 hover:text-white transition-colors"
+            >
+              <span className="inline-flex w-7 h-7 items-center justify-center rounded-full bg-blue-500/15 text-blue-300 font-bold">☎</span>
+              <span><span className="block text-[10px] text-slate-500">Call our team</span>0808 245 0505</span>
+            </a>
+          </div>
+
           {/* Trust & Support */}
           <div className="space-y-3">
             <h4 className="text-sm font-bold text-white uppercase tracking-wider font-display">Support & Security</h4>

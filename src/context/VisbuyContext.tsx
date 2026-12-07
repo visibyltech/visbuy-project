@@ -169,6 +169,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Public Osusu listings are loaded from Firestore; never display seeded demo circles.
   const [osusuGroups, setOsusuGroups] = useState<OsusuGroup[]>([]);
+  const [selectedOsusuGroup, setSelectedOsusuGroup] = useState<OsusuGroup | null>(null);
   useEffect(() => onSnapshot(collection(db, 'osusuGroups'), (snapshot) => {
     const groups = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as OsusuGroup));
     groups.sort((left, right) => String(left.commencementDate).localeCompare(String(right.commencementDate)));

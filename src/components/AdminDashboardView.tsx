@@ -84,7 +84,7 @@ export const AdminDashboardView: React.FC = () => {
 
   // Product management state
   const [productList, setProductList] = useState<Product[]>(PRODUCTS);
-  const [jumiaUrl, setJumiaUrl] = useState('');
+  const [jumiaUrls, setJumiaUrls] = useState('');
   const [isImportingJumia, setIsImportingJumia] = useState(false);
   useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
     const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
@@ -97,20 +97,22 @@ export const AdminDashboardView: React.FC = () => {
   const importJumiaProduct = async () => {
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in as the verified super administrator.'); return; }
-    if (!jumiaUrl.trim()) { window.alert('Paste a Jumia Nigeria product link first.'); return; }
+    const urls = jumiaUrls.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean);
+    if (!urls.length) { window.alert('Paste one or more Jumia Nigeria product URLs, one per line.'); return; }
+    if (urls.length > 25) { window.alert('Import up to 25 product links per batch.'); return; }
     setIsImportingJumia(true);
     try {
-      const token = await user.getIdToken();
-      const response = await fetch('/api/admin/import-jumia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ url: jumiaUrl.trim() }) });
-      const result = await response.json();
-      if (!response.ok || !result.product) throw new Error(result.error || 'Jumia product could not be imported.');
-      const imported = result.product as Product;
-      await setDoc(doc(db, 'products', imported.id), { ...imported, sourceUrl: result.sourceUrl, sourcePriceNgn: result.sourcePriceNgn, importedAt: new Date().toISOString(), published: true });
-      setProductList((previous) => [imported, ...previous.filter((product) => product.id !== imported.id)]);
-      setJumiaUrl('');
-      window.alert('Product imported into the VISBUY catalog. Confirm stock, price and image rights before making it available for sale.');
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Jumia import failed.');
+      const token = await user.getIdToken(); const failures: string[] = []; let importedCount = 0;
+      for (const url of urls) {
+        try {
+          const response = await fetch('/api/admin/import-jumia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ url }) });
+          const result = await response.json(); if (!response.ok || !result.product) throw new Error(result.error || 'Import failed.');
+          const imported = result.product as Product;
+          await setDoc(doc(db, 'products', imported.id), { ...imported, sourceUrl: result.sourceUrl, sourcePriceNgn: result.sourcePriceNgn, importedAt: new Date().toISOString(), published: true });
+          setProductList(previous => [imported, ...previous.filter(product => product.id !== imported.id)]); importedCount++;
+        } catch (error) { failures.push(`${url}: ${error instanceof Error ? error.message : 'Import failed'}`); }
+      }
+      setJumiaUrls(''); window.alert(`${importedCount} of ${urls.length} Jumia products imported. ${failures.length ? `Failed: ${failures.slice(0, 3).join(' | ')}` : 'All submitted links imported successfully.'}`);
     } finally { setIsImportingJumia(false); }
   };
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -392,12 +394,10 @@ export const AdminDashboardView: React.FC = () => {
             <div><h2 className="text-lg font-bold text-slate-900 font-display">Product Catalog & Stock Management</h2><span className="text-xs text-slate-500">{productList.length} products in catalog</span></div>
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <h3 className="font-bold text-sm text-slate-900">Import a product from Jumia Nigeria</h3>
-            <p className="text-xs text-slate-500">Paste a public Jumia product-page URL. VISBUY will extract the product title, price, description and main image when Jumia exposes them.</p>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input value={jumiaUrl} onChange={(event) => setJumiaUrl(event.target.value)} placeholder="https://www.jumia.com.ng/..." className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 text-sm"/>
-              <button onClick={importJumiaProduct} disabled={isImportingJumia} className="px-4 py-2.5 rounded-xl bg-[#0047FF] text-white text-xs font-semibold disabled:opacity-60">{isImportingJumia ? 'Importing…' : 'Import product'}</button>
-            </div>
+            <h3 className="font-bold text-sm text-slate-900">Bulk import products from Jumia Nigeria</h3>
+            <p className="text-xs text-slate-500">Paste up to 25 public Jumia product-page URLs, one per line. VISBUY imports each product and copies its image into Cloudflare R2. Jumia may block some pages; failed links will be reported separately.</p>
+            <textarea value={jumiaUrls} onChange={(event) => setJumiaUrls(event.target.value)} rows={4} placeholder={"https://www.jumia.com.ng/product-one/\nhttps://www.jumia.com.ng/product-two/"} className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 text-sm"/>
+            <div className="flex justify-end"><button onClick={importJumiaProduct} disabled={isImportingJumia} className="px-4 py-2.5 rounded-xl bg-[#0047FF] text-white text-xs font-semibold disabled:opacity-60">{isImportingJumia ? 'Importing products…' : 'Import product batch'}</button></div>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">

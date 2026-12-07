@@ -105,10 +105,10 @@ interface VisbuyContextType {
     title: string;
     amountUSD: number;
     paymentModeLabel: string;
-    paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; osusuGroupId?: string; osusuPosition?: number };
+    paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; stateOrRegion?: string; osusuGroupId?: string; osusuPosition?: number };
     onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   };
-  openPaymentModal: (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void, paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; osusuGroupId?: string; osusuPosition?: number }) => void;
+  openPaymentModal: (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void, paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; stateOrRegion?: string; osusuGroupId?: string; osusuPosition?: number }) => void;
   closePaymentModal: () => void;
 
   // Mobile navigation drawer & country picker
@@ -732,7 +732,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         countryCode: currentCountry.code,
         stateOrRegion: currentCountry.majorCities[0],
         city: currentCountry.majorCities[0],
-        streetAddress: '12 Commercial Avenue',
+        streetAddress: '',
       },
       items: orderData.items || [...cart],
       subtotalUSD: orderData.subtotalUSD || cartTotalUSD,
@@ -747,7 +747,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       deliveryMethod: orderData.deliveryMethod || 'DOORSTEP_EXPRESS',
       deliveryStatus: 'ORDER_CONFIRMED',
       trackingNumber: `VBLOG-${currentCountry.code}-${Math.floor(10000000 + Math.random() * 90000000)}`,
-      estimatedDeliveryDate: currentCountry.standardDeliveryDays,
+      estimatedDeliveryDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
       timeline: [
         { title: 'Order Verified & Secured', location: `VISBUY Hub ${currentCountry.majorCities[0]}`, time: 'Just now', isDone: true },
         { title: 'Warehouse Processing', location: 'Fulfillment Center', time: 'In progress', isDone: false },

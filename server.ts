@@ -742,6 +742,14 @@ function readPaystackReference(reference: string) {
   return payload as { uid: string; amountKobo: number; nonce: string; paymentContext?: any };
 }
 
+function calculateNigeriaDeliveryFeeNgn(stateOrRegion: string): number {
+  const state = String(stateOrRegion || '').toLowerCase();
+  if (['lagos', 'ogun', 'oyo', 'osun', 'ondo', 'ekiti'].some((s) => state.includes(s))) return 7000;
+  if (['edo', 'delta', 'rivers', 'bayelsa', 'akwa ibom', 'cross river', 'anambra', 'imo', 'abia', 'enugu', 'ebonyi'].some((s) => state.includes(s))) return 9000;
+  if (['abuja', 'fct', 'kwara', 'kogi', 'niger', 'benue', 'plateau', 'nasarawa'].some((s) => state.includes(s))) return 10000;
+  return 12000;
+}
+
 // Paystack: initialize using server-calculated NGN amount and verify against a signed reference.
 app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedRequest, res: Response) => {
   const secret = process.env.PAYSTACK_SECRET_KEY;
@@ -784,7 +792,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
       if (stockCount > 0 && quantity > stockCount) return res.status(409).json({ error: 'The requested product quantity is not currently in stock.' });
       subtotalUSD += unitPrice * quantity;
     }
-    const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? country.baseShippingUSD : 0;
+    const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? calculateNigeriaDeliveryFeeNgn(String(paymentContext.stateOrRegion || '')) / country.exchangeRateToUSD : 0;
     const taxUSD = subtotalUSD * country.taxRatePercent / 100;
     const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;
     const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? fullTotalUSD * 0.30 : fullTotalUSD;

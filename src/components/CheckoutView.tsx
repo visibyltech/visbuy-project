@@ -138,6 +138,7 @@ export const CheckoutView: React.FC = () => {
   };
 
   const handleCompleteOrder = () => {
+    if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim() || !stateRegion.trim() || !city.trim() || !streetAddress.trim()) { window.alert('Complete your name, email, phone number, state, city and street address before checkout.'); return; }
     if (selectedPaymentMode === 'bnpl') {
       void handleCredablyApplication();
       return;
@@ -194,7 +195,7 @@ export const CheckoutView: React.FC = () => {
         });
         setActiveView('order-success');
       },
-      { cartItems: cart.map((item) => ({ productId: item.product.id, quantity: item.quantity })), countryCode: currentCountry.code, deliveryMethod, paymentMode: selectedPaymentMode }
+      { cartItems: cart.map((item) => ({ productId: item.product.id, quantity: item.quantity })), countryCode: currentCountry.code, deliveryMethod, paymentMode: selectedPaymentMode, stateOrRegion }
     );
   };
 

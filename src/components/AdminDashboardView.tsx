@@ -86,6 +86,7 @@ export const AdminDashboardView: React.FC = () => {
   const [productList, setProductList] = useState<Product[]>([]);
   const [jumiaUrls, setJumiaUrls] = useState('');
   const [isImportingJumia, setIsImportingJumia] = useState(false);
+  const [isCleaningDemoProducts, setIsCleaningDemoProducts] = useState(false);
   useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
     const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
     setProductList(saved);
@@ -111,6 +112,29 @@ export const AdminDashboardView: React.FC = () => {
       setJumiaUrls(''); window.alert(`${importedCount} of ${urls.length} Jumia products imported. ${failures.length ? `Failed: ${failures.slice(0, 3).join(' | ')}` : 'All submitted links imported successfully.'}`);
     } finally { setIsImportingJumia(false); }
   };
+  const removeSeededDemoProducts = async () => {
+    const demoIds = new Set([
+      'prod-iphone-16-pro', 'prod-samsung-s25-ultra', 'prod-macbook-pro-m4',
+      'prod-lg-inverter-refrigerator', 'prod-hisense-65-qled', 'prod-sony-wh1000xm5',
+      'prod-nordic-office-chair', 'prod-african-luxury-agbada',
+      'prod-shea-baobab-luxury-skincare', 'prod-starlink-standard-kit',
+      'prod-maxi-standing-cooker', 'prod-pampers-baby-pack',
+    ]);
+    const seeded = productList.filter((product) => demoIds.has(product.id));
+    if (!seeded.length) { window.alert('No bundled demo products remain in the live catalogue.'); return; }
+    if (!window.confirm('Permanently remove ' + seeded.length + ' bundled demo products from the VISBUY catalogue? This will not remove products you imported from Jumia.')) return;
+    setIsCleaningDemoProducts(true);
+    try {
+      await Promise.all(seeded.map((product) => deleteDoc(doc(db, 'products', product.id))));
+      setProductList((current) => current.filter((product) => !demoIds.has(product.id)));
+      window.alert(seeded.length + ' bundled demo products removed. The catalogue now shows only real products.');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not remove the bundled demo products.');
+    } finally {
+      setIsCleaningDemoProducts(false);
+    }
+  };
+
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
   const handleProductImageUpload = async (product: Product, file?: File) => {
@@ -388,6 +412,7 @@ export const AdminDashboardView: React.FC = () => {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div><h2 className="text-lg font-bold text-slate-900 font-display">Product Catalog & Stock Management</h2><span className="text-xs text-slate-500">{productList.length} products in catalog</span></div>
+            {isSuperAdmin && productList.some((product) => product.id.startsWith('prod-')) && <button onClick={() => void removeSeededDemoProducts()} disabled={isCleaningDemoProducts} className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-60">{isCleaningDemoProducts ? 'Removing demo products…' : 'Remove bundled demo products'}</button>}
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
             <h3 className="font-bold text-sm text-slate-900">Bulk import products from Jumia Nigeria</h3>

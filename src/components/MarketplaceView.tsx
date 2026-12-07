@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
-import { PRODUCTS, PRODUCT_CATEGORIES, Product } from '../data/products';
+import { PRODUCT_CATEGORIES, Product } from '../data/products';
 import { ProductCard } from './ProductCard';
 import { HeroBanner } from './HeroBanner';
 import { ArrowRight, ChevronRight, Clock3, PiggyBank, Users2, Search, SlidersHorizontal, Zap, ShieldCheck, Truck } from 'lucide-react';
@@ -28,14 +28,10 @@ const ProductRail: React.FC<{ title: string; products: Product[]; subtitle?: str
 export const MarketplaceView: React.FC = () => {
   const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, sortBy, setSortBy, setActiveView } = useVisbuy();
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'bnpl' | 'saveToBuy' | 'osusu'>('all');
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>(PRODUCTS);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
   useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
     const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
-    setCatalogProducts((previous) => {
-      const merged = new Map(previous.map((product) => [product.id, product]));
-      saved.forEach((product) => merged.set(product.id, { ...merged.get(product.id), ...product }));
-      return Array.from(merged.values());
-    });
+    setCatalogProducts(saved);
   }, (error) => console.error('VISBUY marketplace catalog sync failed:', error)), []);
 
   const filteredProducts = useMemo(() => catalogProducts.filter((p) => {
@@ -52,9 +48,9 @@ export const MarketplaceView: React.FC = () => {
 
   const categoryItems = PRODUCT_CATEGORIES.filter(category => category !== 'All Categories').map(category => ({
     name: category,
-    image: PRODUCTS.find(product => product.category === category)?.images.find(src => src.startsWith('http')) || PRODUCTS.find(product => product.category === category)?.images[0],
-    count: PRODUCTS.filter(product => product.category === category).length,
-  })).filter(item => item.count > 0);
+    image: catalogProducts.find(product => product.category === category)?.images.find(src => src.startsWith('http')) || catalogProducts.find(product => product.category === category)?.images[0],
+    count: catalogProducts.filter(product => product.category === category).length,
+  })).filter(item => item.count > 0 && item.image);
 
   const isBrowsing = searchQuery !== '' || selectedCategory !== 'All Categories' || paymentFilter !== 'all';
   const showAll = () => { setSelectedCategory('All Categories'); setPaymentFilter('all'); document.getElementById('all-products')?.scrollIntoView({ behavior: 'smooth' }); };
@@ -81,11 +77,11 @@ export const MarketplaceView: React.FC = () => {
           <button onClick={() => setActiveView('save-to-buy')} className="rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#08756a] to-[#18aa91] p-2.5 sm:p-4 text-left text-white min-h-[86px] sm:min-h-[110px]"><PiggyBank className="w-5 h-5 sm:w-6 sm:h-6 mb-2"/><span className="block text-[10px] sm:text-sm font-extrabold">Save to Buy</span><span className="hidden sm:block text-[10px] text-emerald-50 mt-1">Start with 30%</span></button>
         </div>
 
-        <ProductRail title="Flash deals" subtitle="Limited-time prices on popular picks" products={PRODUCTS.filter(p => (p.discountPercent || 0) >= 8).sort((a,b) => (b.discountPercent || 0) - (a.discountPercent || 0))} dark badge="HOT DEALS" onViewAll={showAll}/>
-        <ProductRail title="Top sellers" subtitle="Customer favourites, all in one place" products={PRODUCTS.filter(p => p.isPopular).sort((a,b) => b.ratingCount-a.ratingCount)} onViewAll={showAll}/>
-        <ProductRail title="Recommended for you" subtitle="A few good finds selected from our store" products={PRODUCTS.filter(p => p.isFeatured || p.isPopular).sort((a,b) => b.rating-a.rating)} onViewAll={showAll}/>
+        <ProductRail title="Flash deals" subtitle="Limited-time prices on popular picks" products={catalogProducts.filter(p => (p.discountPercent || 0) >= 8).sort((a,b) => (b.discountPercent || 0) - (a.discountPercent || 0))} dark badge="HOT DEALS" onViewAll={showAll}/>
+        <ProductRail title="Top sellers" subtitle="Customer favourites, all in one place" products={catalogProducts.filter(p => p.isPopular).sort((a,b) => b.ratingCount-a.ratingCount)} onViewAll={showAll}/>
+        <ProductRail title="Recommended for you" subtitle="A few good finds selected from our store" products={catalogProducts.filter(p => p.isFeatured || p.isPopular).sort((a,b) => b.rating-a.rating)} onViewAll={showAll}/>
 
-        {['Phones & Tablets','Computers & Laptops','Home Appliances','Electronics & Audio','Furniture','Fashion & Shoes','Beauty & Care'].map(category => <ProductRail key={category} title={category} products={PRODUCTS.filter(p => p.category === category)} subtitle={'Explore our ' + category.toLowerCase() + ' collection'} onViewAll={() => showCategory(category)}/>)}
+        {['Phones & Tablets','Computers & Laptops','Home Appliances','Electronics & Audio','Furniture','Fashion & Shoes','Beauty & Care'].map(category => <ProductRail key={category} title={category} products={catalogProducts.filter(p => p.category === category)} subtitle={'Explore our ' + category.toLowerCase() + ' collection'} onViewAll={() => showCategory(category)}/>)}
 
         <section className="rounded-2xl bg-gradient-to-r from-[#09285c] to-[#0757ee] p-4 sm:p-7 text-white flex items-center justify-between gap-4">
           <div><span className="text-[9px] sm:text-xs font-bold tracking-[0.15em] text-blue-200">THE VISBUY PROMISE</span><h2 className="mt-1 text-base sm:text-2xl font-black">Shop confidently. Pay comfortably.</h2><p className="mt-1 text-[10px] sm:text-sm text-blue-100">Secure checkout, flexible payment options and convenient delivery.</p></div>

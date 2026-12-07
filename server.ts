@@ -624,8 +624,10 @@ app.post('/api/admin/discover-jumia-bulk', requireAuth, async (req: AuthedReques
       const nextCategoryIndex = categoryIndex + 1;
       return res.json({ success: true, urls: [], nextCategoryIndex, nextPage: 1, done: nextCategoryIndex >= categories.length });
     }
-    // Rotate category order to provide a mixed catalogue while giving electronics priority.
-    return res.json({ success: true, urls: list, nextCategoryIndex: categoryIndex, nextPage: pageNumber + 1, done: false });
+    // Randomise products within each category; move to the next category after its 50-page ceiling.
+    for (let i = list.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [list[i], list[j]] = [list[j], list[i]]; }
+    const reachedCategoryLimit = pageNumber >= 50;
+    return res.json({ success: true, urls: list, nextCategoryIndex: reachedCategoryLimit ? categoryIndex + 1 : categoryIndex, nextPage: reachedCategoryLimit ? 1 : pageNumber + 1, done: reachedCategoryLimit && categoryIndex + 1 >= categories.length });
   } catch (error) {
     return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not read Jumia category listings.' });
   }
@@ -635,7 +637,6 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
   if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
     return res.status(403).json({ error: 'Only the verified VISBUY super administrator can import products.' });
   }
-  const allowedCategories = ['Phones & Tablets', 'Computers & Laptops', 'Electronics & Audio', 'Home Appliances', 'Furniture', 'Fashion & Shoes', 'Beauty & Care', 'Baby Products', 'Sports & Fitness'];
   const rawUrl = String(req.body?.url || '').trim();
   let parsed: URL;
   try { parsed = new URL(rawUrl); } catch { return res.status(400).json({ error: 'Enter a valid Jumia Nigeria product URL.' }); }
@@ -681,7 +682,9 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const description = String(product?.description || meta('og:description') || name).trim();
     const imageValue = product?.image || meta('og:image');
     const imageCandidates = (Array.isArray(imageValue) ? imageValue : [imageValue]).map((entry: any) => typeof entry === 'object' ? entry?.url : entry).filter((entry: any) => typeof entry === 'string');
-    const htmlGallery = Array.from(html.matchAll(/https?:\\?\\?\/\\?\\?\/[^\\s"'<>]+?jumia\\.is[^\\s"'<>]+?\\.(?:jpg|jpeg|png|webp|avif)(?:\\?[^\\s"'<>]*)?/gi)).map(match => match[0].replace(/\\\\\\//g, '/').replace(/\\u0026/g, '&'));
+    const htmlGallery = Array.from(html.matchAll(/https?:\\?\\/\\?\\/[^"'\\s<>]+/gi))
+      .map(match => match[0].replace(/\\\\\\//g, '/').replace(/\\u0026/g, '&'))
+      .filter(url => /jumia\\.is\\//i.test(url) && /\\.(?:jpg|jpeg|png|webp|avif)(?:[?#]|$)/i.test(url));
     const galleryCandidates = [...imageCandidates, meta('og:image'), ...htmlGallery];
     let image = galleryCandidates.find((entry: string) => entry);
     const offer = Array.isArray(product?.offers) ? product.offers[0] : product?.offers;

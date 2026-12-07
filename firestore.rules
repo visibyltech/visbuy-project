@@ -4,8 +4,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isSuperAdmin() {
       return signedIn()
-        && request.auth.token.email in ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com']
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email in ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'];
     }
     function isAdmin() {
       return isSuperAdmin()

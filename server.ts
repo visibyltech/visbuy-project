@@ -713,7 +713,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
         if (imageBytes.length === 0 || imageBytes.length > 8 * 1024 * 1024) continue;
         const imageKey = 'catalog/jumia-' + crypto.createHash('sha1').update(finalImageUrl.toString()).digest('hex') + '.' + imageType.split('/')[1];
         await r2.send(new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: imageKey, Body: imageBytes, ContentType: imageType }));
-        const publicUrl = R2_PUBLIC_URL.replace(/\\/+$/, '') + '/' + imageKey;
+        const publicUrl = R2_PUBLIC_URL.replace(/\/+$/, '') + '/' + imageKey;
         if (!storedImages.includes(publicUrl)) storedImages.push(publicUrl);
         if (storedImages.length >= 8) break;
       } catch (imageError) {

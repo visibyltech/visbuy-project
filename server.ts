@@ -523,7 +523,7 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
 });
 
 app.get('/api/credably/status/:reference', requireAuth, async (req: AuthedRequest, res: Response) => {
-  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== 'visibyl.biz@gmail.com') {
+  if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
     return res.status(403).json({ error: 'Only the verified VISBUY super administrator can inspect raw Credably installment records.' });
   }
   const apiKey = process.env.CREDABLY_API_KEY;
@@ -584,7 +584,7 @@ app.get('/api/countries', (_req: Request, res: Response) => {
 
 
 app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res: Response) => {
-  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== 'visibyl.biz@gmail.com') {
+  if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
     return res.status(403).json({ error: 'Only the verified VISBUY super administrator can import products.' });
   }
   const rawUrl = String(req.body?.url || '').trim();
@@ -874,7 +874,7 @@ async function ensurePrivateIdentityBucket(client: S3Client, bucket: string) {
 }
 async function isAuthorizedAdminRequest(req: AuthedRequest): Promise<boolean> {
   if (!req.auth?.idToken) return false;
-  if (req.auth.emailVerified && req.auth.email.toLowerCase() === 'visibyl.biz@gmail.com') return true;
+  if (['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth.email.toLowerCase())) return true;
   const url = 'https://firestore.googleapis.com/v1/projects/' + firebaseConfig.projectId + '/databases/(default)/documents/adminUsers/' + encodeURIComponent(req.auth.uid);
   const response = await fetch(url, { headers: { Authorization: 'Bearer ' + req.auth.idToken } });
   return response.ok;
@@ -904,8 +904,8 @@ app.post('/api/osusu/identity/view', requireAuth, async (req: AuthedRequest, res
 
 // Authenticated Cloudflare R2 uploads: browser receives a short-lived signed PUT URL, never R2 credentials.
 app.post('/api/storage/r2/upload', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], limit: '4mb' }), async (req: AuthedRequest, res: Response) => {
-  const superAdminEmail = 'visibyl.biz@gmail.com';
-  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== superAdminEmail) return res.status(403).json({ error: 'Only the verified VISBUY super administrator can upload catalog assets.' });
+  const superAdminEmails = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'];
+  if (!superAdminEmails.includes(req.auth?.email?.toLowerCase() || '')) return res.status(403).json({ error: 'Only a VISBUY super administrator can upload catalog assets.' });
   const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
   if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) return res.status(503).json({ error: 'Cloudflare R2 is not fully configured in the server environment.' });
   const contentType = String(req.headers['content-type'] || '').split(';')[0].trim();
@@ -924,8 +924,8 @@ app.post('/api/storage/r2/upload', requireAuth, express.raw({ type: ['image/jpeg
 });
 
 app.post('/api/storage/r2/sign-upload', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const superAdminEmail = 'visibyl.biz@gmail.com';
-  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== superAdminEmail) return res.status(403).json({ error: 'Only the verified VISBUY super administrator can upload catalog assets.' });
+  const superAdminEmails = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'];
+  if (!superAdminEmails.includes(req.auth?.email?.toLowerCase() || '')) return res.status(403).json({ error: 'Only a VISBUY super administrator can upload catalog assets.' });
   const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
   if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) return res.status(503).json({ error: 'Cloudflare R2 is not fully configured in the server environment.' });
   const filename = String(req.body?.filename || '').split(/[\\/]/).pop() || '';

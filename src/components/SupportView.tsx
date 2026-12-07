@@ -26,7 +26,7 @@ export const SupportView: React.FC = () => {
   const [chatMessages, setChatMessages] = useState([
     {
       sender: 'visbuy',
-      text: 'Hello Oluwaseun! Welcome to VISBUY WhatsApp Care. How can we assist with your order, Osusu group, or Save to Buy plan today?',
+      text: 'Hello! Welcome to VISBUY WhatsApp Care. How can we assist with your order, Osusu group, or Save to Buy plan today?',
       time: '10:00 AM',
     },
   ]);

@@ -86,7 +86,9 @@ export const AdminDashboardView: React.FC = () => {
 
   // Product management state
   const [productList, setProductList] = useState<Product[]>([]);
-  const [jumiaUrls, setJumiaUrls] = useState('');
+  const [jumiaSearchQuery, setJumiaSearchQuery] = useState('');
+  const [jumiaCategory, setJumiaCategory] = useState('Auto-detect');
+  const [jumiaImportLimit, setJumiaImportLimit] = useState(25);
   const [isImportingJumia, setIsImportingJumia] = useState(false);
   const [isCleaningDemoProducts, setIsCleaningDemoProducts] = useState(false);
   useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
@@ -96,22 +98,25 @@ export const AdminDashboardView: React.FC = () => {
   const importJumiaProduct = async () => {
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in as the verified super administrator.'); return; }
-    const urls = jumiaUrls.split(/[\\n,]+/).map(value => value.trim()).filter(Boolean);
-    if (!urls.length) { window.alert('Paste one or more Jumia Nigeria product URLs, one per line.'); return; }
-    if (urls.length > 25) { window.alert('Import up to 25 product links per batch.'); return; }
+    const searchTerm = jumiaSearchQuery.trim();
+    if (!searchTerm) { window.alert('Enter a product name or category to search directly on Jumia.'); return; }
     setIsImportingJumia(true);
     try {
       const token = await user.getIdToken(); const failures: string[] = []; let importedCount = 0;
+      const discovery = await fetch('/api/admin/discover-jumia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ query: searchTerm, limit: jumiaImportLimit }) });
+      const found = await discovery.json();
+      if (!discovery.ok || !Array.isArray(found.urls) || !found.urls.length) throw new Error(found.error || 'No public Jumia product listings were found for that search.');
+      const urls: string[] = found.urls;
       for (const url of urls) {
         try {
-          const response = await fetch('/api/admin/import-jumia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ url }) });
+          const response = await fetch('/api/admin/import-jumia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ url, category: jumiaCategory }) });
           const result = await response.json(); if (!response.ok || !result.product) throw new Error(result.error || 'Import failed.');
           const imported = result.product as Product;
           await setDoc(doc(db, 'products', imported.id), { ...imported, sourceUrl: result.sourceUrl, sourcePriceNgn: result.sourcePriceNgn, importedAt: new Date().toISOString(), published: true });
           setProductList(previous => [imported, ...previous.filter(product => product.id !== imported.id)]); importedCount++;
         } catch (error) { failures.push(`${url}: ${error instanceof Error ? error.message : 'Import failed'}`); }
       }
-      setJumiaUrls(''); window.alert(`${importedCount} of ${urls.length} Jumia products imported. ${failures.length ? `Failed: ${failures.slice(0, 3).join(' | ')}` : 'All submitted links imported successfully.'}`);
+      setJumiaSearchQuery(''); window.alert(`${importedCount} of ${urls.length} products imported from Jumia. ${failures.length ? `Some products could not be imported: ${failures.slice(0, 3).join(' | ')}` : 'All discovered products were imported successfully.'}`);
     } finally { setIsImportingJumia(false); }
   };
   const removeSeededDemoProducts = async () => {
@@ -208,46 +213,46 @@ export const AdminDashboardView: React.FC = () => {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
           <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
-            <span className="font-semibold">Gross Merchandise Value</span>
+            <span className="font-semibold leading-tight">Gross Merchandise Value</span>
             <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 font-mono">
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">
             {formatPrice(totalGMV_USD)}
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-semibold">From recorded paid orders</div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
           <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
             <span className="font-semibold">Active Osusu Group Pools</span>
             <Users2 className="w-4 h-4 text-[#0047FF]" />
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 font-mono">
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">
             {formatPrice(activeOsusuVolumeUSD)}
           </div>
           <div className="text-[11px] text-blue-700 mt-1 font-semibold">{osusuGroups.length} active circles</div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
           <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
             <span className="font-semibold">Locked Rent Savings Vaults</span>
             <DollarSign className="w-4 h-4 text-indigo-600" />
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 font-mono">
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">
             {formatPrice(lockedRentSavingsUSD)}
           </div>
           <div className="text-[11px] text-indigo-700 mt-1 font-semibold">{rentSavingsTargets.length} active vaults</div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
           <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
             <span className="font-semibold">Pan-African Coverage</span>
             <Globe className="w-4 h-4 text-amber-600" />
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 font-mono">54</div>
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">54</div>
           <div className="text-[11px] text-slate-500 mt-1">Configured country and currency options</div>
         </div>
       </div>
@@ -417,10 +422,24 @@ export const AdminDashboardView: React.FC = () => {
             {isSuperAdmin && productList.some((product) => product.id.startsWith('prod-')) && <button onClick={() => void removeSeededDemoProducts()} disabled={isCleaningDemoProducts} className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-60">{isCleaningDemoProducts ? 'Removing demo products…' : 'Remove bundled demo products'}</button>}
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <h3 className="font-bold text-sm text-slate-900">Bulk import products from Jumia Nigeria</h3>
-            <p className="text-xs text-slate-500">Paste up to 25 public Jumia product-page URLs, one per line. VISBUY imports each product and copies its image into Cloudflare R2. Jumia may block some pages; failed links will be reported separately.</p>
-            <textarea value={jumiaUrls} onChange={(event) => setJumiaUrls(event.target.value)} rows={4} placeholder={"https://www.jumia.com.ng/product-one/\nhttps://www.jumia.com.ng/product-two/"} className="w-full min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 text-sm"/>
-            <div className="flex justify-end"><button onClick={importJumiaProduct} disabled={isImportingJumia} className="px-4 py-2.5 rounded-xl bg-[#0047FF] text-white text-xs font-semibold disabled:opacity-60">{isImportingJumia ? 'Importing products…' : 'Import product batch'}</button></div>
+            <h3 className="font-bold text-sm text-slate-900">Import directly from Jumia Nigeria</h3>
+            <p className="text-xs text-slate-500">Search by product name or category. VISBUY finds public Jumia listings, imports the product details, assigns a category and copies each product image into Cloudflare R2. No product links to copy and paste.</p>
+            <input value={jumiaSearchQuery} onChange={(event) => setJumiaSearchQuery(event.target.value)} placeholder="What do you want to import? e.g. iPhone 15, Hisense TV, laptops" className="w-full min-w-0 px-3 py-3 rounded-xl border border-slate-200 text-sm"/>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="min-w-0 text-xs text-slate-600">Save products under
+                <select value={jumiaCategory} onChange={(event) => setJumiaCategory(event.target.value)} className="mt-1 w-full min-w-0 px-2 py-2.5 rounded-xl border border-slate-200 bg-white text-sm">
+                  <option>Auto-detect</option>
+                  <option>Phones & Tablets</option><option>Computers & Laptops</option><option>Electronics & Audio</option><option>Home Appliances</option><option>Furniture</option><option>Fashion & Shoes</option><option>Beauty & Care</option><option>Groceries</option><option>Baby Products</option><option>Sports & Fitness</option>
+                </select>
+              </label>
+              <label className="min-w-0 text-xs text-slate-600">Products per batch
+                <select value={jumiaImportLimit} onChange={(event) => setJumiaImportLimit(Number(event.target.value))} className="mt-1 w-full min-w-0 px-2 py-2.5 rounded-xl border border-slate-200 bg-white text-sm">
+                  <option value={10}>10 products</option><option value={25}>25 products</option>
+                </select>
+              </label>
+            </div>
+            <div className="flex justify-end"><button onClick={importJumiaProduct} disabled={isImportingJumia || !jumiaSearchQuery.trim()} className="w-full sm:w-auto px-4 py-3 rounded-xl bg-[#0047FF] text-white text-sm font-semibold disabled:opacity-60">{isImportingJumia ? 'Finding and importing…' : 'Find & import from Jumia'}</button></div>
+            <p className="text-[11px] text-slate-400">Imports up to the selected number of results per search. Repeat with another product name or category to build the catalogue. Jumia availability and anti-bot restrictions may affect individual results.</p>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">

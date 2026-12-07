@@ -583,10 +583,47 @@ app.get('/api/countries', (_req: Request, res: Response) => {
 });
 
 
+app.post('/api/admin/discover-jumia', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
+    return res.status(403).json({ error: 'Only a VISBUY super administrator can import products.' });
+  }
+  const query = String(req.body?.query || '').trim().slice(0, 100);
+  const limit = Math.min(25, Math.max(1, Number(req.body?.limit) || 25));
+  if (!query) return res.status(400).json({ error: 'Enter a product name or category to search Jumia.' });
+  try {
+    const searchUrl = 'https://www.jumia.com.ng/catalog/?q=' + encodeURIComponent(query);
+    const response = await fetch(searchUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36', Accept: 'text/html,application/xhtml+xml' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) return res.status(502).json({ error: 'Jumia search returned HTTP ' + response.status + '. Jumia may be temporarily blocking automated catalogue access.' });
+    const html = await response.text();
+    const urls = new Set<string>();
+    for (const match of html.matchAll(/<a\\b[^>]*\\bhref=["']([^"']+)["'][^>]*>/gi)) {
+      try {
+        const candidate = new URL(match[1].replace(/&amp;/g, '&'), 'https://www.jumia.com.ng');
+        if (!['jumia.com.ng', 'www.jumia.com.ng'].includes(candidate.hostname)) continue;
+        if (!candidate.pathname.toLowerCase().endsWith('.html')) continue;
+        if (!/-[a-z0-9-]*\\d{5,}\\.html$/i.test(candidate.pathname)) continue;
+        candidate.search = '';
+        urls.add(candidate.toString());
+        if (urls.size >= limit) break;
+      } catch { /* ignore malformed or external links */ }
+    }
+    if (!urls.size) return res.status(502).json({ error: 'Jumia did not expose product listings for this search. Try a broader product name or category.' });
+    return res.json({ success: true, query, count: urls.size, urls: Array.from(urls) });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not search Jumia Nigeria right now.' });
+  }
+});
+
 app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res: Response) => {
   if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
     return res.status(403).json({ error: 'Only the verified VISBUY super administrator can import products.' });
   }
+  const requestedCategory = String(req.body?.category || 'Auto-detect');
+  const allowedCategories = ['Phones & Tablets', 'Computers & Laptops', 'Electronics & Audio', 'Home Appliances', 'Furniture', 'Fashion & Shoes', 'Beauty & Care', 'Groceries', 'Baby Products', 'Sports & Fitness'];
   const rawUrl = String(req.body?.url || '').trim();
   let parsed: URL;
   try { parsed = new URL(rawUrl); } catch { return res.status(400).json({ error: 'Enter a valid Jumia Nigeria product URL.' }); }
@@ -670,6 +707,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     else if (/fashion|shoe|shirt|dress|bag/.test(categoryText + ' ' + titleText)) category = 'Fashion & Shoes';
     else if (/beauty|hair|wig|skincare/.test(categoryText + ' ' + titleText)) category = 'Beauty & Care';
     else if (/food|grocery/.test(categoryText)) category = 'Groceries';
+    if (allowedCategories.includes(requestedCategory)) category = requestedCategory;
     const nigeria = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG');
     const exchangeRate = Number(nigeria?.exchangeRateToUSD || 1500);
     const brand = String(product?.brand?.name || product?.brand || name.split(' ')[0]).trim();

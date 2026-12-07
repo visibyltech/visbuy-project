@@ -6,8 +6,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { cert, getApps as getAdminApps, initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { fileURLToPath } from 'url';
-import { ALL_54_AFRICAN_COUNTRIES } from './src/data/africanCountries';
-import { PRODUCTS } from './src/data/products';
+import { ALL_54_AFRICAN_COUNTRIES } from './src/data/africanCountries.js';
+import { PRODUCTS } from './src/data/products.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -410,7 +410,9 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const snapshot = await transaction.get(groupRef);
         if (!snapshot.exists()) throw new Error('This Osusu group is no longer available.');
         const group = snapshot.data() as OsusuGroup;
-        if (group.status !== 'RECRUITING' || group.members.length >= group.maxMembers) throw new Error('This group is already full or has stopped accepting members.');
+        const participantCapacity = Math.max(0, group.maxMembers - 3);
+        if (group.status !== 'RECRUITING' || group.members.length >= participantCapacity) throw new Error('This group is already full or has stopped accepting members.');
+        if (!Number.isInteger(position) || position < 4 || position > group.maxMembers) throw new Error('Osusu participant positions start from Slot #4. Slots #1–#3 are reserved.');
         if (group.members.some((member) => member.userId === user.uid)) throw new Error('You have already joined this group.');
         if (group.members.some((member) => member.allocationPosition === position)) throw new Error('That allocation position was just taken. Please select another open position.');
         const member: OsusuMember = {
@@ -424,7 +426,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           joinedAt: new Date().toISOString(),
         };
         const members = [...group.members, member];
-        transaction.update(groupRef, { members, status: members.length >= group.maxMembers ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
+        transaction.update(groupRef, { members, status: members.length >= participantCapacity ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
       });
       addNotification('Joined Osusu Group', 'Your membership and allocation position have been saved to VISBUY.', 'osusu');
       return true;

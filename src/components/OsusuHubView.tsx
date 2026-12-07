@@ -232,16 +232,19 @@ export const OsusuHubView: React.FC = () => {
                         {Array.from({ length: group.maxMembers }).map((_, idx) => {
                           const pos = idx + 1;
                           const member = group.members.find((m) => m.allocationPosition === pos);
+                          const reserved = pos <= 3;
                           return (
                             <div
                               key={pos}
                               className={`flex-1 py-1 rounded text-center text-[10px] font-mono font-bold border ${
-                                member
-                                  ? 'bg-blue-50 border-blue-200 text-[#0047FF]'
-                                  : 'bg-slate-50 border-slate-200 text-slate-400'
+                                reserved
+                                  ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                  : member
+                                    ? 'bg-blue-50 border-blue-200 text-[#0047FF]'
+                                    : 'bg-slate-50 border-slate-200 text-slate-400'
                               }`}
                             >
-                              #{pos} {member ? '✓' : 'open'}
+                              #{pos} {reserved ? 'reserved' : member ? '✓' : 'open'}
                             </div>
                           );
                         })}
@@ -408,14 +411,14 @@ export const OsusuHubView: React.FC = () => {
               </div>
 
               {/* Open spots notice */}
-              {selectedGroup.members.length < selectedGroup.maxMembers && (
+              {selectedGroup.members.length < Math.max(0, selectedGroup.maxMembers - 3) && (
                 <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-300 flex items-center justify-between">
                   <div className="text-xs text-slate-600">
-                    <strong>{selectedGroup.maxMembers - selectedGroup.members.length} spot(s) remaining</strong> to start cycle #1 dispatch!
+                    <strong>{Math.max(0, selectedGroup.maxMembers - 3 - selectedGroup.members.length)} participant slot(s) remaining</strong>. Slots #1–#3 are reserved.
                   </div>
                   <button
                     onClick={() => {
-                      const nextPos = Array.from({ length: selectedGroup.maxMembers }, (_, index) => index + 1).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
+                      const nextPos = Array.from({ length: Math.max(0, selectedGroup.maxMembers - 3) }, (_, index) => index + 4).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
                       if (!nextPos) { window.alert('This group is full.'); return; }
                       const user = auth.currentUser;
                       if (!user) { window.alert('Please sign in or create a VISBUY account before applying to join an Osusu circle.'); setActiveView('customer-dashboard'); return; }
@@ -572,7 +575,8 @@ export const OsusuHubView: React.FC = () => {
               </div>
 
               <div className="p-3 bg-blue-50 rounded-xl text-[11px] text-blue-900 space-y-1">
-                <div>You will automatically be allocated <strong>Slot #1</strong> as the group initiator.</div>
+                <div><strong>Slots #1, #2 and #3 are reserved.</strong> Participants can apply for available slots starting from <strong>#4</strong>.</div>
+                <div>The group creator is not automatically allocated a participant slot.</div>
                 <div>The group will be listed for verified participants in {currentCountry.name} and across Africa.</div>
               </div>
 

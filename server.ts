@@ -222,7 +222,7 @@ function crediblyIdempotencyKey(uid: string, applicationNumber: string, action: 
   return crypto.createHash('sha256').update(`visbuy:${uid}:${applicationNumber}:${action}`).digest('hex');
 }
 
-async async function crediblyRequest(
+async function crediblyRequest(
   pathName: string,
   apiKey: string,
   baseOrigin: string,

@@ -659,7 +659,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const imageKey = 'catalog/jumia-' + crypto.createHash('sha1').update(finalUrl.toString()).digest('hex') + '.' + imageType.split('/')[1];
     const r2 = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
     await r2.send(new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: imageKey, Body: imageBytes, ContentType: imageType }));
-    image = R2_PUBLIC_URL.replace(/\\/+$/, '') + '/' + imageKey;
+    image = R2_PUBLIC_URL.replace(/\/+$/, '') + '/' + imageKey;
     const categoryText = String(product?.category || '').toLowerCase();
     const titleText = name.toLowerCase();
     let category = 'Electronics & Audio';
@@ -867,7 +867,7 @@ app.post('/api/storage/r2/upload', requireAuth, express.raw({ type: ['image/jpeg
   try {
     const client = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
     await client.send(new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, Body: req.body, ContentType: contentType, Metadata: { uploadedby: req.auth!.uid } }));
-    return res.json({ success: true, publicUrl: R2_PUBLIC_URL.replace(/\\/+$/, '') + '/' + key, key });
+    return res.json({ success: true, publicUrl: R2_PUBLIC_URL.replace(/\/+$/, '') + '/' + key, key });
   } catch (error) {
     return res.status(502).json({ error: error instanceof Error ? error.message : 'Cloudflare R2 upload failed.' });
   }
@@ -885,7 +885,7 @@ app.post('/api/storage/r2/sign-upload', requireAuth, async (req: AuthedRequest, 
   try {
     const client = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
     const uploadUrl = await getSignedUrl(client, new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, ContentType: contentType }), { expiresIn: 300 });
-    return res.json({ uploadUrl, publicUrl: R2_PUBLIC_URL.replace(/\\/+$/, '') + '/' + key, key, expiresIn: 300 });
+    return res.json({ uploadUrl, publicUrl: R2_PUBLIC_URL.replace(/\/+$/, '') + '/' + key, key, expiresIn: 300 });
   } catch (error) { return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not create R2 upload URL.' }); }
 });
 

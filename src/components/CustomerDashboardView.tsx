@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut } from 'firebase/auth';
+import { auth } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import {
   User,
@@ -38,6 +40,29 @@ export const CustomerDashboardView: React.FC = () => {
     openPaymentModal,
   } = useVisbuy();
 
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState(auth.currentUser);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  useEffect(() => onAuthStateChanged(auth, (user) => { setCurrentUser(user); setAuthReady(true); }), []);
+  const submitAuth = async (event: React.FormEvent) => {
+    event.preventDefault(); setAuthError(''); setAuthBusy(true);
+    try {
+      if (authMode === 'signup') {
+        if (!authName.trim()) throw new Error('Enter your full name.');
+        const credential = await createUserWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+        await updateProfile(credential.user, { displayName: authName.trim() });
+      } else {
+        await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+      }
+    } catch (error) { setAuthError(error instanceof Error ? error.message : 'Authentication failed.'); }
+    finally { setAuthBusy(false); }
+  };
+
   const [activeTab, setActiveTab] = useState<
     'orders' | 'osusu' | 'save' | 'bnpl' | 'rent' | 'rewards' | 'addresses'
   >('orders');
@@ -45,7 +70,7 @@ export const CustomerDashboardView: React.FC = () => {
   // Withdrawal modal state
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
   const [withdrawAmountLocal, setWithdrawAmountLocal] = useState(5000); // e.g. ₦5,000
-  const [bankAccount, setBankAccount] = useState('0123456789 (Access Bank)');
+  const [bankAccount, setBankAccount] = useState('');
   const [withdrawFeedback, setWithdrawFeedback] = useState<{ success?: boolean; message?: string } | null>(null);
 
   const handleWithdrawal = (e: React.FormEvent) => {
@@ -61,26 +86,38 @@ export const CustomerDashboardView: React.FC = () => {
     }
   };
 
+  if (!authReady) return <div className="max-w-xl mx-auto p-10 text-center text-slate-500">Loading your VISBUY account…</div>;
+  if (!currentUser) return (
+    <div className="max-w-md mx-auto px-4 py-12">
+      <form onSubmit={submitAuth} className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
+        <div className="text-center space-y-2"><div className="text-2xl font-extrabold text-slate-900">Your VISBUY Account</div><p className="text-sm text-slate-500">Sign in to view orders, Osusu applications and your savings.</p></div>
+        {authMode === 'signup' && <input required value={authName} onChange={e => setAuthName(e.target.value)} placeholder="Full name" className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm" />}
+        <input required type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="Email address" className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm" />
+        <input required minLength={6} type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="Password (at least 6 characters)" className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm" />
+        {authError && <p role="alert" className="text-sm text-red-600">{authError}</p>}
+        <button disabled={authBusy} className="w-full rounded-xl bg-[#0047FF] text-white py-3 font-semibold disabled:opacity-60">{authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button>
+        <button type="button" onClick={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setAuthError(''); }} className="w-full py-2 text-sm font-semibold text-[#0047FF]">{authMode === 'signin' ? 'New to VISBUY? Create an account' : 'Already registered? Sign in'}</button>
+      </form>
+    </div>
+  );
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 md:py-10 space-y-8">
       {/* Account Profile Header */}
       <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-2xl bg-blue-100 text-[#0047FF] flex items-center justify-center font-bold text-2xl font-display shrink-0">
-            OA
+            {(currentUser.displayName || currentUser.email || 'V').slice(0, 2).toUpperCase()}
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 font-display">
-                Oluwaseun Adebayo
+                {currentUser.displayName || 'VISBUY Member'}
               </h1>
-              <span className="text-xs bg-emerald-100 text-emerald-800 font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Tier 2 Verified
-              </span>
+              {currentUser.emailVerified && <span className="text-xs bg-emerald-100 text-emerald-800 font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" />Email verified</span>}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              seun.adebayo@example.com · +234 803 123 4567 · Country: {currentCountry.name} {currentCountry.flag}
+              {currentUser.email || ''} · Country: {currentCountry.name} {currentCountry.flag}
             </p>
           </div>
         </div>
@@ -597,17 +634,7 @@ export const CustomerDashboardView: React.FC = () => {
         <div className="space-y-6">
           <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
             <h3 className="text-base font-bold text-slate-900 font-display">Saved Delivery Addresses</h3>
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1 text-xs">
-              <div className="flex items-center justify-between font-bold text-slate-900">
-                <span>Default Address (Nigeria · 🇳🇬)</span>
-                <span className="text-[#0047FF]">Default</span>
-              </div>
-              <p className="text-slate-600">
-                Oluwaseun Adebayo <br />
-                14 Allen Avenue, Ikeja, Lagos State, Nigeria <br />
-                Phone: +234 803 123 4567
-              </p>
-            </div>
+            <p className="text-sm text-slate-500">No saved delivery addresses yet. Your address details will be collected securely when you place an order.</p>
           </div>
 
           <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
@@ -624,6 +651,8 @@ export const CustomerDashboardView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <div className="flex justify-end"><button onClick={() => signOut(auth)} className="text-sm font-semibold text-red-600 hover:underline">Sign out of VISBUY</button></div>
 
       {/* WITHDRAWAL REQUEST MODAL */}
       {isWithdrawModalOpen && (
@@ -678,7 +707,7 @@ export const CustomerDashboardView: React.FC = () => {
                     type="text"
                     value={bankAccount}
                     onChange={(e) => setBankAccount(e.target.value)}
-                    placeholder="e.g. 0123456789 (Access Bank) or 0803... (MoMo)"
+                    placeholder="Enter your bank account or mobile money details"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
                     required
                   />

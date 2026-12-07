@@ -46,7 +46,7 @@ export const AdminDashboardView: React.FC = () => {
       if (unsubscribeRole) unsubscribeRole();
       if (!user) { setAdminAccess('denied'); return; }
       setAdminEmail(user.email || '');
-      if (user.emailVerified && user.email?.toLowerCase() === 'talk2visibyl@gmail.com') {
+      if (user.emailVerified && user.email?.toLowerCase() === 'visibyl.biz@gmail.com') {
         try { await setDoc(doc(db, 'adminUsers', user.uid), { uid: user.uid, email: user.email, role: 'super_admin', updatedAt: new Date().toISOString() }, { merge: true }); } catch (error) { console.error('Super admin bootstrap failed:', error); }
       }
       unsubscribeRole = onSnapshot(doc(db, 'adminUsers', user.uid), (snapshot) => setAdminAccess(snapshot.exists() ? 'granted' : 'denied'), () => setAdminAccess('denied'));

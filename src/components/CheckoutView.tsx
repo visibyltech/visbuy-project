@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { auth } from '../firebase';
+import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import type { PaymentMode } from '../types/visbuy';
 import { useVisbuy } from '../context/VisbuyContext';
 import {
@@ -37,13 +38,13 @@ export const CheckoutView: React.FC = () => {
   const [bnplMonths, setBnplMonths] = useState<3 | 4>(3);
 
   // Address form
-  const [customerName, setCustomerName] = useState('Oluwaseun Adebayo');
-  const [customerEmail, setCustomerEmail] = useState('seun.adebayo@example.com');
-  const [customerPhone, setCustomerPhone] = useState('803 123 4567');
-  const [stateRegion, setStateRegion] = useState(currentCountry.majorCities[0] || 'Lagos State');
-  const [city, setCity] = useState(currentCountry.majorCities[0] || 'Ikeja');
-  const [streetAddress, setStreetAddress] = useState('14 Allen Avenue');
-  const [landmark, setLandmark] = useState('Beside Mega Plaza Mall');
+  const [customerName, setCustomerName] = useState(auth.currentUser?.displayName || '');
+  const [customerEmail, setCustomerEmail] = useState(auth.currentUser?.email || '');
+  const [customerPhone, setCustomerPhone] = useState(auth.currentUser?.phoneNumber || '');
+  const [stateRegion, setStateRegion] = useState('');
+  const [city, setCity] = useState('');
+  const [streetAddress, setStreetAddress] = useState('');
+  const [landmark, setLandmark] = useState('');
 
   // Delivery method
   const [deliveryMethod, setDeliveryMethod] = useState<'DOORSTEP_EXPRESS' | 'HUB_PICKUP'>('DOORSTEP_EXPRESS');
@@ -55,7 +56,17 @@ export const CheckoutView: React.FC = () => {
   const [applyRewards, setApplyRewards] = useState(false);
   const maxRewardsDiscountUSD = Math.min(rewardsWallet.equivalentUSD, cartTotalUSD * 0.15); // max 15% discount from rewards
 
-  const shippingCostUSD = deliveryMethod === 'DOORSTEP_EXPRESS' ? currentCountry.baseShippingUSD : 0;
+  const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
+  const nigeriaDeliveryFeeNgn = (() => {
+    const state = stateRegion.toLowerCase();
+    if (!state) return 7000;
+    if (['lagos', 'ogun', 'oyo', 'osun', 'ondo', 'ekiti'].some((s) => state.includes(s))) return 7000;
+    if (['edo', 'delta', 'rivers', 'bayelsa', 'akwa ibom', 'cross river', 'anambra', 'imo', 'abia', 'enugu', 'ebonyi'].some((s) => state.includes(s))) return 9000;
+    if (['abuja', 'fct', 'kwara', 'kogi', 'niger', 'benue', 'plateau', 'nasarawa'].some((s) => state.includes(s))) return 10000;
+    return 12000;
+  })();
+  const minimumShippingUSD = 7000 / nigeriaExchangeRate;
+  const shippingCostUSD = deliveryMethod === 'DOORSTEP_EXPRESS' ? (currentCountry.code === 'NG' ? nigeriaDeliveryFeeNgn / nigeriaExchangeRate : Math.max(minimumShippingUSD, currentCountry.baseShippingUSD)) : 0;
   const taxUSD = (cartTotalUSD * currentCountry.taxRatePercent) / 100;
   const rewardsDiscountUSD = applyRewards ? maxRewardsDiscountUSD : 0;
   const totalPayableUSD = cartTotalUSD + shippingCostUSD + taxUSD - rewardsDiscountUSD;
@@ -261,13 +272,13 @@ export const CheckoutView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">State / Province / County</label>
-                <input
-                  type="text"
-                  value={stateRegion}
-                  onChange={(e) => setStateRegion(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-[#0047FF]/20 focus:border-[#0047FF] outline-hidden"
-                />
+                <label className="block font-medium text-slate-700 mb-1">State / Region</label>
+                {currentCountry.code === 'NG' ? (
+                  <select required value={stateRegion} onChange={(e) => setStateRegion(e.target.value)} className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-[#0047FF]/20 focus:border-[#0047FF] outline-hidden">
+                    <option value="">Select state</option>
+                    {['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara','Federal Capital Territory'].map((state) => <option key={state} value={state}>{state}</option>)}
+                  </select>
+                ) : <select required value={stateRegion} onChange={(e) => setStateRegion(e.target.value)} className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium"><option value="">Select state / region</option>{currentCountry.majorCities.map((region) => <option key={region} value={region}>{region}</option>)}</select>}
               </div>
 
               <div>
@@ -325,7 +336,7 @@ export const CheckoutView: React.FC = () => {
                 <div>
                   <div className="font-bold text-slate-900">VISBUY Doorstep Express</div>
                   <div className="text-slate-500 mt-0.5">
-                    Direct to your door in {currentCountry.standardDeliveryDays}
+                    Estimated delivery: 7 days
                   </div>
                   <div className="text-[#0047FF] font-bold font-mono mt-1">
                     {formatPrice(currentCountry.baseShippingUSD)}

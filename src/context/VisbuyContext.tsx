@@ -162,7 +162,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'rating'>('featured');
 
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [wishlist, setWishlist] = useState<string[]>(['prod-iphone-16-pro']);
+  const [wishlist, setWishlist] = useState<string[]>([]);
 
   const [isCountryModalOpen, setIsCountryModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -726,9 +726,9 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       orderNumber,
       date: 'Today',
       customer: orderData.customer || {
-        name: 'Oluwaseun Adebayo',
-        email: 'customer@visbuy.africa',
-        phone: '+234 800 000 0000',
+        name: auth.currentUser?.displayName || '',
+        email: auth.currentUser?.email || '',
+        phone: auth.currentUser?.phoneNumber || '',
         countryCode: currentCountry.code,
         stateOrRegion: currentCountry.majorCities[0],
         city: currentCountry.majorCities[0],

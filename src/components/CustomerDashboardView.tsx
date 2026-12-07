@@ -136,23 +136,23 @@ export const CustomerDashboardView: React.FC = () => {
         </div>
 
         {/* Quick Balance Cards */}
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="p-3.5 bg-blue-50/70 border border-blue-100 rounded-2xl">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full md:w-auto md:min-w-[420px]">
+          <div className="min-w-0 p-2.5 sm:p-3.5 bg-blue-50/70 border border-blue-100 rounded-2xl">
+            <div className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 flex-wrap">
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
               <span>VISBUY Rewards</span>
             </div>
-            <div className="text-lg font-extrabold text-[#0047FF] font-mono mt-0.5">
+            <div className="text-sm sm:text-lg font-extrabold text-[#0047FF] font-mono mt-0.5 break-words">
               {formatPrice(rewardsWallet.equivalentUSD)}
             </div>
           </div>
 
-          <div className="p-3.5 bg-emerald-50/70 border border-emerald-100 rounded-2xl">
+          <div className="min-w-0 p-2.5 sm:p-3.5 bg-emerald-50/70 border border-emerald-100 rounded-2xl">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
               <PiggyBank className="w-3.5 h-3.5 text-emerald-600" />
               <span>Save & Rent Vaults</span>
             </div>
-            <div className="text-lg font-extrabold text-emerald-800 font-mono mt-0.5">
+            <div className="text-sm sm:text-lg font-extrabold text-emerald-800 font-mono mt-0.5 break-words">
               {formatPrice(
                 rentSavingsTargets.reduce((s, t) => s + t.savedAmountUSD, 0) +
                   saveToBuyPlans.reduce((s, p) => s + p.totalDepositedUSD, 0)
@@ -162,9 +162,9 @@ export const CustomerDashboardView: React.FC = () => {
 
           <button
             onClick={() => setIsCountryModalOpen(true)}
-            className="p-3.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl text-left transition-colors cursor-pointer"
+            className="min-w-0 p-2.5 sm:p-3.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl text-left transition-colors cursor-pointer"
           >
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Country Preference</div>
+            <div className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Country Preference</div>
             <div className="text-xs font-bold text-slate-900 mt-0.5 flex items-center gap-1">
               <span>{currentCountry.flag}</span>
               <span>{currentCountry.currencyCode}</span>

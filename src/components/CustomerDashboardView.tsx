@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut } from 'firebase/auth';
-import { auth } from '../firebase';
+import { auth, db } from '../firebase';
+import { doc, setDoc } from 'firebase/firestore';
 import { useVisbuy } from '../context/VisbuyContext';
 import {
   User,
@@ -56,8 +57,10 @@ export const CustomerDashboardView: React.FC = () => {
         if (!authName.trim()) throw new Error('Enter your full name.');
         const credential = await createUserWithEmailAndPassword(auth, authEmail.trim(), authPassword);
         await updateProfile(credential.user, { displayName: authName.trim() });
+        await setDoc(doc(db, 'users', credential.user.uid), { uid: credential.user.uid, email: credential.user.email || authEmail.trim(), displayName: authName.trim(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, { merge: true });
       } else {
-        await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+        const credential = await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+        await setDoc(doc(db, 'users', credential.user.uid), { uid: credential.user.uid, email: credential.user.email || authEmail.trim(), displayName: credential.user.displayName || '', updatedAt: new Date().toISOString() }, { merge: true });
       }
     } catch (error) { setAuthError(error instanceof Error ? error.message : 'Authentication failed.'); }
     finally { setAuthBusy(false); }

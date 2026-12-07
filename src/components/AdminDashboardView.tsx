@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCTS, Product } from '../data/products';
@@ -53,7 +53,34 @@ export const AdminDashboardView: React.FC = () => {
     });
     return () => { unsubscribeAuth(); if (unsubscribeRole) unsubscribeRole(); };
   }, []);
-  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'osusu' | 'countries' | 'logs'>('analytics');
+  const isSuperAdmin = auth.currentUser?.email?.toLowerCase() === 'visibyl.biz@gmail.com';
+  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'osusu' | 'applications' | 'team' | 'countries' | 'logs'>('analytics');
+  const [osusuApplications, setOsusuApplications] = useState<Array<Record<string, any>>>([]);
+  const [teamAdmins, setTeamAdmins] = useState<Array<Record<string, any>>>([]);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState<'admin' | 'finance' | 'logistics'>('admin');
+  const [adminActionBusy, setAdminActionBusy] = useState(false);
+  useEffect(() => onSnapshot(collection(db, 'osusuApplications'), snap => setOsusuApplications(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Osusu application sync failed:', error)), []);
+  useEffect(() => { if (!isSuperAdmin) return; return onSnapshot(collection(db, 'adminUsers'), snap => setTeamAdmins(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Admin team sync failed:', error)); }, [isSuperAdmin]);
+  const grantAdminAccess = async () => {
+    const email = newAdminEmail.trim().toLowerCase(); if (!email) return;
+    setAdminActionBusy(true);
+    try {
+      const matches = await getDocs(query(collection(db, 'users'), where('email', '==', email)));
+      if (matches.empty) throw new Error('This person must first create a VISBUY account and sign in once. Then you can grant access using their registered email.');
+      const member = matches.docs[0];
+      await setDoc(doc(db, 'adminUsers', member.id), { uid: member.id, email, role: newAdminRole, updatedAt: new Date().toISOString(), grantedBy: auth.currentUser?.uid || '' }, { merge: true });
+      setNewAdminEmail(''); window.alert(`Administrator access granted to ${email}.`);
+    } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not grant administrator access.'); }
+    finally { setAdminActionBusy(false); }
+  };
+  const viewOsusuIdCard = async (application: Record<string, any>) => {
+    const user = auth.currentUser; if (!user) return;
+    try { const token = await user.getIdToken(); const response = await fetch('/api/osusu/identity/view', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ key: application.idCardKey }) }); const result = await response.json(); if (!response.ok || !result.url) throw new Error(result.error || 'Could not open the ID card.'); window.open(result.url, '_blank', 'noopener,noreferrer'); }
+    catch (error) { window.alert(error instanceof Error ? error.message : 'Could not open ID card.'); }
+  };
+  const updateOsusuApplicationStatus = async (application: Record<string, any>, status: 'APPROVED' | 'REJECTED') => { try { await updateDoc(doc(db, 'osusuApplications', application.id), { status, reviewedAt: new Date().toISOString(), reviewedBy: auth.currentUser?.uid || '' }); } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not update application.'); } };
+
 
   // Product management state
   const [productList, setProductList] = useState<Product[]>(PRODUCTS);
@@ -238,6 +265,10 @@ export const AdminDashboardView: React.FC = () => {
         >
           Osusu Supervision ({osusuGroups.length})
         </button>
+
+
+        <button onClick={() => setActiveTab('applications')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'applications' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Osusu ID Applications ({osusuApplications.length})</button>
+        {isSuperAdmin && <button onClick={() => setActiveTab('team')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'team' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Admin Team & Roles</button>}
 
         <button
           onClick={() => setActiveTab('countries')}
@@ -503,6 +534,18 @@ export const AdminDashboardView: React.FC = () => {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {activeTab === 'applications' && (
+        <div className="space-y-4"><h2 className="text-lg font-bold text-slate-900">Osusu Identity Verification Applications</h2>
+          {osusuApplications.length === 0 ? <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">No Osusu identity applications have been submitted.</p> : osusuApplications.map(app => <div key={app.id} className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3"><div><div className="font-bold text-slate-900">{app.applicantName || app.email}</div><div className="text-xs text-slate-500">{app.email} · {app.groupTitle} · Slot #{app.position}</div><div className="text-xs text-slate-500 mt-1">Submitted: {app.submittedAt ? new Date(app.submittedAt).toLocaleString() : '—'}</div><span className="text-xs font-semibold">{app.status}</span></div><div className="flex flex-wrap gap-2"><button onClick={() => void viewOsusuIdCard(app)} className="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold">View ID card</button>{app.status === 'PENDING' && <><button onClick={() => void updateOsusuApplicationStatus(app,'APPROVED')} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Approve</button><button onClick={() => void updateOsusuApplicationStatus(app,'REJECTED')} className="px-3 py-2 rounded-lg bg-red-50 text-red-700 text-xs font-semibold">Reject</button></>}</div></div>)}
+        </div>
+      )}
+      {activeTab === 'team' && isSuperAdmin && (
+        <div className="space-y-5"><div><h2 className="text-lg font-bold text-slate-900">Administrator Team & Permissions</h2><p className="text-sm text-slate-500">Grant or revoke access for people who already have a VISBUY account. Only the super administrator can manage this list.</p></div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap gap-3"><input type="email" value={newAdminEmail} onChange={e => setNewAdminEmail(e.target.value)} placeholder="Registered VISBUY account email" className="flex-1 min-w-[220px] rounded-xl border border-slate-200 px-3 py-2 text-sm"/><select value={newAdminRole} onChange={e => setNewAdminRole(e.target.value as any)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm"><option value="admin">Administrator</option><option value="finance">Finance</option><option value="logistics">Logistics</option></select><button disabled={adminActionBusy} onClick={() => void grantAdminAccess()} className="rounded-xl bg-[#0047FF] text-white px-4 py-2 text-sm font-semibold disabled:opacity-60">{adminActionBusy ? 'Saving…' : 'Grant access'}</button></div>
+          <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">{teamAdmins.map(member => <div key={member.id} className="p-4 flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold text-slate-900">{member.email}</div><div className="text-xs text-slate-500">Role: {member.role} · UID: {member.uid}</div></div>{member.role !== 'super_admin' && <button onClick={() => { if (window.confirm(`Revoke administrator access for ${member.email}?`)) void deleteDoc(doc(db,'adminUsers',member.id)); }} className="text-xs font-semibold text-red-600">Revoke access</button>}</div>)}</div>
         </div>
       )}
     </div>

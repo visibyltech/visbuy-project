@@ -195,7 +195,7 @@ export const CheckoutView: React.FC = () => {
         });
         setActiveView('order-success');
       },
-      { cartItems: cart.map((item) => ({ productId: item.product.id, quantity: item.quantity })), countryCode: currentCountry.code, deliveryMethod, paymentMode: selectedPaymentMode, stateOrRegion }
+      { cartItems: cart.map((item) => ({ productId: item.product.id, quantity: item.quantity })), countryCode: currentCountry.code, deliveryMethod, paymentMode: selectedPaymentMode, stateOrRegion: stateRegion }
     );
   };
 

@@ -597,7 +597,7 @@ app.post('/api/admin/discover-jumia-bulk', requireAuth, async (req: AuthedReques
   const pageNumber = Math.max(1, Math.min(50, Number(req.body?.page) || 1));
   const limit = Math.max(1, Math.min(25, Number(req.body?.limit) || 25));
   const ownerContact = process.env.VISBUY_CATALOGUE_CONTACT || 'support@visibyltechnologies.biz';
-  const userAgent = 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz; contact: ' + ownerContact + ')';
+  const userAgent = 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz; contact: https://visibyltechnologies.biz)';
   try {
     const categoryPath = categories[categoryIndex];
     const response = await fetch('https://www.jumia.com.ng/' + categoryPath + '/?page=' + pageNumber, {
@@ -651,7 +651,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
   }
   try {
     const page = await fetch(parsed.toString(), {
-      headers: { 'User-Agent': 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz; contact: ' + (process.env.VISBUY_CATALOGUE_CONTACT || 'support@visibyltechnologies.biz') + ')', Accept: 'text/html,application/xhtml+xml' },
+      headers: { 'User-Agent': 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz; contact: https://visibyltechnologies.biz)', Accept: 'text/html,application/xhtml+xml' },
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
     });
@@ -701,6 +701,8 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const galleryCandidates = [...imageCandidates, meta('og:image'), ...htmlGallery];
     let image = galleryCandidates.find((entry: string) => entry);
     const offer = Array.isArray(product?.offers) ? product.offers[0] : product?.offers;
+    const availability = String(offer?.availability || '').toLowerCase();
+    if (availability && !availability.endsWith('instock')) return res.status(422).json({ error: 'This Jumia product is not currently listed as in stock.' });
     const priceRaw = offer?.price || offer?.lowPrice || html.match(/"price"\s*:\s*"?([0-9,.]+)"?/)?.[1];
     const priceNgn = Number(String(priceRaw || '').replace(/,/g, ''));
     const categoryText = String(product?.category || '').toLowerCase();
@@ -722,25 +724,23 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
       return res.status(503).json({ error: 'Configure Cloudflare R2 before importing Jumia product images.' });
     }
     const r2 = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
-    const storedImages: string[] = [];
-    for (const sourceImage of validGallery) {
+    const storedImages = (await Promise.all(validGallery.map(async (sourceImage) => {
       try {
-        const imageResponse = await fetch(sourceImage, { headers: { 'User-Agent': 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz; contact: ' + (process.env.VISBUY_CATALOGUE_CONTACT || 'support@visibyltechnologies.biz') + ')' }, signal: AbortSignal.timeout(12000), redirect: 'follow' });
+        const imageResponse = await fetch(sourceImage, { headers: { 'User-Agent': 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz)' }, signal: AbortSignal.timeout(8000), redirect: 'follow' });
         const finalImageUrl = new URL(imageResponse.url);
-        if (!imageResponse.ok || finalImageUrl.protocol !== 'https:' || !(finalImageUrl.hostname === 'jumia.is' || finalImageUrl.hostname.endsWith('.jumia.is'))) continue;
+        if (!imageResponse.ok || finalImageUrl.protocol !== 'https:' || !(finalImageUrl.hostname === 'jumia.is' || finalImageUrl.hostname.endsWith('.jumia.is'))) return null;
         const imageType = (imageResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
-        if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(imageType)) continue;
+        if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(imageType)) return null;
         const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
-        if (imageBytes.length === 0 || imageBytes.length > 8 * 1024 * 1024) continue;
+        if (imageBytes.length === 0 || imageBytes.length > 8 * 1024 * 1024) return null;
         const imageKey = 'catalog/jumia-' + crypto.createHash('sha1').update(finalImageUrl.toString()).digest('hex') + '.' + imageType.split('/')[1];
         await r2.send(new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: imageKey, Body: imageBytes, ContentType: imageType }));
-        const publicUrl = R2_PUBLIC_URL.replace(/\/+$/, '') + '/' + imageKey;
-        if (!storedImages.includes(publicUrl)) storedImages.push(publicUrl);
-        if (storedImages.length >= 8) break;
+        return R2_PUBLIC_URL.replace(/\/+$/, '') + '/' + imageKey;
       } catch (imageError) {
         console.warn('VISBUY skipped an unavailable Jumia gallery image:', sourceImage, imageError);
+        return null;
       }
-    }
+    }))).filter((url): url is string => Boolean(url));
     if (!storedImages.length) return res.status(502).json({ error: 'None of the Jumia gallery images could be copied into Cloudflare R2.' });
     image = storedImages[0];
     let category = 'Electronics & Audio';
@@ -769,8 +769,8 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
       id: 'jumia-' + crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0, 14),
       name, brand, category, basePriceUSD: Number((sellingPriceNgn / exchangeRate).toFixed(2)),
       rating: Number(product?.aggregateRating?.ratingValue || 0), ratingCount: Number(product?.aggregateRating?.reviewCount || 0),
-      stockCount: 0, images: storedImages, description,
-      specifications: { Source: 'Jumia Nigeria', SourceUrl: finalUrl.toString(), ImportedAt: new Date().toISOString(), OriginalPriceNGN: String(priceNgn), MarkupNGN: String(markupNgn), SellingPriceNGN: String(sellingPriceNgn) },
+      stockCount: 1, images: storedImages, description,
+      specifications: { Source: 'Jumia Nigeria', SourceUrl: finalUrl.toString(), ImportedAt: new Date().toISOString(), OriginalPriceNGN: String(priceNgn), MarkupNGN: String(markupNgn), SellingPriceNGN: String(sellingPriceNgn), SourceAvailability: availability || 'InStock', StockCountIsPlaceholder: 'true' },
       paymentOptions: { payNow: true, bnpl: false, saveToBuy: true, osusu: true },
       saveToBuyMinDepositPercent: 30, isFeatured: false, isPopular: false,
     };

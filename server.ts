@@ -608,12 +608,12 @@ app.post('/api/admin/discover-jumia-bulk', requireAuth, async (req: AuthedReques
     if (!response.ok) return res.status(502).json({ error: 'Jumia category ' + path + ' returned HTTP ' + response.status + '.' });
     const html = await response.text();
     const urls = new Set<string>();
-    for (const match of html.matchAll(/<a\\b[^>]*\\bhref=["']([^"']+)["'][^>]*>/gi)) {
+    for (const match of html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)) {
       try {
         const candidate = new URL(match[1].replace(/&amp;/g, '&'), 'https://www.jumia.com.ng');
         if (!['jumia.com.ng', 'www.jumia.com.ng'].includes(candidate.hostname)) continue;
         if (!candidate.pathname.toLowerCase().endsWith('.html')) continue;
-        if (!/-[a-z0-9-]*\\d{5,}\\.html$/i.test(candidate.pathname)) continue;
+        if (!/-[a-z0-9-]*\d{5,}\.html$/i.test(candidate.pathname)) continue;
         candidate.search = '';
         urls.add(candidate.toString());
         if (urls.size >= limit) break;
@@ -682,9 +682,9 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const description = String(product?.description || meta('og:description') || name).trim();
     const imageValue = product?.image || meta('og:image');
     const imageCandidates = (Array.isArray(imageValue) ? imageValue : [imageValue]).map((entry: any) => typeof entry === 'object' ? entry?.url : entry).filter((entry: any) => typeof entry === 'string');
-    const htmlGallery = Array.from(html.matchAll(/https?:\\?\\/\\?\\/[^"'\\s<>]+/gi))
-      .map(match => match[0].replace(/\\\\\\//g, '/').replace(/\\u0026/g, '&'))
-      .filter(url => /jumia\\.is\\//i.test(url) && /\\.(?:jpg|jpeg|png|webp|avif)(?:[?#]|$)/i.test(url));
+    const htmlGallery = Array.from(html.matchAll(/https?:\/\/[^"'\s<>]+/gi))
+      .map(match => match[0].replace(/\\\//g, '/').replace(/\\u0026/g, '&'))
+      .filter(url => /jumia\.is\//i.test(url) && /\.(?:jpg|jpeg|png|webp|avif)(?:[?#]|$)/i.test(url));
     const galleryCandidates = [...imageCandidates, meta('og:image'), ...htmlGallery];
     let image = galleryCandidates.find((entry: string) => entry);
     const offer = Array.isArray(product?.offers) ? product.offers[0] : product?.offers;

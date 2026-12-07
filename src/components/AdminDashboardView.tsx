@@ -107,7 +107,7 @@ export const AdminDashboardView: React.FC = () => {
       while (processed < 1000 && categoryIndex < 12 && consecutiveEmpty < 12) {
         const discovery = await fetch('/api/admin/discover-jumia-bulk', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: \`Bearer \${token}\` },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ categoryIndex, page, limit: 25 })
         });
         const found = await discovery.json();
@@ -128,7 +128,7 @@ export const AdminDashboardView: React.FC = () => {
           try {
             const response = await fetch('/api/admin/import-jumia', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: \`Bearer \${token}\` },
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
               body: JSON.stringify({ url })
             });
             const result = await response.json();
@@ -165,9 +165,9 @@ export const AdminDashboardView: React.FC = () => {
         categoryIndex = Number(found.nextCategoryIndex ?? categoryIndex);
         if (found.done) break;
       }
-      window.alert(\`Jumia import finished. Checked: \${processed}/1,000. Imported: \${imported}. Already present: \${skipped}. Unavailable/failed: \${failed}. Every successfully imported listing includes its available gallery images (up to six).\`);
+      window.alert(`Jumia import finished. Checked: ${processed}/1,000. Imported: ${imported}. Already present: ${skipped}. Unavailable/failed: ${failed}. Every successfully imported listing includes its available gallery images (up to six).`);
     } catch (error) {
-      window.alert(\`Jumia import paused after checking \${processed} products. Imported: \${imported}; existing: \${skipped}; failed: \${failed}. \${error instanceof Error ? error.message : 'The import was interrupted.'} Successfully imported products have been kept; restarting will skip their existing IDs.\`);
+      window.alert(`Jumia import paused after checking ${processed} products. Imported: ${imported}; existing: ${skipped}; failed: ${failed}. ${error instanceof Error ? error.message : 'The import was interrupted.'} Successfully imported products have been kept; restarting will skip their existing IDs.`);
     } finally {
       setJumiaImportProgress({ imported, skipped, failed });
       setIsImportingJumia(false);

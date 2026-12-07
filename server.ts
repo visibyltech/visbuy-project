@@ -522,7 +522,7 @@ app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Res
 });
 
 app.get('/api/credably/status/:reference', requireAuth, async (req: AuthedRequest, res: Response) => {
-  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== 'talk2visibyl@gmail.com') {
+  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== 'visibyl.biz@gmail.com') {
     return res.status(403).json({ error: 'Only the verified VISBUY super administrator can inspect raw Credably installment records.' });
   }
   const apiKey = process.env.CREDABLY_API_KEY;
@@ -583,7 +583,7 @@ app.get('/api/countries', (_req: Request, res: Response) => {
 
 
 app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res: Response) => {
-  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== 'talk2visibyl@gmail.com') {
+  if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== 'visibyl.biz@gmail.com') {
     return res.status(403).json({ error: 'Only the verified VISBUY super administrator can import products.' });
   }
   const rawUrl = String(req.body?.url || '').trim();
@@ -854,7 +854,7 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
 
 // Authenticated Cloudflare R2 uploads: browser receives a short-lived signed PUT URL, never R2 credentials.
 app.post('/api/storage/r2/upload', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], limit: '4mb' }), async (req: AuthedRequest, res: Response) => {
-  const superAdminEmail = 'talk2visibyl@gmail.com';
+  const superAdminEmail = 'visibyl.biz@gmail.com';
   if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== superAdminEmail) return res.status(403).json({ error: 'Only the verified VISBUY super administrator can upload catalog assets.' });
   const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
   if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) return res.status(503).json({ error: 'Cloudflare R2 is not fully configured in the server environment.' });
@@ -874,7 +874,7 @@ app.post('/api/storage/r2/upload', requireAuth, express.raw({ type: ['image/jpeg
 });
 
 app.post('/api/storage/r2/sign-upload', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const superAdminEmail = 'talk2visibyl@gmail.com';
+  const superAdminEmail = 'visibyl.biz@gmail.com';
   if (!req.auth?.emailVerified || req.auth.email.toLowerCase() !== superAdminEmail) return res.status(403).json({ error: 'Only the verified VISBUY super administrator can upload catalog assets.' });
   const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
   if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) return res.status(503).json({ error: 'Cloudflare R2 is not fully configured in the server environment.' });

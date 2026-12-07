@@ -83,16 +83,12 @@ export const AdminDashboardView: React.FC = () => {
 
 
   // Product management state
-  const [productList, setProductList] = useState<Product[]>(PRODUCTS);
+  const [productList, setProductList] = useState<Product[]>([]);
   const [jumiaUrls, setJumiaUrls] = useState('');
   const [isImportingJumia, setIsImportingJumia] = useState(false);
   useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
     const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
-    setProductList((previous) => {
-      const merged = new Map(previous.map((product) => [product.id, product]));
-      saved.forEach((product) => merged.set(product.id, { ...merged.get(product.id), ...product }));
-      return Array.from(merged.values());
-    });
+    setProductList(saved);
   }, (error) => console.error('VISBUY product catalog sync failed:', error)), []);
   const importJumiaProduct = async () => {
     const user = auth.currentUser;

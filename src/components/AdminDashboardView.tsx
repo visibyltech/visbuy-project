@@ -96,68 +96,78 @@ export const AdminDashboardView: React.FC = () => {
   const importJumiaProduct = async () => {
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in as a VISBUY super administrator.'); return; }
-    if (!window.confirm('Start importing up to 1,000 eligible Jumia Nigeria products? VISBUY will prioritise electronics, TVs, home appliances, phones and useful household essentials. Groceries will be excluded. Existing products will be kept.')) return;
+    if (!window.confirm('Start importing up to 1,000 public Jumia Nigeria products? VISBUY will prioritise TVs, home theatres, refrigerators, air conditioners, kitchen appliances, phones, gadgets and useful household essentials. Groceries are excluded. Each product can have up to six separate gallery photos.')) return;
     setIsImportingJumia(true);
     setJumiaImportProgress({ imported: 0, skipped: 0, failed: 0 });
-    let imported = 0, skipped = 0, failed = 0, categoryIndex = 0, page = 1, consecutiveEmpty = 0;
+    let imported = 0, skipped = 0, failed = 0, processed = 0;
+    let categoryIndex = 0, page = 1, consecutiveEmpty = 0;
     const seen = new Set<string>();
     try {
       const token = await user.getIdToken();
-      while (imported < 1000 && categoryIndex < 12 && consecutiveEmpty < 12) {
+      while (processed < 1000 && categoryIndex < 12 && consecutiveEmpty < 12) {
         const discovery = await fetch('/api/admin/discover-jumia-bulk', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ categoryIndex, page, limit: Math.min(25, 1000 - imported) })
+          headers: { 'Content-Type': 'application/json', Authorization: \`Bearer \${token}\` },
+          body: JSON.stringify({ categoryIndex, page, limit: 25 })
         });
         const found = await discovery.json();
-        if (!discovery.ok) throw new Error(found.error || 'Jumia catalogue could not be accessed.');
+        if (!discovery.ok) throw new Error(found.error || 'Jumia public category page could not be read.');
         const urls: string[] = Array.isArray(found.urls) ? found.urls.filter((url: string) => !seen.has(url)) : [];
         urls.forEach(url => seen.add(url));
         if (!urls.length) {
           consecutiveEmpty++;
-          categoryIndex = Number(found.nextCategoryIndex ?? categoryIndex + 1);
-          page = 1;
+          const nextCategoryIndex = Number(found.nextCategoryIndex ?? categoryIndex);
+          page = nextCategoryIndex === categoryIndex ? Number(found.nextPage ?? page + 1) : 1;
+          categoryIndex = nextCategoryIndex;
           if (found.done) break;
           continue;
         }
         consecutiveEmpty = 0;
         for (const url of urls) {
-          if (imported >= 1000) break;
+          if (processed >= 1000) break;
           try {
             const response = await fetch('/api/admin/import-jumia', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              headers: { 'Content-Type': 'application/json', Authorization: \`Bearer \${token}\` },
               body: JSON.stringify({ url })
             });
             const result = await response.json();
             if (!response.ok || !result.product) throw new Error(result.error || 'Product import failed.');
             const product = result.product as Product;
-            const existing = productList.some(item => item.id === product.id);
-            if (existing) { skipped++; continue; }
-            await setDoc(doc(db, 'products', product.id), {
-              ...product,
-              sourceUrl: result.sourceUrl,
-              sourcePriceNgn: result.sourcePriceNgn,
-              markupNgn: result.markupNgn,
-              sellingPriceNgn: result.sellingPriceNgn,
-              importedAt: new Date().toISOString(),
-              published: true
-            }, { merge: false });
-            setProductList(previous => [product, ...previous.filter(item => item.id !== product.id)]);
-            imported++;
+            const productRef = doc(db, 'products', product.id);
+            const existing = await getDoc(productRef);
+            if (existing.exists()) {
+              skipped++;
+            } else {
+              await setDoc(productRef, {
+                ...product,
+                sourceUrl: result.sourceUrl,
+                sourcePriceNgn: result.sourcePriceNgn,
+                markupNgn: result.markupNgn,
+                sellingPriceNgn: result.sellingPriceNgn,
+                importedAt: new Date().toISOString(),
+                published: true
+              }, { merge: false });
+              setProductList(previous => [product, ...previous.filter(item => item.id !== product.id)]);
+              imported++;
+            }
           } catch (error) {
             failed++;
-            console.warn('VISBUY Jumia product import skipped:', url, error);
+            console.warn('VISBUY public Jumia catalogue import skipped:', url, error);
           }
+          processed++;
           setJumiaImportProgress({ imported, skipped, failed });
+          // Jumia permits identified bots below 200 requests/minute. Product page + up to six images
+          // are fetched per item, so keep a conservative delay between product imports.
+          await new Promise(resolve => window.setTimeout(resolve, 2500));
         }
         page = Number(found.nextPage || page + 1);
         categoryIndex = Number(found.nextCategoryIndex ?? categoryIndex);
         if (found.done) break;
       }
-      window.alert(`Jumia import finished. Imported: ${imported}. Already in catalogue: ${skipped}. Unavailable/failed: ${failed}. Maximum catalogue import: 1,000 products.`);
+      window.alert(\`Jumia import finished. Checked: \${processed}/1,000. Imported: \${imported}. Already present: \${skipped}. Unavailable/failed: \${failed}. Every successfully imported listing includes its available gallery images (up to six).\`);
     } catch (error) {
-      window.alert(`Jumia import paused after ${imported} products. ${error instanceof Error ? error.message : 'The import was interrupted.'} Existing imported products have been kept. You can restart; duplicate product IDs will be skipped.`);
+      window.alert(\`Jumia import paused after checking \${processed} products. Imported: \${imported}; existing: \${skipped}; failed: \${failed}. \${error instanceof Error ? error.message : 'The import was interrupted.'} Successfully imported products have been kept; restarting will skip their existing IDs.\`);
     } finally {
       setJumiaImportProgress({ imported, skipped, failed });
       setIsImportingJumia(false);
@@ -481,7 +491,7 @@ export const AdminDashboardView: React.FC = () => {
               <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Unavailable</div><strong>{jumiaImportProgress.failed}</strong></div>
             </div>
             <button onClick={importJumiaProduct} disabled={isImportingJumia} className="w-full px-4 py-3 rounded-xl bg-[#0047FF] text-white text-sm font-semibold disabled:opacity-60">{isImportingJumia ? 'Importing Jumia catalogue…' : 'Import up to 1,000 Jumia products'}</button>
-            <p className="text-[11px] text-slate-400">Pricing additions are applied automatically: ₦7,000 up to ₦50,000; ₦9,000 from ₦51,000 to ₦99,999; ₦15,000 from ₦100,000 to ₦200,000; ₦25,000 from ₦200,001 to ₦500,000; ₦30,000 above ₦500,000.</p>
+            <p className="text-[11px] text-slate-400">Markup rules: +₦7,000 up to ₦50,000; +₦9,000 from ₦51,000–₦99,999; +₦15,000 from ₦100,000–₦200,000; +₦25,000–₦30,000 from ₦200,001–₦300,000; +₦50,000–₦60,000 from ₦300,001–₦500,000; +₦100,000 from ₦500,001–₦1,000,000; +20% above ₦1,000,000.</p>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">

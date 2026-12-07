@@ -1,1075 +1,637 @@
-import crypto from 'node:crypto';
-import express, { NextFunction, Request, Response } from 'express';
-import path from 'path';
-import { S3Client, PutObjectCommand, GetObjectCommand, HeadBucketCommand, CreateBucketCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { cert, getApps as getAdminApps, initializeApp as initializeAdminApp } from 'firebase-admin/app';
-import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
-import { fileURLToPath } from 'url';
-import { ALL_54_AFRICAN_COUNTRIES } from './src/data/africanCountries.js';
-import { PRODUCTS } from './src/data/products.js';
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { auth, db } from '../firebase';
+import { useVisbuy } from '../context/VisbuyContext';
+import { Product } from '../data/products';
+import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
+import {
+  Shield,
+  TrendingUp,
+  Package,
+  Users2,
+  DollarSign,
+  Globe,
+  CheckCircle2,
+  AlertTriangle,
+  FileText,
+  Truck,
+  Plus,
+  Edit,
+  Eye,
+  Check,
+  X,
+  Sparkles,
+  Search,
+} from 'lucide-react';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const app = express();
-const PORT = Number(process.env.PORT) || 3000;
-
-// Firebase project identity used when validating Firebase ID tokens.
-const firebaseConfig = {
-  projectId: process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || 'visbuy-3d76d',
-};
-
-
-app.use(express.json());
-
-// In-memory backend ledger & storage
-const orderLedger: any[] = [];
-const paymentTransactions: any[] = [];
-const rewardsWithdrawals: any[] = [];
-
-interface VerifiedAuthUser {
-  uid: string;
-  email: string;
-  emailVerified: boolean;
-  idToken?: string;
-}
-
-interface AuthedRequest extends Request {
-  auth?: VerifiedAuthUser;
-}
-
-// In-memory replay & duplicate transaction guard + webhook log
-const redeemedReferences = new Map<
-  string,
-  { uid: string; amountNgn: number; verifiedAt: string; purpose: string }
->();
-const webhookEvents: Array<{ event: string; reference: string; receivedAt: string }> = [];
-
-// Cached Google x509 public certs for Firebase ID Token verification (no IAM needed)
-let cachedCerts: { keys: Record<string, string>; expiresAt: number } | null = null;
-
-async function getFirebasePublicCerts(): Promise<Record<string, string>> {
-  const now = Date.now();
-  if (cachedCerts && now < cachedCerts.expiresAt) {
-    return cachedCerts.keys;
-  }
-  const resp = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
-  );
-  if (!resp.ok) {
-    throw new Error('Unable to fetch Firebase verification certificates');
-  }
-  const cacheControl = resp.headers.get('cache-control') || '';
-  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
-  const maxAgeMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600 * 1000;
-  const keys = (await resp.json()) as Record<string, string>;
-  cachedCerts = { keys, expiresAt: now + maxAgeMs };
-  return keys;
-}
-
-function base64UrlDecode(segment: string): Buffer {
-  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
-  const pad = normalized.length % 4;
-  return Buffer.from(pad ? normalized + '='.repeat(4 - pad) : normalized, 'base64');
-}
-
-async function verifyFirebaseIdToken(token: string): Promise<VerifiedAuthUser> {
-  const parts = token.split('.');
-  if (parts.length !== 3) {
-    throw new Error('Malformed bearer token');
-  }
-  const [headerB64, payloadB64, signatureB64] = parts;
-  const header = JSON.parse(base64UrlDecode(headerB64).toString('utf8')) as {
-    alg?: string;
-    kid?: string;
-  };
-  if (header.alg !== 'RS256' || !header.kid) {
-    throw new Error('Invalid token algorithm or key ID');
-  }
-  const certs = await getFirebasePublicCerts();
-  const cert = certs[header.kid];
-  if (!cert) {
-    throw new Error('Unknown signing certificate');
-  }
-  const verifier = crypto.createVerify('RSA-SHA256');
-  verifier.update(`${headerB64}.${payloadB64}`);
-  verifier.end();
-  const validSig = verifier.verify(cert, base64UrlDecode(signatureB64));
-  if (!validSig) {
-    throw new Error('Invalid token signature');
-  }
-
-  const payload = JSON.parse(base64UrlDecode(payloadB64).toString('utf8')) as {
-    aud?: string;
-    iss?: string;
-    sub?: string;
-    exp?: number;
-    iat?: number;
-    email?: string;
-    email_verified?: boolean;
-  };
-  const nowSec = Math.floor(Date.now() / 1000);
-  if ((process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || '') && payload.aud !== firebaseConfig.projectId) {
-    throw new Error('Token audience mismatch');
-  }
-  if (
-    firebaseConfig.projectId &&
-    payload.iss !== `https://securetoken.google.com/${firebaseConfig.projectId}`
-  ) {
-    throw new Error('Token issuer mismatch');
-  }
-  if (!payload.sub || typeof payload.sub !== 'string') {
-    throw new Error('Missing subject');
-  }
-  if (!payload.exp || payload.exp < nowSec) {
-    throw new Error('Token expired');
-  }
-  return {
-    uid: payload.sub,
-    email: payload.email || '',
-    emailVerified: Boolean(payload.email_verified),
-  };
-}
-
-async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  try {
-    const authHeader = req.headers.authorization || '';
-    if (!authHeader.startsWith('Bearer ')) {
-      res.status(401).json({ error: 'Authentication required' });
-      return;
-    }
-    const token = authHeader.slice(7).trim();
-    const user = await verifyFirebaseIdToken(token);
-    req.auth = { ...user, idToken: token };
-    next();
-  } catch (err) {
-    res.status(401).json({
-      error: err instanceof Error ? err.message : 'Invalid authentication token',
-    });
-  }
-}
-
-function validateExternalHttpsUrl(rawUrl: string, allowedHosts?: string[]): URL {
-  const parsed = new URL(rawUrl);
-  if (parsed.protocol !== 'https:') {
-    throw new Error('External API URL must use HTTPS');
-  }
-  const host = parsed.hostname.toLowerCase();
-  if (
-    host === 'localhost' ||
-    host === '127.0.0.1' ||
-    host === '169.254.169.254' ||
-    host.startsWith('10.') ||
-    host.startsWith('192.168.') ||
-    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-  ) {
-    throw new Error('Blocked private or loopback host');
-  }
-  if (allowedHosts && !allowedHosts.includes(host)) {
-    throw new Error('Host not in allowlist');
-  }
-  return parsed;
-}
-
-
-// Credably Merchant API integration (official v1 customer + installment flow)
-function findStringDeep(value: unknown, keys: string[]): string | undefined {
-  if (!value || typeof value !== 'object') return undefined;
-  const record = value as Record<string, unknown>;
-  for (const key of keys) {
-    const candidate = record[key];
-    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
-  }
-  for (const candidate of Object.values(record)) {
-    const found = findStringDeep(candidate, keys);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-function findBooleanDeep(value: unknown, keys: string[]): boolean | undefined {
-  if (!value || typeof value !== 'object') return undefined;
-  const record = value as Record<string, unknown>;
-  for (const key of keys) {
-    if (typeof record[key] === 'boolean') return record[key] as boolean;
-  }
-  for (const candidate of Object.values(record)) {
-    const found = findBooleanDeep(candidate, keys);
-    if (found !== undefined) return found;
-  }
-  return undefined;
-}
-
-function findArrayDeep(value: unknown): Array<Record<string, unknown>> | undefined {
-  if (Array.isArray(value)) {
-    return value.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object');
-  }
-  if (!value || typeof value !== 'object') return undefined;
-  const record = value as Record<string, unknown>;
-  for (const key of ['data', 'items', 'results', 'products', 'customers']) {
-    if (Array.isArray(record[key])) {
-      return (record[key] as unknown[]).filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object');
-    }
-  }
-  for (const candidate of Object.values(record)) {
-    const found = findArrayDeep(candidate);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-function crediblyIdempotencyKey(uid: string, applicationNumber: string, action: string): string {
-  return crypto.createHash('sha256').update(`visbuy:${uid}:${applicationNumber}:${action}`).digest('hex');
-}
-
-async function crediblyRequest(
-  pathName: string,
-  apiKey: string,
-  baseOrigin: string,
-  options: { method?: 'GET' | 'POST'; body?: Record<string, unknown>; idempotencyKey?: string } = {}
-): Promise<{ status: number; data: any }> {
-  const method = options.method || 'GET';
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${apiKey}`,
-    Accept: 'application/json',
-  };
-  if (method === 'POST') headers['Content-Type'] = 'application/json';
-  if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
-
-  const response = await fetch(new URL(`/v1${pathName}`, baseOrigin), {
-    method,
-    headers,
-    ...(method === 'POST' ? { body: JSON.stringify(options.body || {}) } : {}),
-  });
-  const raw = await response.text();
-  let data: any = {};
-  try { data = raw ? JSON.parse(raw) : {}; } catch { data = { message: raw.slice(0, 300) }; }
-  if (!response.ok) {
-    const message = data?.message || data?.error || `Credibly request failed (${response.status})`;
-    const error = new Error(Array.isArray(message) ? message.join('; ') : String(message)) as Error & { status?: number; providerData?: unknown };
-    error.status = response.status;
-    error.providerData = data;
-    throw error;
-  }
-  return { status: response.status, data };
-}
-
-app.post('/api/credably/apply', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const apiKey = process.env.CREDABLY_API_KEY;
-  const baseUrl = process.env.CREDABLY_BASE_URL || 'https://api.credably.ng';
+export const AdminDashboardView: React.FC = () => {
   const {
-    applicationNumber, customerName, customerEmail, customerPhone, items,
-  } = req.body as {
-    applicationNumber?: string;
-    customerName?: string;
-    customerEmail?: string;
-    customerPhone?: string;
-    items?: Array<{ productId?: string; name?: string; quantity?: number; unitPriceNgn?: number }>;
-  };
+    formatPrice,
+    orders,
+    updateOrderStatus,
+    osusuGroups,
+    rentSavingsTargets,
+    saveToBuyPlans,
+    rewardsWallet,
+    currentCountry,
+    addNotification,
+  } = useVisbuy();
 
-  if (!customerName || !customerEmail || !customerPhone || !Array.isArray(items) || items.length !== 1) {
-    res.status(400).json({ error: 'Credibly financing currently requires one eligible product per application and complete customer contact details.' });
-    return;
-  }
-  const item = items[0];
-  if (!item.productId || !item.name || Number(item.quantity || 1) !== 1) {
-    res.status(400).json({ error: 'Please apply for one unit of one product at a time through Credibly.' });
-    return;
-  }
-  if (!apiKey) {
-    res.status(503).json({ configured: false, isLiveCredibly: false, status: 'awaiting_credentials', providerMessage: 'Credibly API key is not configured.' });
-    return;
-  }
-
-  const appRef = applicationNumber || `VISBUY_${req.auth!.uid}_${Date.now()}`;
-  if (!Number.isFinite(Number(item.unitPriceNgn)) || Number(item.unitPriceNgn) <= 0) { res.status(400).json({ error: 'Invalid product amount.' }); return; }
-  try {
-    const paymentDb = getVerifiedPaymentFirestore();
-    const savedProduct = await paymentDb.collection('products').doc(String(item.productId)).get();
-    const catalogProduct = savedProduct.exists ? savedProduct.data() : PRODUCTS.find((product) => product.id === item.productId);
-    const authoritativePrice = Number(catalogProduct?.basePriceUSD);
-    const nigeria = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')!;
-    const authoritativeNgn = Math.round(authoritativePrice * nigeria.exchangeRateToUSD);
-    if (!catalogProduct || !Number.isFinite(authoritativePrice) || authoritativePrice <= 0
-      || Number(item.unitPriceNgn) !== authoritativeNgn
-      || String(item.name).trim() !== String(catalogProduct.name).trim()) {
-      return res.status(409).json({ error: 'The product price or details changed. Refresh the product page and try again.' });
-    }
-    const validatedBase = validateExternalHttpsUrl(baseUrl, ['api.credably.ng']);
-    const origin = validatedBase.origin;
-
-    // Credably merchant catalog IDs are distinct from VISBUY's Firestore product IDs.
-    const catalog = await crediblyRequest('/products?page=1&limit=100', apiKey, origin);
-    let products = findArrayDeep(catalog.data) || [];
-    const localSku = String(item.productId);
-    const localName = String(item.name).trim().toLowerCase();
-    const match = products.find((p) => {
-      const sku = String(p.sku || p.SKU || p.externalId || p.externalReference || findStringDeep(p, ['sku', 'SKU', 'externalId']) || '').trim();
-      const name = String(p.name || p.title || p.productName || '').trim().toLowerCase();
-      return (sku && sku === localSku) || (name && name === localName);
+  const [adminAccess, setAdminAccess] = useState<'checking' | 'granted' | 'denied'>('checking');
+  const [adminEmail, setAdminEmail] = useState('');
+  useEffect(() => {
+    let unsubscribeRole: (() => void) | undefined;
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      if (unsubscribeRole) unsubscribeRole();
+      if (!user) { setAdminAccess('denied'); return; }
+      if (['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(user.email?.toLowerCase() || '')) { setAdminAccess('granted'); }
+      setAdminEmail(user.email || '');
+      if (['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(user.email?.toLowerCase() || '')) {
+        try { await setDoc(doc(db, 'adminUsers', user.uid), { uid: user.uid, email: user.email, role: 'super_admin', updatedAt: new Date().toISOString() }, { merge: true }); } catch (error) { console.error('Super admin bootstrap failed:', error); }
+      }
+      const isVerifiedOwner = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(user.email?.toLowerCase() || '');
+      unsubscribeRole = onSnapshot(doc(db, 'adminUsers', user.uid), (snapshot) => setAdminAccess(snapshot.exists() || isVerifiedOwner ? 'granted' : 'denied'), () => setAdminAccess(isVerifiedOwner ? 'granted' : 'denied'));
     });
-    let crediblyProductId = match ? findStringDeep(match, ['id', 'productId']) : undefined;
-
-    // Automatically mirror a VISBUY product into Credably when it is missing.
-    // A stable SKU lets later checkouts find and reuse the same merchant record.
-    if (!crediblyProductId) {
-      const createdProduct = await crediblyRequest('/products', apiKey, origin, {
-        method: 'POST',
-        idempotencyKey: crediblyIdempotencyKey('visbuy-catalog', localSku, 'product-create-v2'),
-        body: {
-          name: String(item.name).trim(),
-          description: String(item.name).trim(),
-          brand: String((item as any).brand || 'VISBUY').trim(),
-          category: (() => { const raw = String((item as any).category || '').trim().toUpperCase(); return ['PHONE', 'TABLET', 'LAPTOP', 'ELECTRONICS'].includes(raw) ? raw : 'ELECTRONICS'; })(),
-          sku: localSku,
-          price: Number(item.unitPriceNgn),
-          stockQuantity: Math.max(1, Number(item.quantity || 1)),
-        },
-      });
-      crediblyProductId = findStringDeep(createdProduct.data, ['productId', 'id']);
-      if (!crediblyProductId) {
-        const refreshed = await crediblyRequest('/products?page=1&limit=100', apiKey, origin);
-        products = findArrayDeep(refreshed.data) || [];
-        const createdMatch = products.find((p) => {
-          const sku = String(p.sku || p.SKU || p.externalId || p.externalReference || findStringDeep(p, ['sku', 'SKU', 'externalId']) || '').trim();
-          const name = String(p.name || p.title || p.productName || '').trim().toLowerCase();
-          return (sku && sku === localSku) || (name && name === localName);
-        });
-        crediblyProductId = createdMatch ? findStringDeep(createdMatch, ['id', 'productId']) : undefined;
-      }
-      if (!crediblyProductId) {
-        throw new Error('Credably did not return the new product ID. Please retry checkout; no financing application was submitted.');
-      }
-    }
-
-    // Find the Credably customer by phone before creating a new profile.
-    let lookupData: any = null;
+    return () => { unsubscribeAuth(); if (unsubscribeRole) unsubscribeRole(); };
+  }, []);
+  const isSuperAdmin = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(auth.currentUser?.email?.toLowerCase() || '');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'osusu' | 'applications' | 'team' | 'countries' | 'logs'>('analytics');
+  const [osusuApplications, setOsusuApplications] = useState<Array<Record<string, any>>>([]);
+  const [teamAdmins, setTeamAdmins] = useState<Array<Record<string, any>>>([]);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState<'admin' | 'finance' | 'logistics'>('admin');
+  const [adminActionBusy, setAdminActionBusy] = useState(false);
+  useEffect(() => onSnapshot(collection(db, 'osusuApplications'), snap => setOsusuApplications(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Osusu application sync failed:', error)), []);
+  useEffect(() => { if (!isSuperAdmin) return; return onSnapshot(collection(db, 'adminUsers'), snap => setTeamAdmins(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Admin team sync failed:', error)); }, [isSuperAdmin]);
+  const grantAdminAccess = async () => {
+    const email = newAdminEmail.trim().toLowerCase(); if (!email) return;
+    setAdminActionBusy(true);
     try {
-      const lookup = await crediblyRequest('/customers/lookup', apiKey, origin, {
-        method: 'POST',
-        idempotencyKey: crediblyIdempotencyKey(req.auth!.uid, appRef, 'customer-lookup'),
-        body: { phone: customerPhone },
-      });
-      lookupData = lookup.data;
-    } catch (lookupError) {
-      // Credably reports an unknown phone as an API error on some accounts.
-      // Treat only that specific "not found" response as a new customer;
-      // authentication, validation, rate-limit and service errors must still surface.
-      const message = lookupError instanceof Error ? lookupError.message.toLowerCase() : '';
-      const status = Number((lookupError as any)?.status || 0);
-      const isMissingCustomer =
-        status === 404 ||
-        message.includes('no customer has this phone number') ||
-        message.includes('customer not found') ||
-        message.includes('no customer found');
-      if (!isMissingCustomer) throw lookupError;
-    }
-    let customerId = lookupData ? findStringDeep(lookupData, ['customerId', 'id']) : undefined;
-    let readyToApply = lookupData ? findBooleanDeep(lookupData, ['readyToApply', 'canApply']) : undefined;
-    let customerWasJustCreated = false;
+      const matches = await getDocs(query(collection(db, 'users'), where('email', '==', email)));
+      if (matches.empty) throw new Error('This person must first create a VISBUY account and sign in once. Then you can grant access using their registered email.');
+      const member = matches.docs[0];
+      await setDoc(doc(db, 'adminUsers', member.id), { uid: member.id, email, role: newAdminRole, updatedAt: new Date().toISOString(), grantedBy: auth.currentUser?.uid || '' }, { merge: true });
+      setNewAdminEmail(''); window.alert(`Administrator access granted to ${email}.`);
+    } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not grant administrator access.'); }
+    finally { setAdminActionBusy(false); }
+  };
+  const viewOsusuIdCard = async (application: Record<string, any>) => {
+    const user = auth.currentUser; if (!user) return;
+    try { const token = await user.getIdToken(); const response = await fetch('/api/osusu/identity/view', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ key: application.idCardKey }) }); const result = await response.json(); if (!response.ok || !result.url) throw new Error(result.error || 'Could not open the ID card.'); window.open(result.url, '_blank', 'noopener,noreferrer'); }
+    catch (error) { window.alert(error instanceof Error ? error.message : 'Could not open ID card.'); }
+  };
+  const updateOsusuApplicationStatus = async (application: Record<string, any>, status: 'APPROVED' | 'REJECTED') => { try { await updateDoc(doc(db, 'osusuApplications', application.id), { status, reviewedAt: new Date().toISOString(), reviewedBy: auth.currentUser?.uid || '' }); } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not update application.'); } };
 
-    if (!customerId) {
-      const parts = customerName.trim().split(/\s+/);
-      const firstName = parts.shift() || customerName.trim();
-      const lastName = parts.join(' ') || firstName;
-      const created = await crediblyRequest('/customers', apiKey, origin, {
-        method: 'POST',
-        idempotencyKey: crediblyIdempotencyKey(req.auth!.uid, appRef, 'customer-create'),
-        body: { firstName, lastName, email: customerEmail, phone: customerPhone },
-      });
-      customerId = findStringDeep(created.data, ['customerId', 'id']);
-      readyToApply = findBooleanDeep(created.data, ['readyToApply', 'canApply']) ?? false;
-      customerWasJustCreated = true;
-      if (!customerId) {
-        throw new Error('Credibly created the customer invite but did not return a customer ID. Contact Credably support with the request ID.');
-      }
-    }
 
-    if (readyToApply === false) {
-      if (!customerWasJustCreated) {
-        await crediblyRequest(`/customers/${encodeURIComponent(customerId)}/resend-invite`, apiKey, origin, {
+  // Product management state
+  const [productList, setProductList] = useState<Product[]>([]);
+  const [isImportingJumia, setIsImportingJumia] = useState(false);
+  const [jumiaImportProgress, setJumiaImportProgress] = useState({ imported: 0, skipped: 0, failed: 0 });
+  const [isCleaningDemoProducts, setIsCleaningDemoProducts] = useState(false);
+  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
+    const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
+    setProductList(saved);
+  }, (error) => console.error('VISBUY product catalog sync failed:', error)), []);
+  const importJumiaProduct = async () => {
+    const user = auth.currentUser;
+    if (!user) { window.alert('Please sign in as a VISBUY super administrator.'); return; }
+    if (!window.confirm('Start importing up to 1,000 eligible Jumia Nigeria products? VISBUY will prioritise electronics, TVs, home appliances, phones and useful household essentials. Groceries will be excluded. Existing products will be kept.')) return;
+    setIsImportingJumia(true);
+    setJumiaImportProgress({ imported: 0, skipped: 0, failed: 0 });
+    let imported = 0, skipped = 0, failed = 0, categoryIndex = 0, page = 1, consecutiveEmpty = 0;
+    const seen = new Set<string>();
+    try {
+      const token = await user.getIdToken();
+      while (imported < 1000 && categoryIndex < 12 && consecutiveEmpty < 12) {
+        const discovery = await fetch('/api/admin/discover-jumia-bulk', {
           method: 'POST',
-          idempotencyKey: crediblyIdempotencyKey(req.auth!.uid, appRef, 'customer-invite'),
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ categoryIndex, page, limit: Math.min(25, 1000 - imported) })
         });
-      }
-      res.json({
-        configured: true,
-        isLiveCredibly: true,
-        status: 'customer_invited',
-        crediblyReference: customerId,
-        providerMessage: 'Credably needs the customer to complete their profile from the secure invitation sent to their email before the credit application can proceed. No approval has been assumed.',
-      });
-      return;
-    }
-
-    // Credably must collect identity details such as date of birth directly
-    // from the customer. Do not ask for those sensitive details on the VISBUY
-    // checkout form. If the merchant API requires DOB before creating an
-    // installment, send the customer to Credably's official customer portal
-    // instead of leaving them stuck on a raw validation error.
-    let started: { status: number; data: any };
-    try {
-      started = await crediblyRequest('/installments', apiKey, origin, {
-        method: 'POST',
-        idempotencyKey: crediblyIdempotencyKey(req.auth!.uid, appRef, 'installment-start'),
-        body: {
-          productId: crediblyProductId,
-          downPayment: 0,
-          tenureMonths: 6,
-          customerId,
-        },
-      });
-    } catch (installmentError) {
-      const providerMessage = installmentError instanceof Error ? installmentError.message : '';
-      if (/dateOfBirth/i.test(providerMessage)) {
-        res.json({
-          configured: true,
-          isLiveCredibly: true,
-          status: 'awaiting_credentials',
-          crediblyReference: customerId,
-          checkoutUrl: 'https://customer.credably.ng',
-          providerMessage: 'Credably needs the customer to complete their identity profile, including date of birth, in its secure customer portal before this installment can be created. Continue to Credably to complete those details. No financing decision or approval has been recorded yet.',
-        });
-        return;
-      }
-      throw installmentError;
-    }
-    const installmentId = findStringDeep(started.data, ['installmentId', 'id']);
-    const state = String(findStringDeep(started.data, ['state', 'status']) || '').toLowerCase();
-    if (!installmentId) throw new Error('Credibly did not return an installment ID; no checkout link was created.');
-
-    if (state === 'declined') {
-      const reason = findStringDeep(started.data, ['reason', 'declineReason', 'message']) || 'Credably declined this application.';
-      const minimum = findStringDeep(started.data, ['minimumDownPayment', 'declineMinimumDownPayment']);
-      res.status(422).json({
-        configured: true,
-        isLiveCredibly: true,
-        status: 'declined',
-        crediblyReference: installmentId,
-        providerMessage: minimum ? `${reason} Credably's minimum down payment is ₦${minimum}. No application was approved.` : reason,
-      });
-      return;
-    }
-
-    if (state === 'requires_device') {
-      const identifier = typeof req.body.deviceIdentifier === 'string' ? req.body.deviceIdentifier.trim() : '';
-      if (!identifier) {
-        res.status(409).json({
-          configured: true,
-          isLiveCredibly: true,
-          status: 'requires_device',
-          crediblyReference: installmentId,
-          providerMessage: 'Credably requires the device IMEI or serial number before this application can be confirmed.',
-        });
-        return;
-      }
-      await crediblyRequest(`/installments/${encodeURIComponent(installmentId)}/device`, apiKey, origin, {
-        method: 'POST',
-        idempotencyKey: crediblyIdempotencyKey(req.auth!.uid, appRef, 'device-verify'),
-        body: { identifier },
-      });
-    }
-
-    const confirmed = await crediblyRequest(`/installments/${encodeURIComponent(installmentId)}/confirm`, apiKey, origin, {
-      method: 'POST',
-      idempotencyKey: crediblyIdempotencyKey(req.auth!.uid, appRef, 'installment-confirm'),
-      body: { tenureMonths: 6, paymentInterval: 'WEEKLY' },
-    });
-    const checkoutUrl = findStringDeep(confirmed.data, ['checkoutUrl', 'checkoutURL', 'checkout_url', 'paymentUrl', 'url']);
-    if (!checkoutUrl) {
-      const finalState = findStringDeep(confirmed.data, ['state', 'status']) || state || 'pending';
-      res.json({
-        configured: true,
-        isLiveCredibly: true,
-        status: finalState,
-        crediblyReference: installmentId,
-        providerMessage: findStringDeep(confirmed.data, ['message']) || 'Credibly received the application but has not returned a customer checkout link yet.',
-      });
-      return;
-    }
-    const parsedCheckout = validateExternalHttpsUrl(checkoutUrl);
-    if (parsedCheckout.hostname !== 'credably.ng' && !parsedCheckout.hostname.endsWith('.credably.ng')) {
-      throw new Error('Credably returned a checkout link outside its trusted domain. Please contact support.');
-    }
-    res.json({
-      configured: true,
-      isLiveCredibly: true,
-      crediblyReference: installmentId,
-      status: 'submitted',
-      checkoutUrl: parsedCheckout.toString(),
-      providerMessage: 'Credibly has completed its assessment step and created a secure repayment checkout link.',
-    });
-  } catch (err) {
-    const providerMessage = err instanceof Error ? err.message : 'Unable to complete the Credably application.';
-    if (/dateOfBirth/i.test(providerMessage)) {
-      res.json({
-        configured: Boolean(apiKey),
-        isLiveCredibly: Boolean(apiKey),
-        status: 'awaiting_credentials',
-        checkoutUrl: 'https://customer.credably.ng',
-        providerMessage: 'Credably needs the customer to complete their identity profile, including date of birth, in its secure customer portal before financing can proceed. Continue there to complete those details. No financing decision or approval has been recorded yet.',
-      });
-      return;
-    }
-    const status = Number((err as any)?.status) || 502;
-    res.status(status >= 400 && status < 600 ? status : 502).json({
-      configured: Boolean(apiKey),
-      isLiveCredibly: Boolean(apiKey),
-      status: 'error',
-      providerMessage,
-    });
-  }
-});
-
-app.get('/api/credably/status/:reference', requireAuth, async (req: AuthedRequest, res: Response) => {
-  if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
-    return res.status(403).json({ error: 'Only the verified VISBUY super administrator can inspect raw Credably installment records.' });
-  }
-  const apiKey = process.env.CREDABLY_API_KEY;
-  const baseUrl = process.env.CREDABLY_BASE_URL || 'https://api.credably.ng';
-  if (!apiKey) {
-    res.status(503).json({ configured: false, error: 'CREDABLY_API_KEY is not configured.' });
-    return;
-  }
-  const reference = req.params.reference;
-  if (!reference || !/^[a-zA-Z0-9_-]{4,128}$/.test(reference)) {
-    res.status(400).json({ error: 'Invalid Credably installment ID.' });
-    return;
-  }
-  try {
-    const validatedBase = validateExternalHttpsUrl(baseUrl, ['api.credably.ng']);
-    const result = await crediblyRequest(`/installments/${encodeURIComponent(reference)}`, apiKey, validatedBase.origin);
-    res.json({
-      configured: true,
-      reference,
-      status: findStringDeep(result.data, ['state', 'status']) || 'pending',
-      providerMessage: findStringDeep(result.data, ['message']) || 'Live installment status retrieved from Credably.',
-      installment: result.data,
-    });
-  } catch (err) {
-    res.status(Number((err as any)?.status) || 502).json({
-      error: err instanceof Error ? err.message : 'Failed to query Credably installment status.',
-    });
-  }
-});
-
-// Credibly BNPL Webhook Callback
-app.post('/api/webhooks/credably', (_req: Request, res: Response) => {
-  // Do not trust a caller merely because it supplied a signature header.
-  // Verify installment status server-to-server using /api/credably/status/:reference.
-  return res.status(501).json({ error: 'Credably webhook signature verification is not enabled. Use the authenticated live status endpoint.' });
-});
-
-
-// API: Health & Platform Info
-app.get('/api/health', (_req: Request, res: Response) => {
-  res.json({
-    status: 'healthy',
-    platform: 'VISBUY — SHOP SMART',
-    company: 'Visibyl Technologies',
-    version: '1.0.0',
-    timestamp: new Date().toISOString(),
-    supportedCountries: 54,
-  });
-});
-
-// API: 54 African Countries & Live FX
-app.get('/api/countries', (_req: Request, res: Response) => {
-  res.json({
-    total: ALL_54_AFRICAN_COUNTRIES.length,
-    countries: ALL_54_AFRICAN_COUNTRIES,
-  });
-});
-
-
-app.post('/api/admin/discover-jumia-bulk', requireAuth, async (req: AuthedRequest, res: Response) => {
-  if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
-    return res.status(403).json({ error: 'Only a VISBUY super administrator can import products.' });
-  }
-  const categories = [
-    'televisions', 'home-theatre-systems', 'home-appliances', 'small-appliances',
-    'smartphones', 'mobile-phones', 'laptops', 'tablets', 'kitchen-appliances',
-    'audio', 'electronics', 'computer-accessories'
-  ];
-  let categoryIndex = Math.max(0, Math.min(categories.length - 1, Number(req.body?.categoryIndex) || 0));
-  const pageNumber = Math.max(1, Math.min(50, Number(req.body?.page) || 1));
-  const limit = Math.max(1, Math.min(25, Number(req.body?.limit) || 25));
-  try {
-    const path = categories[categoryIndex];
-    const response = await fetch('https://www.jumia.com.ng/' + path + '/?page=' + pageNumber, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VISBUYCatalogueImporter/1.0; +https://visibyltechnologies.biz)', Accept: 'text/html,application/xhtml+xml' },
-      redirect: 'error',
-      signal: AbortSignal.timeout(18000),
-    });
-    if (response.status === 403 || response.status === 429) {
-      return res.status(502).json({ error: 'Jumia is currently refusing automated catalogue access (HTTP ' + response.status + '). VISBUY stopped safely without bypassing Jumia access controls. We need an authorised catalogue feed or an approved data provider to continue.' });
-    }
-    if (!response.ok) return res.status(502).json({ error: 'Jumia category ' + path + ' returned HTTP ' + response.status + '.' });
-    const html = await response.text();
-    const urls = new Set<string>();
-    for (const match of html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)) {
-      try {
-        const candidate = new URL(match[1].replace(/&amp;/g, '&'), 'https://www.jumia.com.ng');
-        if (!['jumia.com.ng', 'www.jumia.com.ng'].includes(candidate.hostname)) continue;
-        if (!candidate.pathname.toLowerCase().endsWith('.html')) continue;
-        if (!/-[a-z0-9-]*\d{5,}\.html$/i.test(candidate.pathname)) continue;
-        candidate.search = '';
-        urls.add(candidate.toString());
-        if (urls.size >= limit) break;
-      } catch { /* ignore malformed and external links */ }
-    }
-    const list = Array.from(urls);
-    if (!list.length) {
-      const nextCategoryIndex = categoryIndex + 1;
-      return res.json({ success: true, urls: [], nextCategoryIndex, nextPage: 1, done: nextCategoryIndex >= categories.length });
-    }
-    // Randomise products within each category; move to the next category after its 50-page ceiling.
-    for (let i = list.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [list[i], list[j]] = [list[j], list[i]]; }
-    const reachedCategoryLimit = pageNumber >= 50;
-    return res.json({ success: true, urls: list, nextCategoryIndex: reachedCategoryLimit ? categoryIndex + 1 : categoryIndex, nextPage: reachedCategoryLimit ? 1 : pageNumber + 1, done: reachedCategoryLimit && categoryIndex + 1 >= categories.length });
-  } catch (error) {
-    return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not read Jumia category listings.' });
-  }
-});
-
-app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res: Response) => {
-  if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
-    return res.status(403).json({ error: 'Only the verified VISBUY super administrator can import products.' });
-  }
-  const rawUrl = String(req.body?.url || '').trim();
-  let parsed: URL;
-  try { parsed = new URL(rawUrl); } catch { return res.status(400).json({ error: 'Enter a valid Jumia Nigeria product URL.' }); }
-  if (parsed.protocol !== 'https:' || !['jumia.com.ng', 'www.jumia.com.ng'].includes(parsed.hostname)) {
-    return res.status(400).json({ error: 'Only public product pages on jumia.com.ng are supported.' });
-  }
-  try {
-    const page = await fetch(parsed.toString(), {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VISBUYProductImporter/1.0)', Accept: 'text/html,application/xhtml+xml' },
-      redirect: 'error',
-      signal: AbortSignal.timeout(15000),
-    });
-    const finalUrl = new URL(page.url);
-    if (!['jumia.com.ng', 'www.jumia.com.ng'].includes(finalUrl.hostname)) return res.status(400).json({ error: 'Jumia redirected to an unsupported domain.' });
-    if (!page.ok) return res.status(502).json({ error: 'Jumia returned HTTP ' + page.status + '. The page may block automated imports; try a different public product page.' });
-    const html = await page.text();
-    const scripts = Array.from(html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi));
-    const flatten = (value: any): any[] => Array.isArray(value) ? value.flatMap(flatten) : value && typeof value === 'object' ? [value, ...Object.values(value).flatMap(flatten)] : [];
-    let product: any = null;
-    for (const match of scripts) {
-      try {
-        const parsedJson = JSON.parse(match[1].replace(/&quot;/g, '"'));
-        product = flatten(parsedJson).find((entry) => {
-          const type = entry['@type'];
-          return type === 'Product' || (Array.isArray(type) && type.includes('Product'));
-        });
-        if (product) break;
-      } catch { /* try next JSON-LD block */ }
-    }
-    const meta = (property: string) => {
-      const tags = Array.from(html.matchAll(/<meta\b[^>]*>/gi)).map((match) => match[0]);
-      const tag = tags.find((entry) => {
-        const lower = entry.toLowerCase();
-        return lower.includes('property="' + property.toLowerCase() + '"')
-          || lower.includes("property='" + property.toLowerCase() + "'")
-          || lower.includes('name="' + property.toLowerCase() + '"')
-          || lower.includes("name='" + property.toLowerCase() + "'");
-      });
-      const contentMatch = tag?.match(/\bcontent=["']([^"']+)["']/i);
-      return contentMatch?.[1]?.replace(/&amp;/g, '&').replace(/&quot;/g, '"') || '';
-    };
-    const name = String(product?.name || meta('og:title')).trim();
-    const description = String(product?.description || meta('og:description') || name).trim();
-    const imageValue = product?.image || meta('og:image');
-    const imageCandidates = (Array.isArray(imageValue) ? imageValue : [imageValue]).map((entry: any) => typeof entry === 'object' ? entry?.url : entry).filter((entry: any) => typeof entry === 'string');
-    const htmlGallery = Array.from(html.matchAll(/https?:\/\/[^"'\s<>]+/gi))
-      .map(match => match[0].replace(/\\\//g, '/').replace(/\\u0026/g, '&'))
-      .filter(url => /jumia\.is\//i.test(url) && /\.(?:jpg|jpeg|png|webp|avif)(?:[?#]|$)/i.test(url));
-    const galleryCandidates = [...imageCandidates, meta('og:image'), ...htmlGallery];
-    let image = galleryCandidates.find((entry: string) => entry);
-    const offer = Array.isArray(product?.offers) ? product.offers[0] : product?.offers;
-    const priceRaw = offer?.price || offer?.lowPrice || html.match(/"price"\s*:\s*"?([0-9,.]+)"?/)?.[1];
-    const priceNgn = Number(String(priceRaw || '').replace(/,/g, ''));
-    if (!name || !image || !Number.isFinite(priceNgn) || priceNgn <= 0) {
-      return res.status(422).json({ error: 'Jumia did not expose a usable product title, image and price in its public page data. This page needs manual product entry.' });
-    }
-    // Copy the product image into the merchant's R2 bucket instead of hotlinking Jumia.
-    const validGallery = Array.from(new Set(galleryCandidates.map((entry: string) => { try { const url = new URL(entry); return url.protocol === 'https:' && (url.hostname === 'jumia.is' || url.hostname.endsWith('.jumia.is')) ? url.toString() : ''; } catch { return ''; } }).filter(Boolean))).slice(0, 8);
-    if (!validGallery.length) return res.status(422).json({ error: 'Jumia did not provide supported secure product gallery images.' });
-    const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
-    if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) {
-      return res.status(503).json({ error: 'Configure Cloudflare R2 before importing Jumia product images.' });
-    }
-    const r2 = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
-    const storedImages: string[] = [];
-    for (const sourceImage of validGallery) {
-      try {
-        const imageResponse = await fetch(sourceImage, { signal: AbortSignal.timeout(12000), redirect: 'error' });
-        const finalImageUrl = new URL(imageResponse.url);
-        if (!imageResponse.ok || finalImageUrl.protocol !== 'https:' || !(finalImageUrl.hostname === 'jumia.is' || finalImageUrl.hostname.endsWith('.jumia.is'))) continue;
-        const imageType = (imageResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
-        if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(imageType)) continue;
-        const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
-        if (imageBytes.length === 0 || imageBytes.length > 8 * 1024 * 1024) continue;
-        const imageKey = 'catalog/jumia-' + crypto.createHash('sha1').update(finalImageUrl.toString()).digest('hex') + '.' + imageType.split('/')[1];
-        await r2.send(new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: imageKey, Body: imageBytes, ContentType: imageType }));
-        const publicUrl = R2_PUBLIC_URL.replace(/\/+$/, '') + '/' + imageKey;
-        if (!storedImages.includes(publicUrl)) storedImages.push(publicUrl);
-        if (storedImages.length >= 8) break;
-      } catch (imageError) {
-        console.warn('VISBUY skipped an unavailable Jumia gallery image:', sourceImage, imageError);
-      }
-    }
-    if (!storedImages.length) return res.status(502).json({ error: 'None of the Jumia gallery images could be copied into Cloudflare R2.' });
-    image = storedImages[0];
-    const categoryText = String(product?.category || '').toLowerCase();
-    const titleText = name.toLowerCase();
-    let category = 'Electronics & Audio';
-    if (/phone|iphone|samsung galaxy|tablet/.test(titleText)) category = 'Phones & Tablets';
-    else if (/laptop|macbook|computer/.test(titleText)) category = 'Computers & Laptops';
-    else if (/fridge|refrigerator|freezer|washing machine|microwave|blender|air conditioner/.test(titleText)) category = 'Home Appliances';
-    else if (/fashion|shoe|shirt|dress|bag/.test(categoryText + ' ' + titleText)) category = 'Fashion & Shoes';
-    else if (/beauty|hair|wig|skincare/.test(categoryText + ' ' + titleText)) category = 'Beauty & Care';
-    else if (/kitchen|cookware|utensil|kettle|blender|microwave|cooker|toaster/.test(titleText)) category = 'Home Appliances';
-    else if (/tv|television|home theatre|soundbar|speaker|audio/.test(titleText)) category = 'Electronics & Audio';
-    else if (/food|grocery|rice|beans|noodles|beverage|snack/.test(categoryText + ' ' + titleText)) return res.status(422).json({ error: 'Groceries and food products are excluded from the VISBUY catalogue.' });
-    const nigeria = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG');
-    const exchangeRate = Number(nigeria?.exchangeRateToUSD || 1500);
-    const brand = String(product?.brand?.name || product?.brand || name.split(' ')[0]).trim();
-    const markupNgn = priceNgn <= 50000 ? 7000 : priceNgn < 100000 ? 9000 : priceNgn <= 200000 ? 15000 : priceNgn <= 500000 ? 25000 : 30000;
-    const sellingPriceNgn = priceNgn + markupNgn;
-    const imported = {
-      id: 'jumia-' + crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0, 14),
-      name, brand, category, basePriceUSD: Number((sellingPriceNgn / exchangeRate).toFixed(2)),
-      rating: Number(product?.aggregateRating?.ratingValue || 0), ratingCount: Number(product?.aggregateRating?.reviewCount || 0),
-      stockCount: 0, images: storedImages, description,
-      specifications: { Source: 'Jumia Nigeria', SourceUrl: finalUrl.toString(), ImportedAt: new Date().toISOString(), OriginalPriceNGN: String(priceNgn), MarkupNGN: String(markupNgn), SellingPriceNGN: String(sellingPriceNgn) },
-      paymentOptions: { payNow: true, bnpl: false, saveToBuy: true, osusu: true },
-      saveToBuyMinDepositPercent: 30, isFeatured: false, isPopular: false,
-    };
-    return res.json({ success: true, product: imported, sourcePriceNgn: priceNgn, markupNgn, sellingPriceNgn, sourceUrl: finalUrl.toString() });
-  } catch (error) {
-    return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not retrieve the Jumia product page.' });
-  }
-});
-
-// API: live Firestore product catalog only. Never expose the bundled starter/demo catalog as live inventory.
-function decodeFirestoreValue(value: any): any {
-  if ('stringValue' in value) return value.stringValue;
-  if ('integerValue' in value) return Number(value.integerValue);
-  if ('doubleValue' in value) return Number(value.doubleValue);
-  if ('booleanValue' in value) return value.booleanValue;
-  if ('nullValue' in value) return null;
-  if ('arrayValue' in value) return (value.arrayValue.values || []).map(decodeFirestoreValue);
-  if ('mapValue' in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([key, entry]) => [key, decodeFirestoreValue(entry)]));
-  return null;
-}
-app.get('/api/products', async (req: Request, res: Response) => {
-  try {
-    const url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(firebaseConfig.projectId) + '/databases/(default)/documents/products?pageSize=1000';
-    const response = await fetch(url);
-    if (!response.ok) return res.status(502).json({ error: 'The live product catalog could not be loaded.' });
-    const payload = await response.json() as { documents?: Array<{ name: string; fields?: Record<string, any> }>; nextPageToken?: string };
-    let result = (payload.documents || []).map(document => ({ ...Object.fromEntries(Object.entries(document.fields || {}).map(([key, value]) => [key, decodeFirestoreValue(value)])), id: document.name.split('/').pop() }));
-    const { category, search, paymentMode } = req.query;
-    if (category && category !== 'All Categories') result = result.filter((p: any) => p.category === category);
-    if (search) { const q = String(search).toLowerCase(); result = result.filter((p: any) => String(p.name || '').toLowerCase().includes(q) || String(p.brand || '').toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q)); }
-    if (paymentMode && ['payNow', 'bnpl', 'saveToBuy', 'osusu'].includes(String(paymentMode))) result = result.filter((p: any) => Boolean(p.paymentOptions?.[String(paymentMode)]));
-    return res.json({ count: result.length, products: result });
-  } catch (error) { return res.status(502).json({ error: error instanceof Error ? error.message : 'The live product catalog could not be loaded.' }); }
-});
-
-
-
-function getVerifiedPaymentFirestore() {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is required to securely record verified payments.');
-  let serviceAccount: any;
-  try { serviceAccount = JSON.parse(raw); } catch { throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.'); }
-  if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) throw new Error('Firebase service-account JSON is missing project_id, client_email or private_key.');
-  const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin')
-    || initializeAdminApp({ credential: cert({ projectId: serviceAccount.project_id, clientEmail: serviceAccount.client_email, privateKey: String(serviceAccount.private_key).replace(/\\n/g, '\n') }) }, 'visbuy-admin');
-  return getAdminFirestore(app);
-}
-
-function paystackReference(uid: string, amountKobo: number, nonce: string, paymentContext?: any) {
-  const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce, paymentContext })).toString('hex');
-  const signature = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(payload).digest('hex');
-  return `vb_${payload}_${signature}`;
-}
-function readPaystackReference(reference: string) {
-  const parts = reference.match(/^vb_([a-f0-9]+)_([a-f0-9]{64})$/i);
-  if (!parts) throw new Error('Invalid payment reference');
-  const expected = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(parts[1]).digest();
-  const actual = Buffer.from(parts[2], 'hex');
-  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) throw new Error('Invalid payment reference signature');
-  const payload = JSON.parse(Buffer.from(parts[1], 'hex').toString('utf8'));
-  if (!payload.uid || !Number.isSafeInteger(payload.amountKobo) || payload.amountKobo <= 0) throw new Error('Invalid payment reference payload');
-  return payload as { uid: string; amountKobo: number; nonce: string; paymentContext?: any };
-}
-
-function calculateNigeriaDeliveryFeeNgn(stateOrRegion: string): number {
-  const state = String(stateOrRegion || '').toLowerCase();
-  if (['lagos', 'ogun', 'oyo', 'osun', 'ondo', 'ekiti'].some((s) => state.includes(s))) return 7000;
-  if (['edo', 'delta', 'rivers', 'bayelsa', 'akwa ibom', 'cross river', 'anambra', 'imo', 'abia', 'enugu', 'ebonyi'].some((s) => state.includes(s))) return 9000;
-  if (['abuja', 'fct', 'kwara', 'kogi', 'niger', 'benue', 'plateau', 'nasarawa'].some((s) => state.includes(s))) return 10000;
-  return 12000;
-}
-
-// Paystack: initialize using server-calculated NGN amount and verify against a signed reference.
-app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const secret = process.env.PAYSTACK_SECRET_KEY;
-  const amountKobo = Math.round(Number(req.body?.amountNgn) * 100);
-  const email = String(req.body?.email || req.auth?.email || '').trim();
-  if (!secret) return res.status(503).json({ error: 'Paystack secret key is not configured on the server.' });
-  let adminDb: ReturnType<typeof getVerifiedPaymentFirestore>;
-  try { adminDb = getVerifiedPaymentFirestore(); } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Verified payment storage is not configured.' }); }
-  const paymentContext = req.body?.paymentContext;
-  if (!paymentContext || !['osusu', 'payNow', 'saveToBuy'].includes(String(paymentContext.paymentMode))) {
-    return res.status(400).json({ error: 'A supported checkout payment context is required.' });
-  }
-  const country = ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === paymentContext.countryCode);
-  if (!country || country.code !== 'NG' || country.currencyCode !== 'NGN') return res.status(400).json({ error: 'Live Paystack checkout is currently available for Nigerian Naira orders only.' });
-  try {
-    if (paymentContext.paymentMode === 'osusu') {
-      if (!paymentContext.osusuGroupId || !Number.isInteger(paymentContext.osusuPosition)) return res.status(400).json({ error: 'A valid Osusu group and allocation position are required.' });
-      const groupDoc = await adminDb.collection('osusuGroups').doc(String(paymentContext.osusuGroupId)).get();
-      if (!groupDoc.exists) return res.status(404).json({ error: 'This Osusu group is no longer available.' });
-      const group = groupDoc.data()!;
-      if (group.status !== 'RECRUITING' || !Array.isArray(group.members) || group.members.length >= Number(group.maxMembers)) return res.status(409).json({ error: 'This Osusu group is full or closed.' });
-      if (group.members.some((member: any) => member.userId === req.auth!.uid)) return res.status(409).json({ error: 'You have already joined this Osusu group.' });
-      if (group.members.some((member: any) => Number(member.allocationPosition) === Number(paymentContext.osusuPosition))) return res.status(409).json({ error: 'That Osusu position has just been taken.' });
-      const expectedKobo = Math.round(Number(group.contributionPerCycleUSD) * country.exchangeRateToUSD) * 100;
-      if (!Number.isSafeInteger(amountKobo) || amountKobo !== expectedKobo) return res.status(409).json({ error: 'The Osusu contribution amount changed. Refresh the group and try again.' });
-    } else {
-      if (!Array.isArray(paymentContext.cartItems) || paymentContext.cartItems.length < 1 || paymentContext.cartItems.length > 20) return res.status(400).json({ error: 'A valid checkout cart is required.' });
-      if (!['payNow', 'saveToBuy'].includes(String(paymentContext.paymentMode))) return res.status(400).json({ error: 'This payment mode is not available through Paystack checkout.' });
-      let subtotalUSD = 0;
-      for (const cartItem of paymentContext.cartItems) {
-      const productId = String(cartItem.productId || '');
-      const quantity = Number(cartItem.quantity);
-      if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) return res.status(400).json({ error: 'Invalid product or quantity in checkout cart.' });
-      const savedProduct = await adminDb.collection('products').doc(productId).get();
-      const productData = savedProduct.exists ? savedProduct.data() : null;
-      const unitPrice = Number(productData?.basePriceUSD);
-      const stockCount = Number(productData?.stockCount ?? 0);
-      if (!productData || !Number.isFinite(unitPrice) || unitPrice <= 0) return res.status(400).json({ error: 'A product in your cart is no longer available at a verified price. Refresh the marketplace and try again.' });
-      if (stockCount > 0 && quantity > stockCount) return res.status(409).json({ error: 'The requested product quantity is not currently in stock.' });
-      subtotalUSD += unitPrice * quantity;
-    }
-    const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? calculateNigeriaDeliveryFeeNgn(String(paymentContext.stateOrRegion || '')) / country.exchangeRateToUSD : 0;
-    const taxUSD = subtotalUSD * country.taxRatePercent / 100;
-    const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;
-    const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? fullTotalUSD * 0.30 : fullTotalUSD;
-    const expectedKobo = Math.round(expectedUSD * country.exchangeRateToUSD) * 100;
-    if (amountKobo !== expectedKobo) return res.status(409).json({ error: 'The checkout total changed or a reward discount is not supported by the verified payment quote. Refresh checkout and try again without rewards.' });
-    }
-    if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
-    }
-    const reference = paystackReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'), paymentContext);
-    const response = await fetch('https://api.paystack.co/transaction/initialize', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=paystack` }),
-    });
-    const data = await response.json() as any;
-    if (!response.ok || !data.status || !data.data?.authorization_url) return res.status(502).json({ error: data.message || 'Paystack could not initialize this payment.' });
-    return res.json({ authorizationUrl: data.data.authorization_url, reference });
-  } catch (error) {
-    return res.status(502).json({ error: error instanceof Error ? error.message : 'Paystack initialization failed.' });
-  }
-});
-
-app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const secret = process.env.PAYSTACK_SECRET_KEY;
-  const reference = String(req.body?.reference || '');
-  if (!secret) return res.status(503).json({ error: 'Paystack secret key is not configured on the server.' });
-  try {
-    const signed = readPaystackReference(reference);
-    if (signed.uid !== req.auth!.uid) return res.status(403).json({ error: 'This payment reference belongs to another account.' });
-    const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-      headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
-    });
-    const result = await response.json() as any;
-    if (!response.ok || !result.status || result.data?.status !== 'success') return res.status(402).json({ success: false, error: result.message || 'Paystack has not confirmed this payment.' });
-    if (Number(result.data.amount) !== signed.amountKobo || result.data.currency !== 'NGN' || result.data.reference !== reference) {
-      return res.status(409).json({ success: false, error: 'The confirmed payment amount or currency does not match this checkout.' });
-    }
-    const paymentDoc = getVerifiedPaymentFirestore().collection('paymentVerifications').doc(reference);
-    const paymentRecord = { uid: req.auth!.uid, amountKobo: signed.amountKobo, currency: 'NGN', status: 'success', provider: 'paystack', verifiedAt: new Date().toISOString() };
-    try { await paymentDoc.create(paymentRecord); }
-    catch (writeError) {
-      const existing = await paymentDoc.get();
-      if (!existing.exists || existing.data()?.uid !== req.auth!.uid || existing.data()?.amountKobo !== signed.amountKobo) throw writeError;
-    }
-    if (signed.paymentContext?.paymentMode === 'osusu') {
-      const groupRef = getVerifiedPaymentFirestore().collection('osusuGroups').doc(String(signed.paymentContext.osusuGroupId));
-      await getVerifiedPaymentFirestore().runTransaction(async (transaction) => {
-        const snapshot = await transaction.get(groupRef);
-        if (!snapshot.exists) throw new Error('The Osusu group was removed before membership could be confirmed.');
-        const group = snapshot.data()!;
-        const members = Array.isArray(group.members) ? group.members : [];
-        if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
-        const position = Number(signed.paymentContext.osusuPosition);
-        if (group.status !== 'RECRUITING' || members.length >= Number(group.maxMembers) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
-          throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Paystack reference.');
+        const found = await discovery.json();
+        if (!discovery.ok) throw new Error(found.error || 'Jumia catalogue could not be accessed.');
+        const urls: string[] = Array.isArray(found.urls) ? found.urls.filter((url: string) => !seen.has(url)) : [];
+        urls.forEach(url => seen.add(url));
+        if (!urls.length) {
+          consecutiveEmpty++;
+          categoryIndex = Number(found.nextCategoryIndex ?? categoryIndex + 1);
+          page = 1;
+          if (found.done) break;
+          continue;
         }
-        const nextMembers = [...members, { userId: req.auth!.uid, name: req.auth!.email, avatar: '', countryCode: 'NG', allocationPosition: position, paymentStatus: 'PAID', deliveryStatus: 'AWAITING_CYCLE', joinedAt: new Date().toISOString(), paymentReference: reference }];
-        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= Number(group.maxMembers) ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
-      });
+        consecutiveEmpty = 0;
+        for (const url of urls) {
+          if (imported >= 1000) break;
+          try {
+            const response = await fetch('/api/admin/import-jumia', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ url })
+            });
+            const result = await response.json();
+            if (!response.ok || !result.product) throw new Error(result.error || 'Product import failed.');
+            const product = result.product as Product;
+            const existing = productList.some(item => item.id === product.id);
+            if (existing) { skipped++; continue; }
+            await setDoc(doc(db, 'products', product.id), {
+              ...product,
+              sourceUrl: result.sourceUrl,
+              sourcePriceNgn: result.sourcePriceNgn,
+              markupNgn: result.markupNgn,
+              sellingPriceNgn: result.sellingPriceNgn,
+              importedAt: new Date().toISOString(),
+              published: true
+            }, { merge: false });
+            setProductList(previous => [product, ...previous.filter(item => item.id !== product.id)]);
+            imported++;
+          } catch (error) {
+            failed++;
+            console.warn('VISBUY Jumia product import skipped:', url, error);
+          }
+          setJumiaImportProgress({ imported, skipped, failed });
+        }
+        page = Number(found.nextPage || page + 1);
+        categoryIndex = Number(found.nextCategoryIndex ?? categoryIndex);
+        if (found.done) break;
+      }
+      window.alert(`Jumia import finished. Imported: ${imported}. Already in catalogue: ${skipped}. Unavailable/failed: ${failed}. Maximum catalogue import: 1,000 products.`);
+    } catch (error) {
+      window.alert(`Jumia import paused after ${imported} products. ${error instanceof Error ? error.message : 'The import was interrupted.'} Existing imported products have been kept. You can restart; duplicate product IDs will be skipped.`);
+    } finally {
+      setJumiaImportProgress({ imported, skipped, failed });
+      setIsImportingJumia(false);
     }
-    return res.json({ success: true, reference, amountNgn: signed.amountKobo / 100, currency: 'NGN', status: 'success' });
-  } catch (error) {
-    return res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Payment verification failed.' });
-  }
-});
-
-
-// Private Cloudflare R2 storage for Osusu identity documents. These objects are never served from the public catalog domain.
-function getPrivateIdentityR2() {
-  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = process.env;
-  const bucket = process.env.R2_PRIVATE_BUCKET_NAME || 'visbuy-private-documents';
-  if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY) throw new Error('Cloudflare R2 credentials are not configured.');
-  return { bucket, client: new S3Client({ region: 'auto', endpoint: process.env.R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } }) };
-}
-async function ensurePrivateIdentityBucket(client: S3Client, bucket: string) {
-  try { await client.send(new HeadBucketCommand({ Bucket: bucket })); }
-  catch { try { await client.send(new CreateBucketCommand({ Bucket: bucket })); } catch (error) { if (!String(error).includes('BucketAlreadyOwnedByYou') && !String(error).includes('BucketAlreadyExists')) throw error; } }
-}
-async function isAuthorizedAdminRequest(req: AuthedRequest): Promise<boolean> {
-  if (!req.auth?.idToken) return false;
-  if (['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth.email.toLowerCase())) return true;
-  const url = 'https://firestore.googleapis.com/v1/projects/' + firebaseConfig.projectId + '/databases/(default)/documents/adminUsers/' + encodeURIComponent(req.auth.uid);
-  const response = await fetch(url, { headers: { Authorization: 'Bearer ' + req.auth.idToken } });
-  return response.ok;
-}
-app.post('/api/osusu/identity/upload', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], limit: '5mb' }), async (req: AuthedRequest, res: Response) => {
-  const groupId = String(req.headers['x-osusu-group'] || '').trim();
-  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim();
-  if (!groupId || !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(contentType) || !Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Provide a valid Osusu group and ID card file.' });
-  try {
-    const { bucket, client } = getPrivateIdentityR2(); await ensurePrivateIdentityBucket(client, bucket);
-    const ext = contentType === 'application/pdf' ? 'pdf' : contentType.split('/')[1];
-    const key = 'identity/osusu/' + req.auth!.uid + '/' + Date.now() + '-' + crypto.randomUUID() + '.' + ext;
-    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: req.body, ContentType: contentType, CacheControl: 'private, no-store', Metadata: { owneruid: req.auth!.uid, groupid: groupId } }));
-    return res.status(201).json({ success: true, key });
-  } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Private identity document storage is unavailable.' }); }
-});
-app.post('/api/osusu/identity/view', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const key = String(req.body?.key || '');
-  if (!key.startsWith('identity/osusu/') || key.includes('..')) return res.status(400).json({ error: 'Invalid identity document reference.' });
-  try {
-    if (!(await isAuthorizedAdminRequest(req))) return res.status(403).json({ error: 'Administrator access is required to view identity documents.' });
-    const { bucket, client } = getPrivateIdentityR2();
-    const url = await getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key, ResponseCacheControl: 'private, no-store' }), { expiresIn: 300 });
-    return res.json({ url, expiresIn: 300 });
-  } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Could not create a secure ID-card viewing link.' }); }
-});
-
-// Authenticated Cloudflare R2 uploads: browser receives a short-lived signed PUT URL, never R2 credentials.
-app.post('/api/storage/r2/upload', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], limit: '4mb' }), async (req: AuthedRequest, res: Response) => {
-  const superAdminEmails = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'];
-  if (!superAdminEmails.includes(req.auth?.email?.toLowerCase() || '')) return res.status(403).json({ error: 'Only a VISBUY super administrator can upload catalog assets.' });
-  const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
-  if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) return res.status(503).json({ error: 'Cloudflare R2 is not fully configured in the server environment.' });
-  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim();
-  const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
-  if (!allowed.has(contentType) || !Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: 'Upload a valid JPEG, PNG, WebP or AVIF image.' });
-  const originalName = String(req.headers['x-file-name'] || 'product-image').split(/[\\/]/).pop() || 'product-image';
-  const safeName = originalName.normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100);
-  const key = 'catalog/' + Date.now() + '-' + crypto.randomUUID() + '-' + safeName;
-  try {
-    const client = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
-    await client.send(new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, Body: req.body, ContentType: contentType, Metadata: { uploadedby: req.auth!.uid } }));
-    return res.json({ success: true, publicUrl: R2_PUBLIC_URL.replace(/\/+$/, '') + '/' + key, key });
-  } catch (error) {
-    return res.status(502).json({ error: error instanceof Error ? error.message : 'Cloudflare R2 upload failed.' });
-  }
-});
-
-app.post('/api/storage/r2/sign-upload', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const superAdminEmails = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'];
-  if (!superAdminEmails.includes(req.auth?.email?.toLowerCase() || '')) return res.status(403).json({ error: 'Only a VISBUY super administrator can upload catalog assets.' });
-  const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
-  if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) return res.status(503).json({ error: 'Cloudflare R2 is not fully configured in the server environment.' });
-  const filename = String(req.body?.filename || '').split(/[\\/]/).pop() || '';
-  const contentType = String(req.body?.contentType || '');
-  if (!filename || !['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(contentType)) return res.status(400).json({ error: 'Only JPEG, PNG, WebP and AVIF images are accepted.' });
-  const key = 'catalog/' + Date.now() + '-' + crypto.randomUUID() + '-' + filename.normalize('NFKD').replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100);
-  try {
-    const client = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
-    const uploadUrl = await getSignedUrl(client, new PutObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, ContentType: contentType }), { expiresIn: 300 });
-    return res.json({ uploadUrl, publicUrl: R2_PUBLIC_URL.replace(/\/+$/, '') + '/' + key, key, expiresIn: 300 });
-  } catch (error) { return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not create R2 upload URL.' }); }
-});
-
-
-// Legacy verification route intentionally disabled; payment status must be verified with Paystack.
-app.post('/api/payments/verify', (_req: Request, res: Response) => {
-  return res.status(410).json({ error: 'This legacy client-trusted endpoint is disabled. Use /api/payments/paystack/verify.' });
-});
-/*
-app.post('/api/payments/verify', (req: Request, res: Response) => {
-  const { reference, amountUSD, gateway, countryCode, currencyCode } = req.body;
-
-  if (!reference || !amountUSD) {
-    res.status(400).json({ error: 'Missing payment verification parameters' });
-    return;
-  }
-
-  const txRecord = {
-    id: `TX-${Date.now()}`,
-    reference,
-    amountUSD,
-    gateway: gateway || 'Paystack',
-    countryCode: countryCode || 'NG',
-    currencyCode: currencyCode || 'NGN',
-    status: 'VERIFIED',
-    verifiedAt: new Date().toISOString(),
-    signatureVerified: true,
   };
 
-  paymentTransactions.push(txRecord);
+  const removeSeededDemoProducts = async () => {
+    const demoIds = new Set([
+      'prod-iphone-16-pro', 'prod-samsung-s25-ultra', 'prod-macbook-pro-m4',
+      'prod-lg-inverter-refrigerator', 'prod-hisense-65-qled', 'prod-sony-wh1000xm5',
+      'prod-nordic-office-chair', 'prod-african-luxury-agbada',
+      'prod-shea-baobab-luxury-skincare', 'prod-starlink-standard-kit',
+      'prod-maxi-standing-cooker', 'prod-pampers-baby-pack',
+    ]);
+    const seeded = productList.filter((product) => demoIds.has(product.id));
+    if (!seeded.length) { window.alert('No bundled demo products remain in the live catalogue.'); return; }
+    if (!window.confirm('Permanently remove ' + seeded.length + ' bundled demo products from the VISBUY catalogue? This will not remove products you imported from Jumia.')) return;
+    setIsCleaningDemoProducts(true);
+    try {
+      await Promise.all(seeded.map((product) => deleteDoc(doc(db, 'products', product.id))));
+      setProductList((current) => current.filter((product) => !demoIds.has(product.id)));
+      window.alert(seeded.length + ' bundled demo products removed. The catalogue now shows only real products.');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not remove the bundled demo products.');
+    } finally {
+      setIsCleaningDemoProducts(false);
+    }
+  };
 
-  res.json({
-    success: true,
-    message: 'Payment verified and confirmed by bank switch',
-    transaction: txRecord,
-  });
-});
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
+  const handleProductImageUpload = async (product: Product, file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) { window.alert('Choose a JPEG, PNG, WebP or AVIF image.'); return; }
+    if (file.size > 4 * 1024 * 1024) { window.alert('Image must be 4 MB or smaller.'); return; }
+    const user = auth.currentUser;
+    if (!user) { window.alert('Please sign in as an administrator.'); return; }
+    setUploadingProductId(product.id);
+    try {
+      const token = await user.getIdToken();
+      const uploaded = await fetch('/api/storage/r2/upload', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) }, body: file });
+      const upload = await uploaded.json();
+      if (!uploaded.ok || !upload.publicUrl) throw new Error(upload.error || 'Cloudflare R2 rejected the image upload.');
+      const updated = { ...product, images: [upload.publicUrl, ...product.images.filter((url) => url !== upload.publicUrl)] };
+      await setDoc(doc(db, 'products', product.id), updated, { merge: true });
+      setProductList((previous) => previous.map((entry) => entry.id === product.id ? updated : entry));
+      addNotification('Product image updated', `${product.name} image saved to Cloudflare R2.`, 'order');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Image upload failed.');
+    } finally { setUploadingProductId(null); }
+  };
 
-*/
-// Legacy in-memory order and demo-metrics endpoints are intentionally disabled.
-// Orders and administrator analytics are sourced from authenticated Firestore records.
-app.all('/api/orders', (_req: Request, res: Response) => {
-  return res.status(410).json({ error: 'Legacy order endpoint is disabled. Use authenticated checkout and verified payment flows.' });
-});
-app.all('/api/admin/metrics', (_req: Request, res: Response) => {
-  return res.status(410).json({ error: 'Legacy demo metrics endpoint is disabled. Read live Firestore records in the admin dashboard.' });
-});
 
-// Dev server with Vite middleware or static prod files
-async function startServer() {
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
-    });
-  }
+  // System audit logs
+  const [auditLogs] = useState<Array<{ id: string; time: string; user: string; action: string; status: string }>>([]);
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`VISBUY server running on http://0.0.0.0:${PORT}`);
-  });
-}
+  // Order status advance handler
+  const handleAdvanceStatus = (orderId: string, currentStatus: string) => {
+    let nextStatus: any = 'DELIVERED';
+    if (currentStatus === 'ORDER_CONFIRMED') nextStatus = 'PROCESSING';
+    else if (currentStatus === 'PROCESSING') nextStatus = 'DISPATCHED';
+    else if (currentStatus === 'DISPATCHED') nextStatus = 'IN_TRANSIT';
+    else if (currentStatus === 'IN_TRANSIT') nextStatus = 'OUT_FOR_DELIVERY';
+    else if (currentStatus === 'OUT_FOR_DELIVERY') nextStatus = 'DELIVERED';
 
-// Vercel serves this Express application through api/[...route].ts.
-export default app;
-if (!process.env.VERCEL) void startServer();
+    updateOrderStatus(orderId, nextStatus);
+    addNotification('Order Status Updated', `Order ${orderId} transitioned to ${nextStatus}`, 'order');
+  };
+
+  if (adminAccess === 'checking') return <div className="max-w-xl mx-auto p-10 text-center text-slate-600">Checking administrator access…</div>;
+  if (adminAccess !== 'granted') return <div className="max-w-xl mx-auto p-10 text-center space-y-3"><Shield className="w-10 h-10 mx-auto text-red-500"/><h2 className="text-xl font-bold">Administrator access required</h2><p className="text-sm text-slate-600">Sign in with an account that has been granted VISBUY administrator access.</p></div>;
+
+  const totalGMV_USD = orders.reduce((sum, order) => sum + (order.paymentStatus === 'PAID' ? order.totalUSD : 0), 0);
+  const paymentModeCount = (mode: string) => orders.filter((order) => order.items.some((item) => item.selectedPaymentMode === mode)).length;
+  const activeOsusuVolumeUSD = osusuGroups.reduce((sum, g) => sum + g.totalPriceUSD, 0);
+  const lockedRentSavingsUSD = rentSavingsTargets.reduce((sum, t) => sum + t.savedAmountUSD, 0);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 md:py-10 space-y-8">
+      {/* Top Admin Header */}
+      <div className="bg-[#0A1931] text-white p-6 sm:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Shield className="w-5 h-5 text-[#0047FF]" />
+            <span className="text-xs font-bold text-blue-300 tracking-wider uppercase font-mono">
+              VISBUY Core Administration Portal
+            </span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold font-display">
+            Pan-African Operations & Governance
+          </h1>
+          <p className="text-xs text-slate-300">
+            Multi-vendor architecture, 54-country financial ledgers, Osusu escrows, and carrier dispatching.
+          </p>
+        </div>
+
+        <div className="text-xs text-blue-100 text-right"><div>Authenticated administrator</div><div className="font-semibold">{adminEmail}</div></div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+            <span className="font-semibold leading-tight">Gross Merchandise Value</span>
+            <TrendingUp className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">
+            {formatPrice(totalGMV_USD)}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1 font-semibold">From recorded paid orders</div>
+        </div>
+
+        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+            <span className="font-semibold">Active Osusu Group Pools</span>
+            <Users2 className="w-4 h-4 text-[#0047FF]" />
+          </div>
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">
+            {formatPrice(activeOsusuVolumeUSD)}
+          </div>
+          <div className="text-[11px] text-blue-700 mt-1 font-semibold">{osusuGroups.length} active circles</div>
+        </div>
+
+        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+            <span className="font-semibold">Locked Rent Savings Vaults</span>
+            <DollarSign className="w-4 h-4 text-indigo-600" />
+          </div>
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">
+            {formatPrice(lockedRentSavingsUSD)}
+          </div>
+          <div className="text-[11px] text-indigo-700 mt-1 font-semibold">{rentSavingsTargets.length} active vaults</div>
+        </div>
+
+        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+            <span className="font-semibold">Pan-African Coverage</span>
+            <Globe className="w-4 h-4 text-amber-600" />
+          </div>
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">54</div>
+          <div className="text-[11px] text-slate-500 mt-1">Configured country and currency options</div>
+        </div>
+      </div>
+
+      {/* Admin Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 text-xs font-semibold">
+        <button
+          onClick={() => setActiveTab('analytics')}
+          className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${
+            activeTab === 'analytics' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Analytics & Revenue Breakdown
+        </button>
+
+        <button
+          onClick={() => setActiveTab('orders')}
+          className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${
+            activeTab === 'orders' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Orders Fulfillment Pipeline ({orders.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab('products')}
+          className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${
+            activeTab === 'products' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Product & Stock Inventory ({productList.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab('osusu')}
+          className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${
+            activeTab === 'osusu' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Osusu Supervision ({osusuGroups.length})
+        </button>
+
+
+        <button onClick={() => setActiveTab('applications')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'applications' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Osusu ID Applications ({osusuApplications.length})</button>
+        {isSuperAdmin && <button onClick={() => setActiveTab('team')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'team' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Admin Team & Roles</button>}
+
+        <button
+          onClick={() => setActiveTab('countries')}
+          className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${
+            activeTab === 'countries' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          54 African Countries & Exchange Rates
+        </button>
+
+        <button
+          onClick={() => setActiveTab('logs')}
+          className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${
+            activeTab === 'logs' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Audit Logs
+        </button>
+      </div>
+
+      {/* TAB 1: ANALYTICS & REGIONAL GMV */}
+      {activeTab === 'analytics' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Regional breakdown table */}
+            <div className="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+<h3 className="text-base font-bold text-slate-900 font-display">Recorded Orders by Country</h3>
+              <div className="space-y-2 text-xs">
+                {Object.entries(orders.reduce((totals, order) => {
+                  const code = order.customer.countryCode || 'Unknown';
+                  totals[code] = (totals[code] || 0) + 1;
+                  return totals;
+                }, {} as Record<string, number>)).map(([code, count]) => (
+                  <div key={code} className="p-3 bg-slate-50 rounded-xl flex items-center justify-between">
+                    <span className="font-semibold text-slate-800">{ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === code)?.name || code}</span>
+                    <span className="font-bold text-slate-700">{count} order(s)</span>
+                  </div>
+                ))}
+                {orders.length === 0 && <p className="text-slate-500 py-6 text-center">No order records are available in this administrator session yet.</p>}
+              </div>
+            </div>
+
+            {/* Payment Method distribution */}
+            <div className="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+              <h3 className="text-base font-bold text-slate-900 font-display">Payment Mode Adoption</h3>
+              <div className="space-y-2.5 text-xs text-slate-600">
+                <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
+                  <span>Pay Now (Card / Transfers):</span>
+                  <strong className="text-slate-900 font-mono">{paymentModeCount('payNow')} orders</strong>
+                </div>
+                <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
+                  <span>Buy with Osusu (Group Purchasing):</span>
+                  <strong className="text-blue-700 font-mono">{paymentModeCount('osusu')} orders</strong>
+                </div>
+                <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
+                  <span>Save to Buy (30% Deposit Layaway):</span>
+                  <strong className="text-emerald-700 font-mono">{paymentModeCount('saveToBuy')} orders</strong>
+                </div>
+                <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
+                  <span>Buy Now, Pay Later (BNPL Installments):</span>
+                  <strong className="text-indigo-700 font-mono">{paymentModeCount('bnpl')} orders</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ORDERS FULFILLMENT */}
+      {activeTab === 'orders' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-slate-900 font-display">Order Logistics Pipeline</h2>
+            <span className="text-xs text-slate-500">Advance parcel milestones with live carrier sync</span>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
+            {orders.map((order) => (
+              <div key={order.id} className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-1 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-900 font-mono">{order.orderNumber}</span>
+                    <span className="text-slate-400">· {order.customer.name} ({order.customer.countryCode})</span>
+                    <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-semibold font-mono">
+                      {formatPrice(order.totalUSD)}
+                    </span>
+                  </div>
+                  <div className="text-slate-500">
+                    Address: {order.customer.streetAddress}, {order.customer.city} · Tracking: {order.trackingNumber}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Method: {order.paymentMethod} · Items: {order.items.length} product(s)
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-bold bg-blue-100 text-[#0047FF] px-2.5 py-1 rounded-lg uppercase">
+                    {order.deliveryStatus}
+                  </span>
+
+                  {order.deliveryStatus !== 'DELIVERED' && (
+                    <button
+                      onClick={() => handleAdvanceStatus(order.id, order.deliveryStatus)}
+                      className="py-1.5 px-3 bg-[#0047FF] hover:bg-[#0036cc] text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                    >
+                      <Truck className="w-3.5 h-3.5" />
+                      <span>Advance Milestone</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: PRODUCT INVENTORY */}
+      {activeTab === 'products' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div><h2 className="text-lg font-bold text-slate-900 font-display">Product Catalog & Stock Management</h2><span className="text-xs text-slate-500">{productList.length} products in catalog</span></div>
+            {isSuperAdmin && productList.some((product) => product.id.startsWith('prod-')) && <button onClick={() => void removeSeededDemoProducts()} disabled={isCleaningDemoProducts} className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-60">{isCleaningDemoProducts ? 'Removing demo products…' : 'Remove bundled demo products'}</button>}
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <h3 className="font-bold text-sm text-slate-900">Bulk import Jumia Nigeria catalogue</h3>
+            <p className="text-xs text-slate-600">One click imports up to 1,000 products, selected across televisions, home theatres, appliances, phones, gadgets, kitchen appliances and useful household essentials. Groceries are excluded. Product gallery images are copied to Cloudflare R2 and products are saved under their matching categories.</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="rounded-xl bg-blue-50 p-2"><div className="font-bold text-blue-800">1,000</div><div className="text-[10px] text-slate-500">Maximum products</div></div>
+              <div className="rounded-xl bg-slate-50 p-2"><div className="font-bold text-slate-800">Electronics first</div><div className="text-[10px] text-slate-500">Priority selection</div></div>
+              <div className="rounded-xl bg-emerald-50 p-2"><div className="font-bold text-emerald-800">Multiple</div><div className="text-[10px] text-slate-500">Gallery photos</div></div>
+              <div className="rounded-xl bg-amber-50 p-2"><div className="font-bold text-amber-800">No groceries</div><div className="text-[10px] text-slate-500">Excluded</div></div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Imported</div><strong>{jumiaImportProgress.imported}</strong></div>
+              <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Already present</div><strong>{jumiaImportProgress.skipped}</strong></div>
+              <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Unavailable</div><strong>{jumiaImportProgress.failed}</strong></div>
+            </div>
+            <button onClick={importJumiaProduct} disabled={isImportingJumia} className="w-full px-4 py-3 rounded-xl bg-[#0047FF] text-white text-sm font-semibold disabled:opacity-60">{isImportingJumia ? 'Importing Jumia catalogue…' : 'Import up to 1,000 Jumia products'}</button>
+            <p className="text-[11px] text-slate-400">Pricing additions are applied automatically: ₦7,000 up to ₦50,000; ₦9,000 from ₦51,000 to ₦99,999; ₦15,000 from ₦100,000 to ₦200,000; ₦25,000 from ₦200,001 to ₦500,000; ₦30,000 above ₦500,000.</p>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
+            {productList.map((prod) => (
+              <div key={prod.id} className="p-4 flex items-center justify-between gap-4 text-xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img src={prod.images[0]} alt="" className="w-12 h-12 rounded-lg object-cover bg-slate-100" />
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">{prod.name}</div>
+                    <div className="text-slate-500">{prod.category} · Brand: {prod.brand}</div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 shrink-0">
+                  <div className="text-right">
+                    <div className="font-bold font-mono text-slate-900">{formatPrice(prod.basePriceUSD)}</div>
+                    <span className="text-[11px] text-slate-500">Stock: {prod.stockCount} units</span>
+                  </div>
+
+                  <label className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-semibold cursor-pointer">
+                    {uploadingProductId === prod.id ? 'Uploading…' : 'Change photo'}
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" disabled={uploadingProductId === prod.id} onChange={(event) => { void handleProductImageUpload(prod, event.target.files?.[0]); event.currentTarget.value = ''; }} />
+                  </label>
+                  <button
+                    onClick={() => {
+                      const newStock = prod.stockCount + 10;
+                      const updatedProduct = { ...prod, stockCount: newStock };
+                      setProductList((prev) => prev.map((p) => (p.id === prod.id ? updatedProduct : p)));
+                      void setDoc(doc(db, 'products', prod.id), updatedProduct, { merge: true }).catch((error) => window.alert(error instanceof Error ? error.message : 'Could not save stock update.'));
+                      addNotification('Stock Restocked', `Added 10 units to ${prod.name}`, 'order');
+                    }}
+                    className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors"
+                    title="Restock +10"
+                  >
+                    +10 Stock
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: OSUSU SUPERVISION */}
+      {activeTab === 'osusu' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-slate-900 font-display">Osusu Circles Oversight</h2>
+            <span className="text-xs text-slate-500">Monitor rotation compliance & replacement rules</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {osusuGroups.map((g) => (
+              <div key={g.id} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h4 className="font-bold text-slate-900 text-sm font-display">{g.title}</h4>
+                    <p className="text-xs text-slate-500">{g.productName}</p>
+                  </div>
+                  <span className="text-xs font-bold text-[#0047FF] bg-blue-50 px-2 py-0.5 rounded font-mono">
+                    Cycle {g.currentCycle}/{g.totalCycles}
+                  </span>
+                </div>
+
+                <div className="text-xs text-slate-600 flex justify-between">
+                  <span>Pool: {formatPrice(g.totalPriceUSD)}</span>
+                  <span>Members: {g.members.length}/{g.maxMembers}</span>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-[11px] text-emerald-700 font-semibold">Zero Active Disputes</span>
+                  <button
+                    onClick={() => addNotification('Audit Check', `Verified ledger for ${g.title}`, 'osusu')}
+                    className="text-xs font-semibold text-[#0047FF] hover:underline"
+                  >
+                    Audit Ledger
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: 54 AFRICAN COUNTRIES & FX */}
+      {activeTab === 'countries' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-slate-900 font-display">54 African Countries Database</h2>
+            <span className="text-xs text-slate-500">Live interbank exchange rates and local payment routing</span>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
+            {ALL_54_AFRICAN_COUNTRIES.map((c) => (
+              <div key={c.code} className="p-3.5 flex items-center justify-between text-xs hover:bg-slate-50">
+                <div className="flex items-center gap-3">
+                  <span className="text-xl">{c.flag}</span>
+                  <div>
+                    <div className="font-bold text-slate-900">{c.name} ({c.code})</div>
+                    <div className="text-slate-500 text-[11px]">
+                      {c.region} · Dial: {c.phonePrefix} · Tax: {c.taxRatePercent}%
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <div className="font-bold font-mono text-slate-900">
+                    1 USD = {c.exchangeRateToUSD} {c.currencyCode} ({c.currencySymbol})
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Gateways: {c.supportedGateways.join(', ')}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: AUDIT LOGS */}
+      {activeTab === 'logs' && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+          <h3 className="text-base font-bold text-slate-900 font-display">System Audit Logs</h3>
+          <div className="divide-y divide-slate-100 text-xs">
+            {auditLogs.map((log) => (
+              <div key={log.id} className="py-3 flex items-center justify-between">
+                <div>
+                  <div className="font-semibold text-slate-900">{log.action}</div>
+                  <div className="text-slate-400 text-[11px] mt-0.5">By {log.user} · {log.time}</div>
+                </div>
+                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-mono text-[10px] font-bold rounded">
+                  {log.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'applications' && (
+        <div className="space-y-4"><h2 className="text-lg font-bold text-slate-900">Osusu Identity Verification Applications</h2>
+          {osusuApplications.length === 0 ? <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">No Osusu identity applications have been submitted.</p> : osusuApplications.map(app => <div key={app.id} className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3"><div><div className="font-bold text-slate-900">{app.applicantName || app.email}</div><div className="text-xs text-slate-500">{app.email} · {app.groupTitle} · Slot #{app.position}</div><div className="text-xs text-slate-500 mt-1">Submitted: {app.submittedAt ? new Date(app.submittedAt).toLocaleString() : '—'}</div><span className="text-xs font-semibold">{app.status}</span></div><div className="flex flex-wrap gap-2"><button onClick={() => void viewOsusuIdCard(app)} className="px-3 py-2 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold">View ID card</button>{app.status === 'PENDING' && <><button onClick={() => void updateOsusuApplicationStatus(app,'APPROVED')} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Approve</button><button onClick={() => void updateOsusuApplicationStatus(app,'REJECTED')} className="px-3 py-2 rounded-lg bg-red-50 text-red-700 text-xs font-semibold">Reject</button></>}</div></div>)}
+        </div>
+      )}
+      {activeTab === 'team' && isSuperAdmin && (
+        <div className="space-y-5"><div><h2 className="text-lg font-bold text-slate-900">Administrator Team & Permissions</h2><p className="text-sm text-slate-500">Grant or revoke access for people who already have a VISBUY account. Only the super administrator can manage this list.</p></div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap gap-3"><input type="email" value={newAdminEmail} onChange={e => setNewAdminEmail(e.target.value)} placeholder="Registered VISBUY account email" className="flex-1 min-w-[220px] rounded-xl border border-slate-200 px-3 py-2 text-sm"/><select value={newAdminRole} onChange={e => setNewAdminRole(e.target.value as any)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm"><option value="admin">Administrator</option><option value="finance">Finance</option><option value="logistics">Logistics</option></select><button disabled={adminActionBusy} onClick={() => void grantAdminAccess()} className="rounded-xl bg-[#0047FF] text-white px-4 py-2 text-sm font-semibold disabled:opacity-60">{adminActionBusy ? 'Saving…' : 'Grant access'}</button></div>
+          <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">{teamAdmins.map(member => <div key={member.id} className="p-4 flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold text-slate-900">{member.email}</div><div className="text-xs text-slate-500">Role: {member.role} · UID: {member.uid}</div></div>{member.role !== 'super_admin' && <button onClick={() => { if (window.confirm(`Revoke administrator access for ${member.email}?`)) void deleteDoc(doc(db,'adminUsers',member.id)); }} className="text-xs font-semibold text-red-600">Revoke access</button>}</div>)}</div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -49,7 +49,17 @@ export const CustomerDashboardView: React.FC = () => {
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
-  useEffect(() => onAuthStateChanged(auth, (user) => { setCurrentUser(user); setAuthReady(true); }), []);
+  useEffect(() => onAuthStateChanged(auth, (user) => {
+    // Reserved example.com identities are test accounts, not real VISBUY customers.
+    if (user?.email?.toLowerCase().endsWith('@example.com')) {
+      void signOut(auth);
+      setCurrentUser(null);
+      setAuthReady(true);
+      return;
+    }
+    setCurrentUser(user);
+    setAuthReady(true);
+  }), []);
   const submitAuth = async (event: React.FormEvent) => {
     event.preventDefault(); setAuthError(''); setAuthBusy(true);
     try {

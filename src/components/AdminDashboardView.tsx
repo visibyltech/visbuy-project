@@ -3,7 +3,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
-import { PRODUCTS, Product } from '../data/products';
+import { Product } from '../data/products';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {
   Shield,

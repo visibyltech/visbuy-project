@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
-import { PRODUCTS } from '../data/products';
+import { Product } from '../data/products';
 import {
   PiggyBank,
   ShieldCheck,
@@ -27,13 +29,20 @@ export const SaveToBuyView: React.FC = () => {
   } = useVisbuy();
 
   const [isNewPlanModalOpen, setIsNewPlanModalOpen] = useState(false);
-  const [selectedProductId, setSelectedProductId] = useState(PRODUCTS[3].id); // refrigerator or TV
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState('');
+  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
+    const products = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
+    setCatalogProducts(products);
+    setSelectedProductId((current) => current || products.find((product) => product.paymentOptions?.saveToBuy)?.id || '');
+  }, (error) => console.error('VISBUY Save to Buy catalog sync failed:', error)), []);
   const [depositPct, setDepositPct] = useState(30);
   const [frequency, setFrequency] = useState<'weekly' | 'monthly'>('monthly');
 
   const handleStartPlan = (e: React.FormEvent) => {
     e.preventDefault();
-    const product = PRODUCTS.find((p) => p.id === selectedProductId) || PRODUCTS[0];
+    const product = catalogProducts.find((item) => item.id === selectedProductId && item.paymentOptions?.saveToBuy);
+    if (!product) { window.alert('There are no live products available for Save to Buy yet. Import or publish products first.'); return; }
     const initialDepositUSD = (product.basePriceUSD * depositPct) / 100;
     openPaymentModal(
       `Save to Buy Initial Deposit: ${product.name}`,
@@ -254,11 +263,13 @@ export const SaveToBuyView: React.FC = () => {
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Select Product</label>
                 <select
+                  required
                   value={selectedProductId}
                   onChange={(e) => setSelectedProductId(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                 >
-                  {PRODUCTS.filter((p) => p.paymentOptions.saveToBuy).map((p) => (
+                  <option value="">Select a live product</option>
+                  {catalogProducts.filter((p) => p.paymentOptions?.saveToBuy).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({formatPrice(p.basePriceUSD)})
                     </option>
@@ -299,7 +310,8 @@ export const SaveToBuyView: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                disabled={!catalogProducts.some((product) => product.paymentOptions?.saveToBuy)}
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-50"
               >
                 Proceed to Deposit & Lock Item
               </button>

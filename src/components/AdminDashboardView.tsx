@@ -86,10 +86,8 @@ export const AdminDashboardView: React.FC = () => {
 
   // Product management state
   const [productList, setProductList] = useState<Product[]>([]);
-  const [jumiaSearchQuery, setJumiaSearchQuery] = useState('');
-  const [jumiaCategory, setJumiaCategory] = useState('Auto-detect');
-  const [jumiaImportLimit, setJumiaImportLimit] = useState(25);
   const [isImportingJumia, setIsImportingJumia] = useState(false);
+  const [jumiaImportProgress, setJumiaImportProgress] = useState({ imported: 0, skipped: 0, failed: 0 });
   const [isCleaningDemoProducts, setIsCleaningDemoProducts] = useState(false);
   useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
     const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
@@ -97,28 +95,75 @@ export const AdminDashboardView: React.FC = () => {
   }, (error) => console.error('VISBUY product catalog sync failed:', error)), []);
   const importJumiaProduct = async () => {
     const user = auth.currentUser;
-    if (!user) { window.alert('Please sign in as the verified super administrator.'); return; }
-    const searchTerm = jumiaSearchQuery.trim();
-    if (!searchTerm) { window.alert('Enter a product name or category to search directly on Jumia.'); return; }
+    if (!user) { window.alert('Please sign in as a VISBUY super administrator.'); return; }
+    if (!window.confirm('Start importing up to 1,000 eligible Jumia Nigeria products? VISBUY will prioritise electronics, TVs, home appliances, phones and useful household essentials. Groceries will be excluded. Existing products will be kept.')) return;
     setIsImportingJumia(true);
+    setJumiaImportProgress({ imported: 0, skipped: 0, failed: 0 });
+    let imported = 0, skipped = 0, failed = 0, categoryIndex = 0, page = 1, consecutiveEmpty = 0;
+    const seen = new Set<string>();
     try {
-      const token = await user.getIdToken(); const failures: string[] = []; let importedCount = 0;
-      const discovery = await fetch('/api/admin/discover-jumia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ query: searchTerm, limit: jumiaImportLimit }) });
-      const found = await discovery.json();
-      if (!discovery.ok || !Array.isArray(found.urls) || !found.urls.length) throw new Error(found.error || 'No public Jumia product listings were found for that search.');
-      const urls: string[] = found.urls;
-      for (const url of urls) {
-        try {
-          const response = await fetch('/api/admin/import-jumia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ url, category: jumiaCategory }) });
-          const result = await response.json(); if (!response.ok || !result.product) throw new Error(result.error || 'Import failed.');
-          const imported = result.product as Product;
-          await setDoc(doc(db, 'products', imported.id), { ...imported, sourceUrl: result.sourceUrl, sourcePriceNgn: result.sourcePriceNgn, importedAt: new Date().toISOString(), published: true });
-          setProductList(previous => [imported, ...previous.filter(product => product.id !== imported.id)]); importedCount++;
-        } catch (error) { failures.push(`${url}: ${error instanceof Error ? error.message : 'Import failed'}`); }
+      const token = await user.getIdToken();
+      while (imported < 1000 && categoryIndex < 12 && consecutiveEmpty < 12) {
+        const discovery = await fetch('/api/admin/discover-jumia-bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ categoryIndex, page, limit: Math.min(25, 1000 - imported) })
+        });
+        const found = await discovery.json();
+        if (!discovery.ok) throw new Error(found.error || 'Jumia catalogue could not be accessed.');
+        const urls: string[] = Array.isArray(found.urls) ? found.urls.filter((url: string) => !seen.has(url)) : [];
+        urls.forEach(url => seen.add(url));
+        if (!urls.length) {
+          consecutiveEmpty++;
+          categoryIndex = Number(found.nextCategoryIndex ?? categoryIndex + 1);
+          page = 1;
+          if (found.done) break;
+          continue;
+        }
+        consecutiveEmpty = 0;
+        for (const url of urls) {
+          if (imported >= 1000) break;
+          try {
+            const response = await fetch('/api/admin/import-jumia', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ url })
+            });
+            const result = await response.json();
+            if (!response.ok || !result.product) throw new Error(result.error || 'Product import failed.');
+            const product = result.product as Product;
+            const existing = productList.some(item => item.id === product.id);
+            if (existing) { skipped++; continue; }
+            await setDoc(doc(db, 'products', product.id), {
+              ...product,
+              sourceUrl: result.sourceUrl,
+              sourcePriceNgn: result.sourcePriceNgn,
+              markupNgn: result.markupNgn,
+              sellingPriceNgn: result.sellingPriceNgn,
+              importedAt: new Date().toISOString(),
+              published: true
+            }, { merge: false });
+            setProductList(previous => [product, ...previous.filter(item => item.id !== product.id)]);
+            imported++;
+          } catch (error) {
+            failed++;
+            console.warn('VISBUY Jumia product import skipped:', url, error);
+          }
+          setJumiaImportProgress({ imported, skipped, failed });
+        }
+        page = Number(found.nextPage || page + 1);
+        categoryIndex = Number(found.nextCategoryIndex ?? categoryIndex);
+        if (found.done) break;
       }
-      setJumiaSearchQuery(''); window.alert(`${importedCount} of ${urls.length} products imported from Jumia. ${failures.length ? `Some products could not be imported: ${failures.slice(0, 3).join(' | ')}` : 'All discovered products were imported successfully.'}`);
-    } finally { setIsImportingJumia(false); }
+      window.alert(`Jumia import finished. Imported: ${imported}. Already in catalogue: ${skipped}. Unavailable/failed: ${failed}. Maximum catalogue import: 1,000 products.`);
+    } catch (error) {
+      window.alert(`Jumia import paused after ${imported} products. ${error instanceof Error ? error.message : 'The import was interrupted.'} Existing imported products have been kept. You can restart; duplicate product IDs will be skipped.`);
+    } finally {
+      setJumiaImportProgress({ imported, skipped, failed });
+      setIsImportingJumia(false);
+    }
   };
+
   const removeSeededDemoProducts = async () => {
     const demoIds = new Set([
       'prod-iphone-16-pro', 'prod-samsung-s25-ultra', 'prod-macbook-pro-m4',
@@ -422,24 +467,21 @@ export const AdminDashboardView: React.FC = () => {
             {isSuperAdmin && productList.some((product) => product.id.startsWith('prod-')) && <button onClick={() => void removeSeededDemoProducts()} disabled={isCleaningDemoProducts} className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-60">{isCleaningDemoProducts ? 'Removing demo products…' : 'Remove bundled demo products'}</button>}
           </div>
           <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <h3 className="font-bold text-sm text-slate-900">Import directly from Jumia Nigeria</h3>
-            <p className="text-xs text-slate-500">Search by product name or category. VISBUY finds public Jumia listings, imports the product details, assigns a category and copies each product image into Cloudflare R2. No product links to copy and paste.</p>
-            <input value={jumiaSearchQuery} onChange={(event) => setJumiaSearchQuery(event.target.value)} placeholder="What do you want to import? e.g. iPhone 15, Hisense TV, laptops" className="w-full min-w-0 px-3 py-3 rounded-xl border border-slate-200 text-sm"/>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="min-w-0 text-xs text-slate-600">Save products under
-                <select value={jumiaCategory} onChange={(event) => setJumiaCategory(event.target.value)} className="mt-1 w-full min-w-0 px-2 py-2.5 rounded-xl border border-slate-200 bg-white text-sm">
-                  <option>Auto-detect</option>
-                  <option>Phones & Tablets</option><option>Computers & Laptops</option><option>Electronics & Audio</option><option>Home Appliances</option><option>Furniture</option><option>Fashion & Shoes</option><option>Beauty & Care</option><option>Groceries</option><option>Baby Products</option><option>Sports & Fitness</option>
-                </select>
-              </label>
-              <label className="min-w-0 text-xs text-slate-600">Products per batch
-                <select value={jumiaImportLimit} onChange={(event) => setJumiaImportLimit(Number(event.target.value))} className="mt-1 w-full min-w-0 px-2 py-2.5 rounded-xl border border-slate-200 bg-white text-sm">
-                  <option value={10}>10 products</option><option value={25}>25 products</option>
-                </select>
-              </label>
+            <h3 className="font-bold text-sm text-slate-900">Bulk import Jumia Nigeria catalogue</h3>
+            <p className="text-xs text-slate-600">One click imports up to 1,000 products, selected across televisions, home theatres, appliances, phones, gadgets, kitchen appliances and useful household essentials. Groceries are excluded. Product gallery images are copied to Cloudflare R2 and products are saved under their matching categories.</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="rounded-xl bg-blue-50 p-2"><div className="font-bold text-blue-800">1,000</div><div className="text-[10px] text-slate-500">Maximum products</div></div>
+              <div className="rounded-xl bg-slate-50 p-2"><div className="font-bold text-slate-800">Electronics first</div><div className="text-[10px] text-slate-500">Priority selection</div></div>
+              <div className="rounded-xl bg-emerald-50 p-2"><div className="font-bold text-emerald-800">Multiple</div><div className="text-[10px] text-slate-500">Gallery photos</div></div>
+              <div className="rounded-xl bg-amber-50 p-2"><div className="font-bold text-amber-800">No groceries</div><div className="text-[10px] text-slate-500">Excluded</div></div>
             </div>
-            <div className="flex justify-end"><button onClick={importJumiaProduct} disabled={isImportingJumia || !jumiaSearchQuery.trim()} className="w-full sm:w-auto px-4 py-3 rounded-xl bg-[#0047FF] text-white text-sm font-semibold disabled:opacity-60">{isImportingJumia ? 'Finding and importing…' : 'Find & import from Jumia'}</button></div>
-            <p className="text-[11px] text-slate-400">Imports up to the selected number of results per search. Repeat with another product name or category to build the catalogue. Jumia availability and anti-bot restrictions may affect individual results.</p>
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Imported</div><strong>{jumiaImportProgress.imported}</strong></div>
+              <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Already present</div><strong>{jumiaImportProgress.skipped}</strong></div>
+              <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Unavailable</div><strong>{jumiaImportProgress.failed}</strong></div>
+            </div>
+            <button onClick={importJumiaProduct} disabled={isImportingJumia} className="w-full px-4 py-3 rounded-xl bg-[#0047FF] text-white text-sm font-semibold disabled:opacity-60">{isImportingJumia ? 'Importing Jumia catalogue…' : 'Import up to 1,000 Jumia products'}</button>
+            <p className="text-[11px] text-slate-400">Pricing additions are applied automatically: ₦7,000 up to ₦50,000; ₦9,000 from ₦51,000 to ₦99,999; ₦15,000 from ₦100,000 to ₦200,000; ₦25,000 from ₦200,001 to ₦500,000; ₦30,000 above ₦500,000.</p>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">

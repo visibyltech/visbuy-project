@@ -20,7 +20,6 @@ export interface Product {
     | 'Furniture'
     | 'Fashion & Shoes'
     | 'Beauty & Care'
-    | 'Groceries'
     | 'Baby Products'
     | 'Sports & Fitness';
   basePriceUSD: number; // Base currency in USD, auto-converts across 54 currencies

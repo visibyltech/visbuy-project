@@ -22,8 +22,8 @@ export const PaymentModal: React.FC = () => {
     const user = auth.currentUser;
     if (!user) { setError('Please sign in before making payment.'); return; }
     const email = user.email;
-    if (!email) { setError('Your account needs an email address for ${gateway} checkout.'); return; }
-    // Open a blank tab synchronously from the user's tap so mobile popup blockers allow the later Paystack redirect.
+    if (!email) { setError(`Your account needs an email address for ${gateway} checkout.`); return; }
+    // Open a blank tab synchronously from the user's tap so mobile popup blockers allow the later payment-provider redirect.
     const popup = window.open('about:blank', `visbuy-${gatewayPath}-checkout`, 'popup,width=520,height=760');
     checkoutPopup.current = popup;
     setIsProcessing(true);
@@ -39,7 +39,7 @@ export const PaymentModal: React.FC = () => {
       try { result = JSON.parse(responseText); } catch {
         throw new Error(`${gateway} endpoint returned HTTP ${response.status} without JSON: ${responseText.slice(0, 180).replace(/<[^>]*>/g, ' ').trim() || 'The payment route is unavailable.'}`);
       }
-      if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || '${gateway} could not start this payment.');
+      if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || `${gateway} could not start this payment.`);
       setAuthorizationUrl(result.authorizationUrl);
       setReference(result.reference);
       if (popup) popup.location.href = result.authorizationUrl;
@@ -73,7 +73,7 @@ export const PaymentModal: React.FC = () => {
       try { result = JSON.parse(responseText); } catch {
         throw new Error(`${gateway} verification returned HTTP ${response.status} without JSON: ${responseText.slice(0, 180).replace(/<[^>]*>/g, ' ').trim() || 'The verification route is unavailable.'}`);
       }
-      if (!response.ok || !result.success) throw new Error(result.error || '${gateway} has not confirmed this payment yet.');
+      if (!response.ok || !result.success) throw new Error(result.error || `${gateway} has not confirmed this payment yet.`);
       paymentModal.onSuccess({ reference, amountNgn: Number(result.amountNgn) });
       closePaymentModal();
     } catch (e) {
@@ -109,7 +109,7 @@ export const PaymentModal: React.FC = () => {
               <p className="text-xs text-slate-500 text-center">Do not close this window. Return here after completing payment and tap verify.</p>
             </div>
           )}
-          {currentCountry.code !== 'NG' && <p className="text-xs text-amber-700">Your card will be charged in Nigerian Naira. International card acceptance depends on VISBUY’s Paystack account approval and supported business category.</p>}
+          {currentCountry.code !== 'NG' && <p className="text-xs text-amber-700">Your card will be charged in Nigerian Naira. International card acceptance depends on the selected provider's account approval and supported payment methods.</p>}
           <div className="flex justify-center items-center gap-2 text-xs text-slate-400"><ShieldCheck className="w-4 h-4 text-emerald-600"/>Payment confirmation is checked directly with {gateway}.</div>
         </div>
       </div>

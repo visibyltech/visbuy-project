@@ -1,4 +1,4 @@
-import app from '../../../server';
+import { handleExpressRequest } from '../../../api-handler';
 
-// Explicit Vercel route for server-side Paystack transaction verification.
-export default app;
+// Vercel Node handler with guarded Express startup for Paystack verification.
+export default handleExpressRequest;

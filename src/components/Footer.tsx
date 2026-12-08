@@ -162,11 +162,6 @@ export const Footer: React.FC = () => {
                 </button>
               </li>
               <li>
-                <button onClick={() => setActiveView('customer-dashboard')} className="hover:text-white transition-colors">
-                  My Rewards Wallet
-                </button>
-              </li>
-              <li>
                 <button onClick={() => setActiveView('admin-dashboard')} className="hover:text-white transition-colors">
                   Operations & Governance
                 </button>

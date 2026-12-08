@@ -848,7 +848,8 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     return res.status(400).json({ error: 'A supported checkout payment context is required.' });
   }
   const country = ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === paymentContext.countryCode);
-  if (!country || country.code !== 'NG' || country.currencyCode !== 'NGN') return res.status(400).json({ error: 'Live Paystack checkout is currently available for Nigerian Naira orders only.' });
+  if (!country) return res.status(400).json({ error: 'Unsupported checkout country.' });
+  const nigeriaCurrency = ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === 'NG')!;
   try {
     if (paymentContext.paymentMode === 'osusu') {
       if (!paymentContext.osusuGroupId || !Number.isInteger(paymentContext.osusuPosition)) return res.status(400).json({ error: 'A valid Osusu group and allocation position are required.' });
@@ -858,7 +859,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
       if (group.status !== 'RECRUITING' || !Array.isArray(group.members) || group.members.length >= Number(group.maxMembers)) return res.status(409).json({ error: 'This Osusu group is full or closed.' });
       if (group.members.some((member: any) => member.userId === req.auth!.uid)) return res.status(409).json({ error: 'You have already joined this Osusu group.' });
       if (group.members.some((member: any) => Number(member.allocationPosition) === Number(paymentContext.osusuPosition))) return res.status(409).json({ error: 'That Osusu position has just been taken.' });
-      const expectedKobo = Math.round(Number(group.contributionPerCycleUSD) * country.exchangeRateToUSD) * 100;
+      const expectedKobo = Math.round(Number(group.contributionPerCycleUSD) * nigeriaCurrency.exchangeRateToUSD) * 100;
       if (!Number.isSafeInteger(amountKobo) || amountKobo !== expectedKobo) return res.status(409).json({ error: 'The Osusu contribution amount changed. Refresh the group and try again.' });
     } else {
       if (!Array.isArray(paymentContext.cartItems) || paymentContext.cartItems.length < 1 || paymentContext.cartItems.length > 20) return res.status(400).json({ error: 'A valid checkout cart is required.' });
@@ -882,7 +883,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     const taxUSD = subtotalUSD * country.taxRatePercent / 100;
     const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;
     const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? Math.min(fullTotalUSD, 1000 / country.exchangeRateToUSD) : fullTotalUSD;
-    const expectedKobo = Math.round(expectedUSD * country.exchangeRateToUSD) * 100;
+    const expectedKobo = Math.round(expectedUSD * nigeriaCurrency.exchangeRateToUSD) * 100;
     if (amountKobo !== expectedKobo) return res.status(409).json({ error: 'The checkout total changed or a reward discount is not supported by the verified payment quote. Refresh checkout and try again without rewards.' });
     }
     if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {

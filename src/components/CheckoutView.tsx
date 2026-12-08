@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
-import { storage } from '../firebase';
 import { db } from '../firebase';
 import { auth } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
@@ -164,9 +162,17 @@ export const CheckoutView: React.FC = () => {
       setReceiptUploading(true);
       try {
         const orderId = `ord-${Date.now()}`;
-        const receiptPath = `payment-receipts/${user.uid}/${orderId}/${Date.now()}-${bankReceipt.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-        const uploaded = await uploadBytes(storageRef(storage, receiptPath), bankReceipt, { contentType: bankReceipt.type, customMetadata: { ownerUid: user.uid, paymentMethod: 'bank-transfer' } });
-        const receiptUrl = await getDownloadURL(uploaded.ref);
+        const token = await user.getIdToken();
+        const uploadResponse = await fetch('/api/payments/bank-transfer/receipt', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': bankReceipt.type, 'X-Order-Id': orderId, 'X-File-Name': bankReceipt.name },
+          body: bankReceipt,
+        });
+        const uploadText = await uploadResponse.text();
+        let uploadResult: any;
+        try { uploadResult = JSON.parse(uploadText); } catch { throw new Error(`Receipt upload returned HTTP ${uploadResponse.status}: ${uploadText.slice(0, 140).replace(/<[^>]*>/g, ' ').trim()}`); }
+        if (!uploadResponse.ok || !uploadResult.key) throw new Error(uploadResult.error || 'Receipt upload failed. Please try again.');
+        const receiptKey = uploadResult.key;
         placeOrder({
           id: orderId,
           customer: { name: customerName, email: customerEmail, phone: `${currentCountry.phonePrefix} ${customerPhone}`, countryCode: currentCountry.code, stateOrRegion, city, streetAddress, nearestLandmark: landmark },
@@ -175,7 +181,7 @@ export const CheckoutView: React.FC = () => {
           totalUSD: totalPayableUSD,
           paymentMethod: 'Direct Bank Transfer · Kuda Bank',
           paymentStatus: 'PENDING',
-          receiptUrl,
+          receiptKey,
           receiptStatus: 'SUBMITTED',
           deliveryMethod,
         });

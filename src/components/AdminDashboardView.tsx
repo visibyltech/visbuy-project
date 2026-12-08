@@ -35,7 +35,6 @@ export const AdminDashboardView: React.FC = () => {
     osusuGroups,
     rentSavingsTargets,
     saveToBuyPlans,
-    rewardsWallet,
     currentCountry,
     addNotification,
   } = useVisbuy();

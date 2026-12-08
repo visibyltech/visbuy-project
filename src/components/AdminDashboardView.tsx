@@ -481,7 +481,7 @@ export const AdminDashboardView: React.FC = () => {
               <h3 className="text-base font-bold text-slate-900 font-display">Payment Mode Adoption</h3>
               <div className="space-y-2.5 text-xs text-slate-600">
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
-                  <span>Pay Now (Card / Transfers):</span>
+                  <span>Pay Now (Paystack):</span>
                   <strong className="text-slate-900 font-mono">{paymentModeCount('payNow')} orders</strong>
                 </div>
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">

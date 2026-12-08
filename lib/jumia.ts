@@ -67,8 +67,13 @@ export async function discover(req:any,res:any){
     for(const m of html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)){
       try{const u=new URL(m[1].replace(/&amp;/g,'&'),'https://www.jumia.com.ng');if(!['jumia.com.ng','www.jumia.com.ng'].includes(u.hostname)||!u.pathname.toLowerCase().endsWith('.html')||!/-[a-z0-9-]*\d{5,}\.html$/i.test(u.pathname))continue;u.search='';urls.add(u.toString());if(urls.size>=limit)break;}catch{}
     }
-    const list=[...urls], nextCi=list.length&&page<50?ci:ci+1;
-    return send(res,200,{success:true,category:categories[ci],urls:list,nextCategoryIndex:nextCi,nextPage:nextCi===ci?page+1:1,done:nextCi>=categories.length});
+    const list=[...urls];
+    // Rotate after every category page. The previous implementation exhausted
+    // up to 50 pages of the first category (televisions) before moving on.
+    // A page-by-page rotation gives phones, kitchen, audio and appliances equal
+    // opportunities to enter the catalogue.
+    const nextCi=ci+1;
+    return send(res,200,{success:true,category:categories[ci],urls:list,nextCategoryIndex:nextCi,nextPage:1,done:nextCi>=categories.length});
   }catch(e:any){return send(res,e.message?.includes('Authentication')||e.message?.includes('Firebase')||e.message?.includes('administrator')?401:502,{error:e.message||'Catalogue discovery failed'});}
 }
 function flatten(v:any):any[]{return Array.isArray(v)?v.flatMap(flatten):v&&typeof v==='object'?[v,...Object.values(v).flatMap(flatten)]:[];}

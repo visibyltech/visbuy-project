@@ -223,7 +223,7 @@ export const AdminDashboardView: React.FC = () => {
         if (saved.status === 'running') {
           setIsImportingJumia(true);
           if (!jumiaImportRunnerActive) void importJumiaProduct(true);
-        } else if (saved.status === 'paused') {
+        } else if (saved.status === 'paused' || saved.status === 'complete') {
           setIsImportingJumia(false);
         }
       } catch {}

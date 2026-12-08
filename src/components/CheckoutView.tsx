@@ -26,8 +26,6 @@ export const CheckoutView: React.FC = () => {
     currentCountry,
     formatPrice,
     toLocalAmount,
-    rewardsWallet,
-    redeemRewardsDiscount,
     placeOrder,
     openPaymentModal,
     createSaveToBuyPlan,
@@ -60,15 +58,14 @@ export const CheckoutView: React.FC = () => {
   const paymentGateway = checkoutMethod === 'bankTransfer' ? 'Direct Bank Transfer' : checkoutMethod === 'flutterwave' ? 'Flutterwave' : 'Paystack';
 
   // Apply rewards credit checkbox
-  const [applyRewards, setApplyRewards] = useState(false);
-  const maxRewardsDiscountUSD = Math.min(rewardsWallet.equivalentUSD, cartTotalUSD * 0.15); // max 15% discount from rewards
 
   const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
   const shippingCostUSD = deliveryMethod === 'DOORSTEP_EXPRESS' ? (currentCountry.code === 'NG' ? deliveryFeeNgn / nigeriaExchangeRate : currentCountry.baseShippingUSD) : 0;
   const taxUSD = (cartTotalUSD * currentCountry.taxRatePercent) / 100;
-  const rewardsDiscountUSD = applyRewards ? maxRewardsDiscountUSD : 0;
-  const totalPayableUSD = cartTotalUSD + shippingCostUSD + taxUSD - rewardsDiscountUSD;
-  const firstContributionUSD = Math.min(totalPayableUSD, 1000 / nigeriaExchangeRate);
+  const totalPayableUSD = cartTotalUSD + shippingCostUSD + taxUSD;
+  const selectedSaveAmountUSD = cart[0]?.saveToBuyContributionNgn ? cart[0].saveToBuyContributionNgn / nigeriaExchangeRate : 1000 / nigeriaExchangeRate;
+  const firstContributionUSD = Math.min(totalPayableUSD, selectedSaveAmountUSD);
+  const saveFrequency = cart[0]?.saveToBuyFrequency || 'daily';
 
   const handleCredablyApplication = async () => {
     if (currentCountry.code !== 'NG' || currentCountry.currencyCode !== 'NGN') {
@@ -153,7 +150,6 @@ export const CheckoutView: React.FC = () => {
 
     if (selectedPaymentMode === 'payNow' && checkoutMethod === 'bankTransfer') {
       if (currentCountry.code !== 'NG') { window.alert('Manual bank transfer is currently available for Nigerian customers only.'); return; }
-      if (applyRewards && rewardsDiscountUSD > 0) { window.alert('VISBUY Rewards cannot be applied to manual bank transfers yet. Please turn off Rewards Credit or choose Paystack.'); return; }
       if (!bankReceipt) { window.alert('Please upload your transfer receipt after making payment.'); return; }
       if (bankReceipt.size > 5 * 1024 * 1024) { window.alert('Receipt must be 5 MB or smaller.'); return; }
       if (!['image/jpeg', 'image/png', 'application/pdf'].includes(bankReceipt.type)) { window.alert('Upload a JPG, PNG or PDF receipt.'); return; }
@@ -177,7 +173,7 @@ export const CheckoutView: React.FC = () => {
           id: orderId,
           customer: { name: customerName, email: customerEmail, phone: `${currentCountry.phonePrefix} ${customerPhone}`, countryCode: currentCountry.code, stateOrRegion, city, streetAddress, nearestLandmark: landmark },
           items: cart.map((item) => ({ ...item, selectedPaymentMode })),
-          subtotalUSD: cartTotalUSD, shippingCostUSD, taxUSD, rewardsDiscountUSD: 0,
+          subtotalUSD: cartTotalUSD, shippingCostUSD, taxUSD,
           totalUSD: totalPayableUSD,
           paymentMethod: 'Direct Bank Transfer · Kuda Bank',
           paymentStatus: 'PENDING',
@@ -202,12 +198,11 @@ export const CheckoutView: React.FC = () => {
       modeDeposit,
       `VISBUY Checkout · ${modeLabel} via ${paymentGateway}`,
       (verifiedPayment) => {
-        if (applyRewards && rewardsDiscountUSD > 0) redeemRewardsDiscount(rewardsDiscountUSD);
 
         if (selectedPaymentMode === 'saveToBuy') {
           cart.forEach((item) => {
             const planProduct = { ...item.product, basePriceUSD: item.product.basePriceUSD * item.quantity };
-            createSaveToBuyPlan(planProduct, firstContributionUSD, 'daily');
+            createSaveToBuyPlan(planProduct, firstContributionUSD, saveFrequency);
           });
         }
 
@@ -226,7 +221,6 @@ export const CheckoutView: React.FC = () => {
           subtotalUSD: cartTotalUSD,
           shippingCostUSD,
           taxUSD,
-          rewardsDiscountUSD,
           totalUSD: totalPayableUSD,
           paymentMethod: `${modeLabel} · ${paymentGateway}`,
           paymentStatus: selectedPaymentMode === 'payNow' ? 'PAID' : 'SAVINGS_ESCROW',
@@ -443,26 +437,7 @@ export const CheckoutView: React.FC = () => {
               </div>
             )}
             {checkoutMethod === 'bankTransfer' && selectedPaymentMode !== 'payNow' && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Manual bank transfer is available for Pay Now orders only. Choose Paystack for Pay Small Small or Osusu contributions.</p>}
-            {/* VISBUY Rewards credit redemption */}
-            {rewardsWallet.equivalentUSD > 0 && (
-              <div className="p-3.5 bg-blue-50/60 rounded-xl border border-blue-200/60 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="apply-rewards"
-                    checked={applyRewards}
-                    onChange={(e) => setApplyRewards(e.target.checked)}
-                    className="w-4 h-4 text-[#0047FF] rounded focus:ring-[#0047FF]"
-                  />
-                  <label htmlFor="apply-rewards" className="text-slate-800 font-medium cursor-pointer">
-                    Apply VISBUY Rewards Credit (Balance: {formatPrice(rewardsWallet.equivalentUSD)})
-                  </label>
-                </div>
-                {applyRewards && (
-                  <span className="font-bold text-emerald-700 font-mono">
-                    - {formatPrice(maxRewardsDiscountUSD)}
-                  </span>
-                )}
+
               </div>
             )}
           </div>
@@ -501,12 +476,6 @@ export const CheckoutView: React.FC = () => {
                 <span>VAT ({currentCountry.taxRatePercent}%):</span>
                 <span className="font-mono text-slate-900">{formatPrice(taxUSD)}</span>
               </div>
-              {applyRewards && (
-                <div className="flex justify-between text-emerald-700 font-semibold">
-                  <span>Rewards Discount Applied:</span>
-                  <span className="font-mono">- {formatPrice(rewardsDiscountUSD)}</span>
-                </div>
-              )}
 
               <div className="pt-3 border-t border-slate-200 flex justify-between text-base">
                 <span className="font-bold text-slate-900">Total Payable:</span>
@@ -521,7 +490,7 @@ export const CheckoutView: React.FC = () => {
               className="w-full py-3.5 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />
-              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')}` : selectedPaymentMode === 'bnpl' ? 'Continue to Credably assessment' : checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' ? (receiptUploading ? 'Uploading receipt…' : 'Submit receipt & place order') : `Pay ${formatPrice(totalPayableUSD)}`}</span>
+              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')} (${saveFrequency})` : selectedPaymentMode === 'bnpl' ? 'Continue to Credably assessment' : checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' ? (receiptUploading ? 'Uploading receipt…' : 'Submit receipt & place order') : `Pay ${formatPrice(totalPayableUSD)}`}</span>
             </button>
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">

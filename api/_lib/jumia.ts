@@ -75,7 +75,7 @@ export async function importOne(req:any,res:any){
   if(/food|grocery|rice|beans|noodles|beverage|snack|meat|fish|vegetable|fruit/.test(categoryText+' '+titleText))return send(res,422,{error:'Groceries and food products are excluded'});
   if(!/tv|television|home theatre|soundbar|speaker|audio|phone|iphone|tablet|laptop|computer|fridge|refrigerator|freezer|air conditioner|microwave|blender|kettle|cooker|toaster|washing machine|generator|inverter|power station|fan|iron|vacuum|water dispenser|kitchen|cookware|electronics|camera|router|monitor|printer|accessor|headphone|earbud|smart watch|lighting|furniture/.test(categoryText+' '+titleText))return send(res,422,{error:'Product is outside the VISBUY electronics and appliances catalogue'});
   const rawImgs=Array.isArray(p?.image)?p.image:[p?.image||meta(html,'og:image')];
-  const candidates=[...rawImgs.flatMap((x:any)=>typeof x==='string'?[x]:x&&typeof x==='object'?[x.contentUrl,x.url,x.thumbnailUrl].flat().filter(Boolean):[]),meta(html,'og:image'),...[...html.matchAll(/https?:\?\?\/[^"'\s<>]+/gi)].map(x=>x[0].replace(/\\\//g,'/'))];
+  const candidates=[...rawImgs.flatMap((x:any)=>typeof x==='string'?[x]:x&&typeof x==='object'?[x.contentUrl,x.url,x.thumbnailUrl].flat().filter(Boolean):[]),meta(html,'og:image')];
   const gallery=[...new Set(candidates.filter((x:any)=>typeof x==='string'&&x.startsWith('https://')&&/jumia\.is/i.test(x)))].slice(0,6);
   if(!name||!price||!gallery.length)return send(res,422,{error:'Public product page did not expose a usable title, price and gallery image'});
   const {R2_ACCOUNT_ID,R2_BUCKET_NAME,R2_ACCESS_KEY_ID,R2_SECRET_ACCESS_KEY,R2_PUBLIC_URL,R2_ENDPOINT}=process.env;

@@ -10,7 +10,6 @@ import {
   PiggyBank,
   Users2,
   Home,
-  Sparkles,
   MapPin,
   Bell,
   ShieldCheck,
@@ -32,8 +31,6 @@ export const CustomerDashboardView: React.FC = () => {
     saveToBuyPlans,
     bnplPlans,
     rentSavingsTargets,
-    rewardsWallet,
-    requestRewardsWithdrawal,
     payBnplInstallment,
     notifications,
     setIsCountryModalOpen,
@@ -77,27 +74,8 @@ export const CustomerDashboardView: React.FC = () => {
   };
 
   const [activeTab, setActiveTab] = useState<
-    'orders' | 'osusu' | 'save' | 'bnpl' | 'rent' | 'rewards' | 'addresses'
+    'orders' | 'osusu' | 'save' | 'bnpl' | 'rent' | 'addresses'
   >('orders');
-
-  // Withdrawal modal state
-  const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
-  const [withdrawAmountLocal, setWithdrawAmountLocal] = useState(5000); // e.g. ₦5,000
-  const [bankAccount, setBankAccount] = useState('');
-  const [withdrawFeedback, setWithdrawFeedback] = useState<{ success?: boolean; message?: string } | null>(null);
-
-  const handleWithdrawal = (e: React.FormEvent) => {
-    e.preventDefault();
-    const amountUSD = withdrawAmountLocal / currentCountry.exchangeRateToUSD;
-    const res = requestRewardsWithdrawal(amountUSD, bankAccount);
-    setWithdrawFeedback(res);
-    if (res.success) {
-      setTimeout(() => {
-        setIsWithdrawModalOpen(false);
-        setWithdrawFeedback(null);
-      }, 2000);
-    }
-  };
 
   if (!authReady) return <div className="max-w-xl mx-auto p-10 text-center text-slate-500">Loading your VISBUY account…</div>;
   if (!currentUser) return (
@@ -136,17 +114,7 @@ export const CustomerDashboardView: React.FC = () => {
         </div>
 
         {/* Quick Balance Cards */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full md:w-auto md:min-w-[420px]">
-          <div className="min-w-0 p-2.5 sm:p-3.5 bg-blue-50/70 border border-blue-100 rounded-2xl">
-            <div className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 flex-wrap">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>VISBUY Rewards</span>
-            </div>
-            <div className="text-sm sm:text-lg font-extrabold text-[#0047FF] font-mono mt-0.5 break-words">
-              {formatPrice(rewardsWallet.equivalentUSD)}
-            </div>
-          </div>
-
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 w-full md:w-auto md:min-w-[280px]">
           <div className="min-w-0 p-2.5 sm:p-3.5 bg-emerald-50/70 border border-emerald-100 rounded-2xl">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
               <PiggyBank className="w-3.5 h-3.5 text-emerald-600" />
@@ -235,17 +203,7 @@ export const CustomerDashboardView: React.FC = () => {
           <span>Rent Savings ({rentSavingsTargets.length})</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('rewards')}
-          className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all flex items-center gap-1.5 ${
-            activeTab === 'rewards'
-              ? 'bg-[#0047FF] text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-          }`}
-        >
-          <Sparkles className="w-4 h-4" />
-          <span>Rewards Wallet</span>
-        </button>
+
 
         <button
           onClick={() => setActiveTab('addresses')}
@@ -575,74 +533,7 @@ export const CustomerDashboardView: React.FC = () => {
       )}
 
       {/* TAB 6: REWARDS WALLET */}
-      {activeTab === 'rewards' && (
-        <div className="space-y-6">
-          <div className="bg-gradient-to-r from-blue-900 via-[#0047FF] to-indigo-800 p-6 sm:p-8 rounded-3xl text-white shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2">
-              <span className="text-xs font-semibold text-blue-200 uppercase tracking-wider">
-                VISBUY Closed-Loop Loyalty Wallet
-              </span>
-              <div className="text-3xl sm:text-4xl font-extrabold font-mono">
-                {formatPrice(rewardsWallet.equivalentUSD)}
-              </div>
-              <p className="text-xs text-blue-100">
-                Lifetime Cashback Earned: <strong className="font-mono">{formatPrice(rewardsWallet.lifetimeEarnedUSD)}</strong> · Earned only on completed verified transactions.
-              </p>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                onClick={() => setIsWithdrawModalOpen(true)}
-                className="px-5 py-3 bg-white text-[#0047FF] hover:bg-blue-50 font-bold rounded-xl text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer"
-              >
-                <ArrowUpRight className="w-4 h-4" />
-                <span>Request Cash Withdrawal</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Reward Transactions */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-            <h3 className="text-base font-bold text-slate-900 font-display">Rewards History & Ledgers</h3>
-            <div className="divide-y divide-slate-100">
-              {rewardsWallet.transactions.map((tx) => (
-                <div key={tx.id} className="py-3 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${
-                        tx.type === 'EARNED'
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : tx.type === 'REDEEMED'
-                          ? 'bg-blue-100 text-[#0047FF]'
-                          : 'bg-amber-100 text-amber-700'
-                      }`}
-                    >
-                      {tx.type === 'EARNED' ? '+' : '-'}
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-900">{tx.description}</div>
-                      <div className="text-slate-400 text-[11px]">{tx.date}</div>
-                    </div>
-                  </div>
-
-                  <div className="text-right">
-                    <div
-                      className={`font-mono font-bold ${
-                        tx.type === 'EARNED' ? 'text-emerald-700' : 'text-slate-900'
-                      }`}
-                    >
-                      {tx.type === 'EARNED' ? '+' : '-'} {formatPrice(tx.amountUSD)}
-                    </div>
-                    <span className="text-[10px] text-slate-400 uppercase font-semibold">{tx.status}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 7: ADDRESSES & SETTINGS */}
       {activeTab === 'addresses' && (
         <div className="space-y-6">
           <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">

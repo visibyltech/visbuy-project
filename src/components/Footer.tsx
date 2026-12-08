@@ -67,7 +67,7 @@ export const Footer: React.FC = () => {
                   onClick={() => setActiveView('save-to-buy')}
                   className="hover:text-white transition-colors"
                 >
-                  Save to Buy (30% Layaway)
+                  Pay Small Small · From ₦1,000 Daily
                 </button>
               </li>
               <li>

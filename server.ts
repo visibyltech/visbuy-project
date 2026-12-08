@@ -757,13 +757,14 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const brand = String(product?.brand?.name || product?.brand || name.split(' ')[0]).trim();
     const interpolateMarkup = (price: number, lowerPrice: number, upperPrice: number, lowerMarkup: number, upperMarkup: number) =>
       Math.round(lowerMarkup + ((price - lowerPrice) / (upperPrice - lowerPrice)) * (upperMarkup - lowerMarkup));
-    const markupNgn = priceNgn <= 50000 ? 7000
-      : priceNgn <= 99999 ? 9000
+    // VISBUY import pricing agreed with the owner: ₦6k under ₦50k,
+    // ₦8k from ₦50k to ₦100k, ₦15k above ₦100k to ₦200k,
+    // then a graduated ₦20k–₦25k markup for products above ₦200k.
+    const markupNgn = priceNgn < 50000 ? 6000
+      : priceNgn <= 100000 ? 8000
       : priceNgn <= 200000 ? 15000
-      : priceNgn < 300000 ? interpolateMarkup(priceNgn, 200001, 299999, 25000, 30000)
-      : priceNgn <= 500000 ? interpolateMarkup(priceNgn, 300000, 500000, 50000, 60000)
-      : priceNgn <= 1000000 ? 100000
-      : Math.round(priceNgn * 0.20);
+      : priceNgn < 500000 ? interpolateMarkup(priceNgn, 200001, 499999, 20000, 25000)
+      : 25000;
     const sellingPriceNgn = priceNgn + markupNgn;
     const imported = {
       id: 'jumia-' + crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0, 14),

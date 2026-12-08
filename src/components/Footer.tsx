@@ -178,14 +178,8 @@ export const Footer: React.FC = () => {
         {/* Supported Payment Providers in Africa */}
         <div className="pt-8 border-t border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-4 text-[11px]">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-slate-400 font-semibold">Verified Payment Partners:</span>
+            <span className="text-slate-400 font-semibold">Active Payment Provider:</span>
             <span className="bg-white/10 text-slate-200 px-2 py-1 rounded">Paystack</span>
-            <span className="bg-white/10 text-slate-200 px-2 py-1 rounded">Flutterwave</span>
-            <span className="bg-white/10 text-slate-200 px-2 py-1 rounded">M-Pesa</span>
-            <span className="bg-white/10 text-slate-200 px-2 py-1 rounded">MTN Mobile Money</span>
-            <span className="bg-white/10 text-slate-200 px-2 py-1 rounded">Orange Money</span>
-            <span className="bg-white/10 text-slate-200 px-2 py-1 rounded">Wave</span>
-            <span className="bg-white/10 text-slate-200 px-2 py-1 rounded">Direct Bank Transfer</span>
           </div>
 
           <div className="flex items-center gap-2 text-emerald-400">

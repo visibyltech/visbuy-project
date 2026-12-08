@@ -885,7 +885,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
       subtotalUSD += unitPrice * quantity;
     }
     const deliveryDoc = await adminDb.collection('platformSettings').doc('delivery').get();
-    const configuredDeliveryFeeNgn = Math.max(0, Number(deliveryDoc.data()?.nigeriaDoorstepFeeNgn ?? 9000));
+    const configuredDeliveryFeeNgn = Math.max(0, Number(deliveryDoc.data()?.nigeriaDeliveryFeeNgn ?? 9000));
     const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? configuredDeliveryFeeNgn / country.exchangeRateToUSD : 0;
     const taxUSD = subtotalUSD * country.taxRatePercent / 100;
     const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;

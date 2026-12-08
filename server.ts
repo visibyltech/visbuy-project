@@ -21,7 +21,7 @@ const firebaseConfig = {
 };
 
 
-app.use(express.json());
+app.use(express.json({ verify: (req: any, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 
 // In-memory backend ledger & storage
 const orderLedger: any[] = [];
@@ -894,6 +894,46 @@ function readPaystackReference(reference: string) {
 }
 
 // Paystack: initialize using server-calculated NGN amount and verify against a signed reference.
+// Paystack webhook: verify the exact raw payload, then independently verify the transaction with Paystack.
+app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  const signature = String(req.headers['x-paystack-signature'] || '');
+  const rawBody: Buffer | undefined = req.rawBody;
+  if (!secret || !rawBody || !/^[a-f0-9]{128}$/i.test(signature)) return res.status(401).json({ received: false });
+  const expected = crypto.createHmac('sha512', secret).update(rawBody).digest();
+  const received = Buffer.from(signature, 'hex');
+  if (received.length !== expected.length || !crypto.timingSafeEqual(expected, received)) return res.status(401).json({ received: false });
+  let event: any;
+  try { event = JSON.parse(rawBody.toString('utf8')); } catch { return res.status(400).json({ received: false }); }
+  if (event?.event !== 'charge.success' || !event?.data?.reference) return res.status(200).json({ received: true, ignored: true });
+  const reference = String(event.data.reference);
+  try {
+    const signed = readPaystackReference(reference);
+    const verifyResponse = await fetch('https://api.paystack.co/transaction/verify/' + encodeURIComponent(reference), { headers: { Authorization: 'Bearer ' + secret, Accept: 'application/json' } });
+    const verified = await verifyResponse.json() as any;
+    if (!verifyResponse.ok || !verified.status || verified.data?.status !== 'success'
+      || verified.data?.reference !== reference || verified.data?.currency !== 'NGN'
+      || Number(verified.data?.amount) !== signed.amountKobo) return res.status(400).json({ received: false, error: 'Transaction verification failed.' });
+    const db = getVerifiedPaymentFirestore();
+    const paymentRef = db.collection('paymentVerifications').doc(reference);
+    const record = {
+      uid: signed.uid, email: String(verified.data?.customer?.email || ''),
+      amountKobo: signed.amountKobo, amountNgn: signed.amountKobo / 100, currency: 'NGN',
+      status: 'success', provider: 'paystack', reference,
+      paymentMode: signed.paymentContext?.paymentMode || 'unknown',
+      paymentContext: signed.paymentContext || {},
+      customerName: String(verified.data?.customer?.first_name || '') + ' ' + String(verified.data?.customer?.last_name || ''),
+      transactionId: String(verified.data?.id || ''), paidAt: verified.data?.paid_at || null,
+      verifiedAt: new Date().toISOString(), source: 'webhook'
+    };
+    try { await paymentRef.create(record); }
+    catch { const existing = await paymentRef.get(); if (!existing.exists) throw new Error('Could not persist payment record.'); }
+    return res.status(200).json({ received: true });
+  } catch (error) {
+    return res.status(400).json({ received: false, error: error instanceof Error ? error.message : 'Webhook processing failed.' });
+  }
+});
+
 app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedRequest, res: Response) => {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   const amountKobo = Math.round(Number(req.body?.amountNgn) * 100);

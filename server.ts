@@ -648,7 +648,7 @@ app.post('/api/admin/reprice-existing-jumia', requireAuth, async (req: AuthedReq
     const db = getVerifiedPaymentFirestore();
     const nigeria = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')!;
     const snapshot = await db.collection('products').get();
-    const candidates: Array<{ ref: FirebaseFirestore.DocumentReference; data: any; original: number; markup: number; selling: number }> = [];
+    const candidates: Array<{ ref: any; data: any; original: number; markup: number; selling: number }> = [];
     let skipped = 0;
     for (const docSnap of snapshot.docs) {
       const data = docSnap.data();

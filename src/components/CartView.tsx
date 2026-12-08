@@ -81,7 +81,7 @@ export const CartView: React.FC = () => {
                         : item.selectedPaymentMode === 'bnpl'
                         ? `BNPL (${item.bnplDurationMonths || 3} Mos)`
                         : item.selectedPaymentMode === 'saveToBuy'
-                        ? `Save to Buy (${item.saveToBuyDepositPercent || 30}% Deposit)`
+                        ? 'Pay Small Small · Daily'
                         : 'Osusu Group'}
                     </span>
                   </div>

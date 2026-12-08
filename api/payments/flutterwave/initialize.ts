@@ -1,4 +1,4 @@
-import { handleExpressRequest } from '../../../api-handler';
+import app from '../../../api-handler';
 
-// Vercel Node handler with guarded Express startup for Flutterwave initialization.
-export default handleExpressRequest;
+// Export the Express application as the Vercel Node.js function handler.
+export default app;

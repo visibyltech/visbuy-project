@@ -35,14 +35,14 @@ export const SaveToBuyView: React.FC = () => {
     const products = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
     setCatalogProducts(products);
     setSelectedProductId((current) => current || products.find((product) => product.paymentOptions?.saveToBuy)?.id || '');
-  }, (error) => console.error('VISBUY Save to Buy catalog sync failed:', error)), []);
+  }, (error) => console.error('VISBUY Pay Small Small catalog sync failed:', error)), []);
   const frequency = 'daily' as const;
   const firstDailyAmountUSD = 1000 / currentCountry.exchangeRateToUSD;
 
   const handleStartPlan = (e: React.FormEvent) => {
     e.preventDefault();
     const product = catalogProducts.find((item) => item.id === selectedProductId && item.paymentOptions?.saveToBuy);
-    if (!product) { window.alert('There are no live products available for Save to Buy yet. Import or publish products first.'); return; }
+    if (!product) { window.alert('There are no live products available for Pay Small Small yet. Import or publish products first.'); return; }
     const initialDepositUSD = Math.min(product.basePriceUSD, firstDailyAmountUSD);
     openPaymentModal(
       `Pay Small Small: ${product.name}`,
@@ -120,7 +120,7 @@ export const SaveToBuyView: React.FC = () => {
         </div>
       </div>
 
-      {/* Active Save to Buy Vaults */}
+      {/* Active Pay Small Small Plans */}
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>

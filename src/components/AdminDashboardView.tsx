@@ -527,6 +527,7 @@ export const AdminDashboardView: React.FC = () => {
                   <div className="text-[11px] text-slate-400">
                     Method: {order.paymentMethod} · Items: {order.items.length} product(s)
                   </div>
+                  {order.receiptUrl && <div className="text-xs mt-2 flex items-center gap-2"><a href={order.receiptUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#0047FF] underline">View bank transfer receipt</a><span className={order.receiptStatus === 'VERIFIED' ? 'text-emerald-700' : 'text-amber-700'}>{order.receiptStatus === 'VERIFIED' ? 'Verified' : 'Awaiting manual verification'}</span></div>}
                 </div>
 
                 <div className="flex items-center gap-3">

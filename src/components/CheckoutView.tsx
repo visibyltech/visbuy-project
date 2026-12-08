@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
 import { auth } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import type { PaymentMode } from '../types/visbuy';
@@ -35,7 +37,8 @@ export const CheckoutView: React.FC = () => {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<PaymentMode>(cart[0]?.selectedPaymentMode || 'payNow');
-  const [bnplMonths, setBnplMonths] = useState<3 | 4>(3);
+  const [deliveryFeeNgn, setDeliveryFeeNgn] = useState(9000);
+  useEffect(() => onSnapshot(doc(db, 'platformSettings', 'delivery'), (snapshot) => setDeliveryFeeNgn(Math.max(0, Number(snapshot.data()?.nigeriaDoorstepFeeNgn ?? 9000))), (error) => console.error('VISBUY delivery settings could not be loaded:', error)), []);
 
   // Address form
   const [customerName, setCustomerName] = useState(auth.currentUser?.displayName || '');
@@ -50,23 +53,14 @@ export const CheckoutView: React.FC = () => {
   const [deliveryMethod, setDeliveryMethod] = useState<'DOORSTEP_EXPRESS' | 'HUB_PICKUP'>('DOORSTEP_EXPRESS');
 
   // Payment gateway
-  const [paymentGateway, setPaymentGateway] = useState<string>(currentCountry.supportedGateways[0] || 'Paystack');
+  const paymentGateway = 'Paystack';
 
   // Apply rewards credit checkbox
   const [applyRewards, setApplyRewards] = useState(false);
   const maxRewardsDiscountUSD = Math.min(rewardsWallet.equivalentUSD, cartTotalUSD * 0.15); // max 15% discount from rewards
 
   const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
-  const nigeriaDeliveryFeeNgn = (() => {
-    const state = stateRegion.toLowerCase();
-    if (!state) return 7000;
-    if (['lagos', 'ogun', 'oyo', 'osun', 'ondo', 'ekiti'].some((s) => state.includes(s))) return 7000;
-    if (['edo', 'delta', 'rivers', 'bayelsa', 'akwa ibom', 'cross river', 'anambra', 'imo', 'abia', 'enugu', 'ebonyi'].some((s) => state.includes(s))) return 9000;
-    if (['abuja', 'fct', 'kwara', 'kogi', 'niger', 'benue', 'plateau', 'nasarawa'].some((s) => state.includes(s))) return 10000;
-    return 12000;
-  })();
-  const minimumShippingUSD = 7000 / nigeriaExchangeRate;
-  const shippingCostUSD = deliveryMethod === 'DOORSTEP_EXPRESS' ? (currentCountry.code === 'NG' ? nigeriaDeliveryFeeNgn / nigeriaExchangeRate : Math.max(minimumShippingUSD, currentCountry.baseShippingUSD)) : 0;
+  const shippingCostUSD = deliveryMethod === 'DOORSTEP_EXPRESS' ? (currentCountry.code === 'NG' ? deliveryFeeNgn / nigeriaExchangeRate : currentCountry.baseShippingUSD) : 0;
   const taxUSD = (cartTotalUSD * currentCountry.taxRatePercent) / 100;
   const rewardsDiscountUSD = applyRewards ? maxRewardsDiscountUSD : 0;
   const totalPayableUSD = cartTotalUSD + shippingCostUSD + taxUSD - rewardsDiscountUSD;
@@ -117,7 +111,9 @@ export const CheckoutView: React.FC = () => {
           }],
         }),
       });
-      const result = await response.json();
+      const responseText = await response.text();
+      let result: any;
+      try { result = JSON.parse(responseText); } catch { throw new Error(`Credably endpoint returned HTTP ${response.status} without JSON: ${responseText.slice(0, 140).replace(/<[^>]*>/g, ' ').trim() || 'Check the API route.'}`); }
       if (!response.ok) throw new Error(result.providerMessage || result.error || 'Credably could not process this application.');
       if (result.checkoutUrl) {
         window.location.assign(result.checkoutUrl);
@@ -140,21 +136,20 @@ export const CheckoutView: React.FC = () => {
   const handleCompleteOrder = () => {
     if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim() || !stateRegion.trim() || !city.trim() || !streetAddress.trim()) { window.alert('Complete your name, email, phone number, state, city and street address before checkout.'); return; }
     if (selectedPaymentMode === 'bnpl') {
+      if (currentCountry.code !== 'NG' || cart.length !== 1 || cart[0].quantity !== 1) { window.alert('Credably applications are currently for one product unit per checkout in Nigeria.'); return; }
       void handleCredablyApplication();
       return;
     }
+    if (selectedPaymentMode === 'saveToBuy' && (cart.length !== 1 || cart[0].quantity !== 1)) { window.alert('Pay Small Small currently starts with one product unit per plan. Please check out one product at a time.'); return; }
     if (selectedPaymentMode === 'osusu') {
       setActiveView('osusu-hub');
       return;
     }
 
-    const modeDeposit = selectedPaymentMode === 'saveToBuy'
-      ? totalPayableUSD * 0.30
-      : totalPayableUSD;
+    const firstContributionUSD = Math.min(totalPayableUSD, 1000 / nigeriaExchangeRate);
+    const modeDeposit = selectedPaymentMode === 'saveToBuy' ? firstContributionUSD : totalPayableUSD;
 
-    const modeLabel = selectedPaymentMode === 'payNow'
-      ? 'Pay Now'
-      : 'Save to Buy · 30% initial deposit';
+    const modeLabel = selectedPaymentMode === 'payNow' ? 'Pay Now' : 'Pay Small Small · first daily contribution';
 
     openPaymentModal(
       `${modeLabel}: ${cart.length} Item(s)`,
@@ -166,7 +161,7 @@ export const CheckoutView: React.FC = () => {
         if (selectedPaymentMode === 'saveToBuy') {
           cart.forEach((item) => {
             const planProduct = { ...item.product, basePriceUSD: item.product.basePriceUSD * item.quantity };
-            createSaveToBuyPlan(planProduct, planProduct.basePriceUSD * 0.30, 'monthly');
+            createSaveToBuyPlan(planProduct, firstContributionUSD, 'daily');
           });
         }
 
@@ -335,31 +330,13 @@ export const CheckoutView: React.FC = () => {
               >
                 <Truck className="w-5 h-5 text-[#0047FF] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-bold text-slate-900">VISBUY Doorstep Express</div>
-                  <div className="text-slate-500 mt-0.5">
-                    Estimated delivery: 7 days
-                  </div>
-                  <div className="text-[#0047FF] font-bold font-mono mt-1">
-                    {formatPrice(currentCountry.baseShippingUSD)}
-                  </div>
+                  <div className="font-bold text-slate-900">VISBUY Delivery Coordination</div>
+                  <div className="text-slate-500 mt-0.5">We’ll contact you to confirm the available delivery arrangement.</div>
+                  <div className="text-[#0047FF] font-bold font-mono mt-1">{currentCountry.code === 'NG' ? `₦${deliveryFeeNgn.toLocaleString('en-NG')}` : formatPrice(currentCountry.baseShippingUSD)}</div>
                 </div>
               </label>
 
-              <label
-                onClick={() => setDeliveryMethod('HUB_PICKUP')}
-                className={`p-4 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
-                  deliveryMethod === 'HUB_PICKUP'
-                    ? 'border-[#0047FF] bg-blue-50/50 ring-1 ring-[#0047FF]'
-                    : 'border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <MapPin className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-bold text-slate-900">Certified Station Pickup</div>
-                  <div className="text-slate-500 mt-0.5">Pick up at VISBUY Hub ({city})</div>
-                  <div className="text-emerald-700 font-bold font-mono mt-1">FREE</div>
-                </div>
-              </label>
+
             </div>
           </div>
 
@@ -372,14 +349,14 @@ export const CheckoutView: React.FC = () => {
                 <p className="text-xs text-slate-500 mt-0.5">Select the payment option that works best for you.</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2">
               {([
                 { id: 'payNow', title: 'Pay Now', desc: 'Pay the full amount at checkout.', icon: '💳' },
                 { id: 'bnpl', title: 'Buy Now, Pay Later', desc: 'Split payment into monthly instalments.', icon: '🗓️' },
-                { id: 'saveToBuy', title: 'Save to Buy', desc: 'Start with a minimum 30% deposit.', icon: '🐷' },
+                { id: 'saveToBuy', title: 'Pay Small Small', desc: 'Start from ₦1,000 daily.', icon: '🐷' },
                 { id: 'osusu', title: 'Join an Osusu Group', desc: 'Purchase together and take turns.', icon: '🤝' },
               ] as {id: PaymentMode; title: string; desc: string; icon: string}[]).map(option => {
-                const eligible = cart.length > 0 && cart.every(item => item.product.paymentOptions[option.id]);
+                const eligible = option.id === 'bnpl' ? currentCountry.code === 'NG' && cart.length === 1 && cart[0].quantity === 1 : cart.length > 0 && cart.every(item => item.product.paymentOptions[option.id]);
                 const selected = selectedPaymentMode === option.id;
                 return <button key={option.id} type="button" disabled={!eligible} onClick={() => setSelectedPaymentMode(option.id)} className={`rounded-xl border p-4 text-left transition-all ${selected ? 'border-[#0757ee] bg-blue-50 ring-1 ring-[#0757ee]' : 'border-slate-200 bg-white'} ${!eligible ? 'opacity-40 cursor-not-allowed' : 'hover:border-blue-300'}`}>
                   <div className="flex items-start gap-3">
@@ -394,44 +371,15 @@ export const CheckoutView: React.FC = () => {
                 </button>;
               })}
             </div>
-            {selectedPaymentMode === 'bnpl' && <div className="rounded-xl bg-indigo-50 p-3 flex items-center justify-between gap-3 text-xs">
-              <span className="font-semibold text-indigo-900">Choose instalment duration</span>
-              <div className="flex gap-2">
-                {[3,4].map(months => <button key={months} type="button" onClick={() => setBnplMonths(months as 3 | 4)} className={`px-3 py-2 rounded-lg font-bold ${bnplMonths === months ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-700'}`}>{months} months</button>)}
-              </div>
-            </div>}
-            {selectedPaymentMode === 'saveToBuy' && <p className="text-xs text-emerald-800 bg-emerald-50 rounded-lg p-3">Your initial deposit will be at least 30%. The product is delivered or collected only after the full balance has been completed.</p>}
+            {selectedPaymentMode === 'bnpl' && <p className="rounded-xl bg-indigo-50 p-3 text-xs text-indigo-900">Credably will assess your application and show the repayment terms available to you. No down payment is collected by VISBUY for this application.</p>}
+            {selectedPaymentMode === 'saveToBuy' && <p className="text-xs text-emerald-800 bg-emerald-50 rounded-lg p-3">Start with as little as ₦1,000 today, then contribute daily until the product is fully paid. Delivery arrangements are confirmed after completion.</p>}
             {selectedPaymentMode === 'osusu' && <p className="text-xs text-blue-800 bg-blue-50 rounded-lg p-3">Continue to Osusu to select an available group and contribution slot for your product.</p>}
           </div>
 
           {/* STEP 4: PAYMENT GATEWAY */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-full bg-[#0047FF] text-white flex items-center justify-center font-bold text-xs">
-                3
-              </div>
-              <h3 className="text-base font-bold text-slate-900 font-display">
-                Local Payment Method in {currentCountry.name}
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-              {currentCountry.supportedGateways.map((gw) => (
-                <button
-                  key={gw}
-                  type="button"
-                  onClick={() => setPaymentGateway(gw)}
-                  className={`p-3 rounded-xl border text-center font-semibold transition-all ${
-                    paymentGateway === gw
-                      ? 'border-[#0047FF] bg-blue-50/60 text-[#0047FF] ring-1 ring-[#0047FF]'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="text-xs truncate">{gw}</div>
-                </button>
-              ))}
-            </div>
-
+          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 space-y-3">
+            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-full bg-[#0047FF] text-white flex items-center justify-center font-bold text-xs">4</div><div><h3 className="text-base font-bold text-slate-900 font-display">Payment method</h3><p className="text-xs text-slate-500">Pay securely through Paystack. Additional gateways will be added later.</p></div></div>
+            <div className="rounded-xl border border-[#0047FF] bg-blue-50/60 p-3 text-sm font-bold text-[#0047FF]">Paystack <span className="float-right text-xs font-medium">Selected</span></div>
             {/* VISBUY Rewards credit redemption */}
             {rewardsWallet.equivalentUSD > 0 && (
               <div className="p-3.5 bg-blue-50/60 rounded-xl border border-blue-200/60 flex items-center justify-between text-xs">
@@ -510,12 +458,12 @@ export const CheckoutView: React.FC = () => {
               className="w-full py-3.5 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />
-              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Pay 30% Deposit · ${formatPrice(totalPayableUSD * 0.30)}` : selectedPaymentMode === 'bnpl' ? `Pay Initial Instalment · ${formatPrice(totalPayableUSD / (bnplMonths + 1))}` : `Pay ${formatPrice(totalPayableUSD)}`}</span>
+              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')}` : selectedPaymentMode === 'bnpl' ? `Pay Initial Instalment · ${formatPrice(totalPayableUSD / (bnplMonths + 1))}` : `Pay ${formatPrice(totalPayableUSD)}`}</span>
             </button>
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Verified Payment Webhook Simulation</span>
+              <span>Payment verification handled securely by Paystack</span>
             </div>
           </div>
         </div>

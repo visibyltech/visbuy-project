@@ -948,6 +948,137 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
 });
 
 
+function flutterwaveReference(uid: string, amountKobo: number, nonce: string, paymentContext?: any) {
+  const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce, paymentContext })).toString('hex');
+  const signature = crypto.createHmac('sha256', process.env.FLW_SECRET_KEY || '').update(payload).digest('hex');
+  return `vb_${payload}_${signature}`;
+}
+function readFlutterwaveReference(reference: string) {
+  const parts = reference.match(/^vb_([a-f0-9]+)_([a-f0-9]{64})$/i);
+  if (!parts) throw new Error('Invalid payment reference');
+  const expected = crypto.createHmac('sha256', process.env.FLW_SECRET_KEY || '').update(parts[1]).digest();
+  const actual = Buffer.from(parts[2], 'hex');
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) throw new Error('Invalid payment reference signature');
+  const payload = JSON.parse(Buffer.from(parts[1], 'hex').toString('utf8'));
+  if (!payload.uid || !Number.isSafeInteger(payload.amountKobo) || payload.amountKobo <= 0) throw new Error('Invalid payment reference payload');
+  return payload as { uid: string; amountKobo: number; nonce: string; paymentContext?: any };
+}
+
+// Flutterwave: initialize using server-calculated NGN amount and verify against a signed reference.
+app.post('/api/payments/flutterwave/initialize', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const secret = process.env.FLW_SECRET_KEY;
+  const amountKobo = Math.round(Number(req.body?.amountNgn) * 100);
+  const email = String(req.body?.email || req.auth?.email || '').trim();
+  if (!secret) return res.status(503).json({ error: 'Flutterwave secret key is not configured on the server.' });
+  let adminDb: ReturnType<typeof getVerifiedPaymentFirestore>;
+  try { adminDb = getVerifiedPaymentFirestore(); } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Verified payment storage is not configured.' }); }
+  const paymentContext = req.body?.paymentContext;
+  if (!paymentContext || !['osusu', 'payNow', 'saveToBuy'].includes(String(paymentContext.paymentMode))) {
+    return res.status(400).json({ error: 'A supported checkout payment context is required.' });
+  }
+  const country = ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === paymentContext.countryCode);
+  if (!country) return res.status(400).json({ error: 'Unsupported checkout country.' });
+  const nigeriaCurrency = ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === 'NG')!;
+  try {
+    if (paymentContext.paymentMode === 'osusu') {
+      if (!paymentContext.osusuGroupId || !Number.isInteger(paymentContext.osusuPosition)) return res.status(400).json({ error: 'A valid Osusu group and allocation position are required.' });
+      const groupDoc = await adminDb.collection('osusuGroups').doc(String(paymentContext.osusuGroupId)).get();
+      if (!groupDoc.exists) return res.status(404).json({ error: 'This Osusu group is no longer available.' });
+      const group = groupDoc.data()!;
+      if (group.status !== 'RECRUITING' || !Array.isArray(group.members) || group.members.length >= Number(group.maxMembers)) return res.status(409).json({ error: 'This Osusu group is full or closed.' });
+      if (group.members.some((member: any) => member.userId === req.auth!.uid)) return res.status(409).json({ error: 'You have already joined this Osusu group.' });
+      if (group.members.some((member: any) => Number(member.allocationPosition) === Number(paymentContext.osusuPosition))) return res.status(409).json({ error: 'That Osusu position has just been taken.' });
+      const expectedKobo = Math.round(Number(group.contributionPerCycleUSD) * nigeriaCurrency.exchangeRateToUSD) * 100;
+      if (!Number.isSafeInteger(amountKobo) || amountKobo !== expectedKobo) return res.status(409).json({ error: 'The Osusu contribution amount changed. Refresh the group and try again.' });
+    } else {
+      if (!Array.isArray(paymentContext.cartItems) || paymentContext.cartItems.length < 1 || paymentContext.cartItems.length > 20) return res.status(400).json({ error: 'A valid checkout cart is required.' });
+      if (!['payNow', 'saveToBuy'].includes(String(paymentContext.paymentMode))) return res.status(400).json({ error: 'This payment mode is not available through Flutterwave checkout.' });
+      let subtotalUSD = 0;
+      for (const cartItem of paymentContext.cartItems) {
+      const productId = String(cartItem.productId || '');
+      const quantity = Number(cartItem.quantity);
+      if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) return res.status(400).json({ error: 'Invalid product or quantity in checkout cart.' });
+      const savedProduct = await adminDb.collection('products').doc(productId).get();
+      const productData = savedProduct.exists ? savedProduct.data() : null;
+      const unitPrice = Number(productData?.basePriceUSD);
+      const stockCount = Number(productData?.stockCount ?? 0);
+      if (!productData || !Number.isFinite(unitPrice) || unitPrice <= 0) return res.status(400).json({ error: 'A product in your cart is no longer available at a verified price. Refresh the marketplace and try again.' });
+      if (stockCount > 0 && quantity > stockCount) return res.status(409).json({ error: 'The requested product quantity is not currently in stock.' });
+      subtotalUSD += unitPrice * quantity;
+    }
+    const deliveryDoc = await adminDb.collection('platformSettings').doc('delivery').get();
+    const configuredDeliveryFeeNgn = Math.max(0, Number(deliveryDoc.data()?.nigeriaDeliveryFeeNgn ?? 9000));
+    const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? configuredDeliveryFeeNgn / country.exchangeRateToUSD : 0;
+    const taxUSD = subtotalUSD * country.taxRatePercent / 100;
+    const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;
+    const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? Math.min(fullTotalUSD, 1000 / country.exchangeRateToUSD) : fullTotalUSD;
+    const expectedKobo = Math.round(expectedUSD * nigeriaCurrency.exchangeRateToUSD) * 100;
+    if (amountKobo !== expectedKobo) return res.status(409).json({ error: 'The checkout total changed or a reward discount is not supported by the verified payment quote. Refresh checkout and try again without rewards.' });
+    }
+    if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
+    }
+    const reference = flutterwaveReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'), paymentContext);
+    const response = await fetch('https://api.flutterwave.co/transaction/initialize', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=flutterwave`, customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
+    });
+    const data = await response.json() as any;
+    if (!response.ok || !data.status || !data.data?.link) return res.status(502).json({ error: data.message || 'Flutterwave could not initialize this payment.' });
+    return res.json({ authorizationUrl: data.data.link, reference });
+  } catch (error) {
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'Flutterwave initialization failed.' });
+  }
+});
+
+app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const secret = process.env.FLW_SECRET_KEY;
+  const reference = String(req.body?.reference || '');
+  const transactionId = String(req.body?.transactionId || '');
+  if (!/^\\d+$/.test(transactionId)) return res.status(400).json({ success: false, error: 'A valid Flutterwave transaction ID is required.' });
+  if (!secret) return res.status(503).json({ error: 'Flutterwave secret key is not configured on the server.' });
+  try {
+    const signed = readFlutterwaveReference(reference);
+    if (signed.uid !== req.auth!.uid) return res.status(403).json({ error: 'This payment reference belongs to another account.' });
+    const response = await fetch(`https://api.flutterwave.co/transaction/verify/${encodeURIComponent(reference)}`, {
+      headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
+    });
+    const result = await response.json() as any;
+    if (!response.ok || !result.status || result.data?.status !== 'successful') return res.status(402).json({ success: false, error: result.message || 'Flutterwave has not confirmed this payment.' });
+    if (Number(result.data.amount) < signed.amountKobo / 100 || result.data.currency !== 'NGN' || result.data.tx_ref !== reference) {
+      return res.status(409).json({ success: false, error: 'The confirmed payment amount or currency does not match this checkout.' });
+    }
+    const paymentDoc = getVerifiedPaymentFirestore().collection('paymentVerifications').doc(reference);
+    const paymentRecord = { uid: req.auth!.uid, amountKobo: signed.amountKobo, currency: 'NGN', status: 'success', provider: 'flutterwave', verifiedAt: new Date().toISOString() };
+    try { await paymentDoc.create(paymentRecord); }
+    catch (writeError) {
+      const existing = await paymentDoc.get();
+      if (!existing.exists || existing.data()?.uid !== req.auth!.uid || existing.data()?.amountKobo !== signed.amountKobo) throw writeError;
+    }
+    if (signed.paymentContext?.paymentMode === 'osusu') {
+      const groupRef = getVerifiedPaymentFirestore().collection('osusuGroups').doc(String(signed.paymentContext.osusuGroupId));
+      await getVerifiedPaymentFirestore().runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(groupRef);
+        if (!snapshot.exists) throw new Error('The Osusu group was removed before membership could be confirmed.');
+        const group = snapshot.data()!;
+        const members = Array.isArray(group.members) ? group.members : [];
+        if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
+        const position = Number(signed.paymentContext.osusuPosition);
+        if (group.status !== 'RECRUITING' || members.length >= Number(group.maxMembers) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
+          throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Flutterwave reference.');
+        }
+        const nextMembers = [...members, { userId: req.auth!.uid, name: req.auth!.email, avatar: '', countryCode: 'NG', allocationPosition: position, paymentStatus: 'PAID', deliveryStatus: 'AWAITING_CYCLE', joinedAt: new Date().toISOString(), paymentReference: reference }];
+        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= Number(group.maxMembers) ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
+      });
+    }
+    return res.json({ success: true, reference, amountNgn: signed.amountKobo / 100, currency: 'NGN', status: 'successful' });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Payment verification failed.' });
+  }
+});
+
+
 // Private Cloudflare R2 storage for Osusu identity documents. These objects are never served from the public catalog domain.
 function getPrivateIdentityR2() {
   const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = process.env;

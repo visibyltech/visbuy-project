@@ -83,8 +83,8 @@ export const PaymentModal: React.FC = () => {
         </div>
         <div className="p-6 space-y-5">
           <div className="rounded-xl border border-slate-200 p-4 space-y-2">
-            <div className="font-semibold text-slate-900">Secure card or bank payment</div>
-            <p className="text-sm text-slate-600">VISBUY will open Paystack's hosted checkout. Your card details and PIN are entered only on Paystack, never on this website.</p>
+            <div className="font-semibold text-slate-900">Secure payment through Paystack</div>
+            <p className="text-sm text-slate-600">VISBUY opens Paystack's secure hosted checkout. Enter payment details only on Paystack, never on this website.</p>
           </div>
           {error && <div className="rounded-lg bg-red-50 text-red-700 text-sm p-3">{error}</div>}
           {!reference ? (

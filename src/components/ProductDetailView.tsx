@@ -24,8 +24,6 @@ export const ProductDetailView: React.FC = () => {
     toLocalAmount,
     currentCountry,
     addToCart,
-    openPaymentModal,
-    createSaveToBuyPlan,
     osusuGroups,
     joinOsusuGroup,
     createOsusuGroup,
@@ -48,18 +46,8 @@ export const ProductDetailView: React.FC = () => {
   const [activeImage, setActiveImage] = useState(0);
   const [selectedPaymentTab, setSelectedPaymentTab] = useState<'payNow' | 'bnpl' | 'saveToBuy' | 'osusu'>('payNow');
 
-  // BNPL installment states
-  const [bnplMonths, setBnplMonths] = useState<3 | 4>(3);
-  const bnplDownPaymentUSD = selectedProduct.basePriceUSD / (bnplMonths + 1);
-  const bnplMonthlyUSD = (selectedProduct.basePriceUSD - bnplDownPaymentUSD) / bnplMonths;
-
-  // Save to Buy states
-  const [saveDepositPercent, setSaveDepositPercent] = useState<number>(30);
-  const [saveFrequency, setSaveFrequency] = useState<'weekly' | 'monthly'>('monthly');
-  const saveInitialDepositUSD = (selectedProduct.basePriceUSD * saveDepositPercent) / 100;
-  const saveRemainingUSD = selectedProduct.basePriceUSD - saveInitialDepositUSD;
-  const saveInstallmentsCount = saveFrequency === 'weekly' ? 8 : 3;
-  const savePerInstallmentUSD = saveRemainingUSD / saveInstallmentsCount;
+  // Credably makes the financing decision at checkout; VISBUY does not collect a BNPL down payment.
+  const firstDailyContributionUSD = Math.min(selectedProduct.basePriceUSD, 1000 / currentCountry.exchangeRateToUSD);
 
   // Osusu states
   const productOsusuGroups = osusuGroups.filter((g) => g.productId === selectedProduct.id);
@@ -211,7 +199,7 @@ export const ProductDetailView: React.FC = () => {
 
               <button
                 type="button"
-                disabled={!selectedProduct.paymentOptions.bnpl}
+                disabled={currentCountry.code !== 'NG' || selectedProduct.stockCount <= 0}
                 onClick={() => setSelectedPaymentTab('bnpl')}
                 className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
                   selectedPaymentTab === 'bnpl'
@@ -238,7 +226,7 @@ export const ProductDetailView: React.FC = () => {
                 }`}
               >
                 <PiggyBank className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Save to Buy</span>
+                <span>Pay Small Small</span>
               </button>
 
               <button
@@ -299,145 +287,23 @@ export const ProductDetailView: React.FC = () => {
             {/* TAB CONTENT 2: BNPL */}
             {selectedPaymentTab === 'bnpl' && (
               <div className="space-y-4 pt-1">
-                <div className="flex items-center justify-between text-xs text-slate-600">
-                  <span>Repayment Tenure:</span>
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() => setBnplMonths(3)}
-                      className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors ${
-                        bnplMonths === 3 ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      3 Months
-                    </button>
-                    <button
-                      onClick={() => setBnplMonths(4)}
-                      className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors ${
-                        bnplMonths === 4 ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      4 Months
-                    </button>
-                  </div>
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-xs text-indigo-950">
+                  <div className="font-bold">Buy Now, Pay Later with Credably</div>
+                  <p className="mt-1">Continue to checkout to submit your application. Credably checks eligibility and presents any available repayment terms. VISBUY does not collect a down payment for this application.</p>
                 </div>
-
-                <div className="p-3 bg-white rounded-xl border border-slate-200 text-xs space-y-1.5">
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Payable Today (Down Payment):</span>
-                    <strong className="text-indigo-700 font-mono font-bold">{formatPrice(bnplDownPaymentUSD)}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Subsequent Monthly Installments:</span>
-                    <strong className="text-slate-900 font-mono font-bold">
-                      {formatPrice(bnplMonthlyUSD)} × {bnplMonths} mos
-                    </strong>
-                  </div>
-                  <div className="flex justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100">
-                    <span>Credit Check:</span>
-                    <span className="text-emerald-700 font-semibold">Instant Approval Pre-Qualified</span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => {
-                    openPaymentModal(
-                      `BNPL Initial Down Payment: ${selectedProduct.name}`,
-                      bnplDownPaymentUSD,
-                      `BNPL Down Payment (${formatPrice(bnplDownPaymentUSD)})`,
-                      () => {
-                        addToCart(selectedProduct, 'bnpl', { bnplMonths });
-                        setActiveView('customer-dashboard');
-                      }
-                    );
-                  }}
-                  className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md cursor-pointer"
-                >
-                  Pay Down Payment ({formatPrice(bnplDownPaymentUSD)}) & Start BNPL
-                </button>
+                <button onClick={() => { addToCart(selectedProduct, 'bnpl'); setActiveView('cart'); }} className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-indigo-700">Continue with Credably</button>
               </div>
             )}
 
-            {/* TAB CONTENT 3: SAVE TO BUY */}
+            {/* TAB CONTENT 3: PAY SMALL SMALL */}
             {selectedPaymentTab === 'saveToBuy' && (
               <div className="space-y-4 pt-1">
-                <div className="flex items-center justify-between text-xs text-slate-600">
-                  <span>Initial Deposit:</span>
-                  <div className="flex gap-1.5">
-                    {[30, 40, 50].map((pct) => (
-                      <button
-                        key={pct}
-                        onClick={() => setSaveDepositPercent(pct)}
-                        className={`px-2.5 py-1 rounded-lg font-semibold text-xs transition-colors ${
-                          saveDepositPercent === pct ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {pct}%
-                      </button>
-                    ))}
-                  </div>
+                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-xs text-emerald-950">
+                  <div className="font-bold">Start with ₦1,000 daily</div>
+                  <p className="mt-1">Your first contribution is {formatPrice(firstDailyContributionUSD)}. Continue making daily contributions until the product is fully paid.</p>
+                  <p className="mt-2">Delivery arrangements are confirmed after the balance is completed.</p>
                 </div>
-
-                <div className="flex items-center justify-between text-xs text-slate-600">
-                  <span>Savings Frequency:</span>
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() => setSaveFrequency('weekly')}
-                      className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors ${
-                        saveFrequency === 'weekly' ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      Weekly
-                    </button>
-                    <button
-                      onClick={() => setSaveFrequency('monthly')}
-                      className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors ${
-                        saveFrequency === 'monthly' ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      Monthly
-                    </button>
-                  </div>
-                </div>
-
-                <div className="p-3 bg-white rounded-xl border border-slate-200 text-xs space-y-1.5">
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Deposit Due Today ({saveDepositPercent}%):</span>
-                    <strong className="text-emerald-700 font-mono font-bold">
-                      {formatPrice(saveInitialDepositUSD)}
-                    </strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Target Balance:</span>
-                    <span className="font-mono text-slate-900">{formatPrice(saveRemainingUSD)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Target Installment:</span>
-                    <strong className="font-mono text-slate-900">
-                      {formatPrice(savePerInstallmentUSD)} / {saveFrequency === 'weekly' ? 'week' : 'month'}
-                    </strong>
-                  </div>
-                  <div className="pt-1.5 border-t border-slate-100 text-[11px] text-emerald-800 flex items-center gap-1 font-medium">
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>Price locked against inflation. Delivered immediately upon 100% completion.</span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => {
-                    openPaymentModal(
-                      `Save to Buy Deposit: ${selectedProduct.name}`,
-                      saveInitialDepositUSD,
-                      `Save to Buy Deposit (${saveDepositPercent}%)`,
-                      () => {
-                        createSaveToBuyPlan(selectedProduct, saveInitialDepositUSD, saveFrequency);
-                        setActiveView('save-to-buy');
-                      }
-                    );
-                  }}
-                  className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md cursor-pointer"
-                >
-                  Deposit {formatPrice(saveInitialDepositUSD)} & Lock Product
-                </button>
+                <button onClick={() => { addToCart(selectedProduct, 'saveToBuy'); setActiveView('cart'); }} className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-emerald-700">Start Pay Small Small</button>
               </div>
             )}
 

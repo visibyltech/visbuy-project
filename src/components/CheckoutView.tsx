@@ -40,6 +40,9 @@ export const CheckoutView: React.FC = () => {
   const [receiptUploading, setReceiptUploading] = useState(false);
   const [accountCopied, setAccountCopied] = useState(false);
   const [deliveryFeeNgn, setDeliveryFeeNgn] = useState(9000);
+  const [saveContributionChoice, setSaveContributionChoice] = useState<'1000' | '2000' | '5000' | '10000' | 'custom'>('1000');
+  const [customSaveContributionNgn, setCustomSaveContributionNgn] = useState('');
+  const [selectedSaveFrequency, setSelectedSaveFrequency] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   useEffect(() => onSnapshot(doc(db, 'platformSettings', 'delivery'), (snapshot) => setDeliveryFeeNgn(Math.max(0, Number(snapshot.data()?.nigeriaDeliveryFeeNgn ?? 9000))), (error) => console.error('VISBUY delivery settings could not be loaded:', error)), []);
 
   // Address form
@@ -63,9 +66,10 @@ export const CheckoutView: React.FC = () => {
   const shippingCostUSD = deliveryMethod === 'DOORSTEP_EXPRESS' ? (currentCountry.code === 'NG' ? deliveryFeeNgn / nigeriaExchangeRate : currentCountry.baseShippingUSD) : 0;
   const taxUSD = (cartTotalUSD * currentCountry.taxRatePercent) / 100;
   const totalPayableUSD = cartTotalUSD + shippingCostUSD + taxUSD;
-  const selectedSaveAmountUSD = cart[0]?.saveToBuyContributionNgn ? cart[0].saveToBuyContributionNgn / nigeriaExchangeRate : 1000 / nigeriaExchangeRate;
-  const firstContributionUSD = Math.min(totalPayableUSD, selectedSaveAmountUSD);
-  const saveFrequency = cart[0]?.saveToBuyFrequency || 'daily';
+  const requestedSaveContributionNgn = saveContributionChoice === 'custom' ? Number(customSaveContributionNgn) : Number(saveContributionChoice);
+  const safeSaveContributionNgn = Number.isFinite(requestedSaveContributionNgn) && requestedSaveContributionNgn > 0 ? requestedSaveContributionNgn : 0;
+  const firstContributionUSD = Math.min(totalPayableUSD, safeSaveContributionNgn / nigeriaExchangeRate);
+  const saveFrequency = selectedSaveFrequency;
 
   const handleCredablyApplication = async () => {
     if (currentCountry.code !== 'NG' || currentCountry.currencyCode !== 'NGN') {
@@ -143,6 +147,7 @@ export const CheckoutView: React.FC = () => {
       return;
     }
     if (selectedPaymentMode === 'saveToBuy' && (cart.length !== 1 || cart[0].quantity !== 1)) { window.alert('Pay Small Small currently starts with one product unit per plan. Please check out one product at a time.'); return; }
+    if (selectedPaymentMode === 'saveToBuy' && (!safeSaveContributionNgn || safeSaveContributionNgn < 1000)) { window.alert('Enter a valid Pay Small Small amount of at least ₦1,000.'); return; }
     if (selectedPaymentMode === 'osusu') {
       setActiveView('osusu-hub');
       return;
@@ -191,7 +196,7 @@ export const CheckoutView: React.FC = () => {
     }
     const modeDeposit = selectedPaymentMode === 'saveToBuy' ? firstContributionUSD : totalPayableUSD;
 
-    const modeLabel = selectedPaymentMode === 'payNow' ? 'Pay Now' : 'Pay Small Small · first daily contribution';
+    const modeLabel = selectedPaymentMode === 'payNow' ? 'Pay Now' : 'Pay Small Small · first ' + saveFrequency + ' contribution';
 
     openPaymentModal(
       `${modeLabel}: ${cart.length} Item(s)`,
@@ -393,7 +398,7 @@ export const CheckoutView: React.FC = () => {
               {([
                 { id: 'payNow', title: 'Pay Now', desc: 'Pay the full amount at checkout.', icon: '💳' },
                 { id: 'bnpl', title: 'Buy Now, Pay Later', desc: 'Split payment into monthly instalments.', icon: '🗓️' },
-                { id: 'saveToBuy', title: 'Pay Small Small', desc: 'Start from ₦1,000 daily.', icon: '🐷' },
+                { id: 'saveToBuy', title: 'Pay Small Small', desc: 'Choose your amount and payment frequency.', icon: '🐷' }
                 { id: 'osusu', title: 'Join an Osusu Group', desc: 'Purchase together and take turns.', icon: '🤝' },
               ] as {id: PaymentMode; title: string; desc: string; icon: string}[]).map(option => {
                 const eligible = option.id === 'bnpl' ? currentCountry.code === 'NG' && cart.length === 1 && cart[0].quantity === 1 : cart.length > 0 && cart.every(item => item.product.paymentOptions[option.id]);
@@ -412,7 +417,7 @@ export const CheckoutView: React.FC = () => {
               })}
             </div>
             {selectedPaymentMode === 'bnpl' && <p className="rounded-xl bg-indigo-50 p-3 text-xs text-indigo-900">Credably will assess your application and show the repayment terms available to you. No down payment is collected by VISBUY for this application.</p>}
-            {selectedPaymentMode === 'saveToBuy' && <p className="text-xs text-emerald-800 bg-emerald-50 rounded-lg p-3">Start with as little as ₦1,000 today, then contribute daily until the product is fully paid. Delivery arrangements are confirmed after completion.</p>}
+            {selectedPaymentMode === 'saveToBuy' && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3"><div><h4 className="text-sm font-bold text-emerald-950">Choose your contribution amount</h4><p className="text-xs text-emerald-800 mt-1">Select a suggested amount or enter what you can afford. Minimum: ₦1,000.</p></div><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{(['1000','2000','5000','10000'] as const).map((amount) => <button key={amount} type="button" onClick={() => setSaveContributionChoice(amount)} aria-pressed={saveContributionChoice === amount} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (saveContributionChoice === amount ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>₦{Number(amount).toLocaleString('en-NG')}</button>)}<button type="button" onClick={() => setSaveContributionChoice('custom')} aria-pressed={saveContributionChoice === 'custom'} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (saveContributionChoice === 'custom' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>Custom amount</button></div>{saveContributionChoice === 'custom' && <label className="block text-xs font-semibold text-emerald-950">Enter your amount (₦)<input type="number" min="1000" step="100" inputMode="numeric" value={customSaveContributionNgn} onChange={(event) => setCustomSaveContributionNgn(event.target.value)} placeholder="e.g. 3500" className="mt-1 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-sm text-slate-900" /></label>}<div><h4 className="text-sm font-bold text-emerald-950 mb-2">How often would you like to pay?</h4><div className="grid grid-cols-3 gap-2">{(['daily','weekly','monthly'] as const).map((frequency) => <button key={frequency} type="button" onClick={() => setSelectedSaveFrequency(frequency)} aria-pressed={selectedSaveFrequency === frequency} className={'rounded-lg border px-2 py-2.5 text-xs font-semibold capitalize ' + (selectedSaveFrequency === frequency ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>{frequency}</button>)}</div></div><p className="text-xs text-emerald-900">First contribution: ₦{Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')} ({saveFrequency}). Continue at your chosen frequency until the product is fully paid.</p></div>}
             {selectedPaymentMode === 'osusu' && <p className="text-xs text-blue-800 bg-blue-50 rounded-lg p-3">Continue to Osusu to select an available group and contribution slot for your product.</p>}
           </div>
 

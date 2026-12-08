@@ -45,6 +45,8 @@ export const ProductDetailView: React.FC = () => {
 
   const [activeImage, setActiveImage] = useState(0);
   const [selectedPaymentTab, setSelectedPaymentTab] = useState<'payNow' | 'bnpl' | 'saveToBuy' | 'osusu'>('payNow');
+  const [saveFrequency, setSaveFrequency] = useState<'daily' | 'weekly' | 'monthly'>('daily');
+  const [saveAmountNgn, setSaveAmountNgn] = useState('1000');
 
   // Credably makes the financing decision at checkout; VISBUY does not collect a BNPL down payment.
   const firstDailyContributionUSD = Math.min(selectedProduct.basePriceUSD, 1000 / currentCountry.exchangeRateToUSD);
@@ -254,10 +256,6 @@ export const ProductDetailView: React.FC = () => {
                     <span>Immediate Settlement:</span>
                     <strong className="text-slate-900 font-mono">{formatPrice(selectedProduct.basePriceUSD)}</strong>
                   </div>
-                  <div className="flex justify-between text-emerald-700">
-                    <span>VISBUY Rewards Earned:</span>
-                    <strong className="font-mono">+ {formatPrice((selectedProduct.basePriceUSD * 2.5) / 100)}</strong>
-                  </div>
                   <div className="flex justify-between text-slate-500">
                     <span>Delivery:</span>
                     <span>VISBUY will confirm arrangements with you</span>
@@ -298,12 +296,27 @@ export const ProductDetailView: React.FC = () => {
             {/* TAB CONTENT 3: PAY SMALL SMALL */}
             {selectedPaymentTab === 'saveToBuy' && (
               <div className="space-y-4 pt-1">
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-xs text-emerald-950">
-                  <div className="font-bold">Start with ₦1,000 daily</div>
-                  <p className="mt-1">Your first contribution is {formatPrice(firstDailyContributionUSD)}. Continue making daily contributions until the product is fully paid.</p>
-                  <p className="mt-2">Delivery arrangements are confirmed after the balance is completed.</p>
+                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-xs text-emerald-950 space-y-3">
+                  <div className="font-bold">Choose your Pay Small Small plan</div>
+                  <label className="block font-semibold">Contribution frequency
+                    <select value={saveFrequency} onChange={(event) => setSaveFrequency(event.target.value as 'daily' | 'weekly' | 'monthly')} className="mt-1 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm text-slate-800">
+                      <option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
+                    </select>
+                  </label>
+                  <label className="block font-semibold">Contribution amount (NGN)
+                    <input type="number" inputMode="numeric" min="1000" step="100" value={saveAmountNgn} onChange={(event) => setSaveAmountNgn(event.target.value)} className="mt-1 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm text-slate-800" />
+                  </label>
+                  <p className="text-[11px]">Minimum: ₦1,000 per {saveFrequency === 'daily' ? 'day' : saveFrequency === 'weekly' ? 'week' : 'month'}.</p>
+                  <p>Delivery arrangements are confirmed after the product is fully paid.</p>
                 </div>
-                <button onClick={() => { addToCart(selectedProduct, 'saveToBuy'); setActiveView('cart'); }} className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-emerald-700">Start Pay Small Small</button>
+                <button onClick={() => {
+                  const amount = Number(saveAmountNgn);
+                  const maxAmount = Math.round(selectedProduct.basePriceUSD * currentCountry.exchangeRateToUSD);
+                  if (!Number.isFinite(amount) || amount < 1000) { window.alert('Your contribution must be at least ₦1,000.'); return; }
+                  if (amount > maxAmount) { window.alert('Your contribution cannot exceed the product balance.'); return; }
+                  addToCart(selectedProduct, 'saveToBuy', { saveContributionNgn: amount, saveFrequency });
+                  setActiveView('cart');
+                }} className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-emerald-700">Start Pay Small Small</button>
               </div>
             )}
 

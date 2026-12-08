@@ -639,6 +639,61 @@ app.post('/api/admin/discover-jumia-bulk', requireAuth, async (req: AuthedReques
   }
 });
 
+app.post('/api/admin/reprice-existing-jumia', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
+    return res.status(403).json({ error: 'Only a VISBUY super administrator can reprice imported products.' });
+  }
+  const dryRun = req.body?.dryRun !== false;
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const nigeria = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')!;
+    const snapshot = await db.collection('products').get();
+    const candidates: Array<{ ref: FirebaseFirestore.DocumentReference; data: any; original: number; markup: number; selling: number }> = [];
+    let skipped = 0;
+    for (const docSnap of snapshot.docs) {
+      const data = docSnap.data();
+      const specs = data.specifications && typeof data.specifications === 'object' ? data.specifications : {};
+      const sourceUrl = String(specs.SourceUrl || data.sourceUrl || '');
+      const source = String(specs.Source || '');
+      if (source !== 'Jumia Nigeria' && !/https?:\/\/(www\.)?jumia\.com\.ng\//i.test(sourceUrl)) { skipped++; continue; }
+      const original = Number(specs.OriginalPriceNGN || data.sourcePriceNgn);
+      if (!Number.isFinite(original) || original <= 0) { skipped++; continue; }
+      const interpolate = (price: number, low: number, high: number, min: number, max: number) => Math.round(min + ((price - low) / (high - low)) * (max - min));
+      const markup = original < 50000 ? 6000
+        : original <= 100000 ? 8000
+        : original <= 200000 ? 30000
+        : original <= 300000 ? 40000
+        : original < 500000 ? interpolate(original, 300001, 499999, 50000, 55000)
+        : original <= 800000 ? 100000
+        : original <= 1500000 ? 150000
+        : 200000;
+      candidates.push({ ref: docSnap.ref, data, original, markup, selling: original + markup });
+    }
+    if (dryRun) {
+      return res.json({ success: true, dryRun: true, matched: candidates.length, skipped, examples: candidates.slice(0, 12).map((item) => ({ id: item.ref.id, name: item.data.name || '', originalPriceNgn: item.original, markupNgn: item.markup, newSellingPriceNgn: item.selling })) });
+    }
+    let updated = 0;
+    for (let offset = 0; offset < candidates.length; offset += 400) {
+      const batch = db.batch();
+      for (const item of candidates.slice(offset, offset + 400)) {
+        const specs = item.data.specifications && typeof item.data.specifications === 'object' ? item.data.specifications : {};
+        batch.update(item.ref, {
+          basePriceUSD: Number((item.selling / Number(nigeria.exchangeRateToUSD || 1500)).toFixed(2)),
+          sourcePriceNgn: item.original,
+          markupNgn: item.markup,
+          sellingPriceNgn: item.selling,
+          specifications: { ...specs, OriginalPriceNGN: String(item.original), MarkupNGN: String(item.markup), SellingPriceNGN: String(item.selling), RepricedAt: new Date().toISOString(), PricingVersion: 'visbuy-ngn-markup-v2' }
+        });
+      }
+      await batch.commit();
+      updated += Math.min(400, candidates.length - offset);
+    }
+    return res.json({ success: true, dryRun: false, updated, skipped, message: 'Existing Jumia-imported products have been repriced.' });
+  } catch (error) {
+    return res.status(500).json({ error: error instanceof Error ? error.message : 'Could not reprice existing imported products.' });
+  }
+});
+
 app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res: Response) => {
   if (!['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(req.auth?.email?.toLowerCase() || '')) {
     return res.status(403).json({ error: 'Only the verified VISBUY super administrator can import products.' });

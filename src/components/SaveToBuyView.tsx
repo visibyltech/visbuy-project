@@ -285,7 +285,7 @@ export const SaveToBuyView: React.FC = () => {
               </div>
               <div className="p-3 bg-emerald-50 rounded-xl text-[11px] text-emerald-900 space-y-1">
                 <div>Once your first contribution is confirmed, your daily Pay Small Small plan begins.</div>
-                <div>No cancellation penalty. Automated reminder notifications sent before installment dates.</div>
+                <div>You can return each day to make another contribution; your balance updates after payment verification.</div>
               </div>
 
               <button

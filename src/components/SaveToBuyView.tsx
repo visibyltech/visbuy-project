@@ -115,7 +115,7 @@ export const SaveToBuyView: React.FC = () => {
           </div>
           <h3 className="text-base font-bold text-slate-900 font-display">100% Paid & Dispatched</h3>
           <p className="text-xs text-slate-600 leading-relaxed">
-            The instant your final installment clears, your order is automatically verified and dispatched for priority doorstep delivery with tracking.
+            When your balance is complete, VISBUY will contact you to confirm the available delivery arrangement.
           </p>
         </div>
       </div>

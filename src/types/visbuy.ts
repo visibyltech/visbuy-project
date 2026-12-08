@@ -54,7 +54,7 @@ export interface SaveToBuyPlan {
   minDepositPercent: number;
   initialDepositUSD: number;
   totalDepositedUSD: number;
-  frequency: 'weekly' | 'monthly';
+  frequency: 'daily' | 'weekly' | 'monthly';
   nextDepositDue: string;
   status: 'SAVING' | 'COMPLETED' | 'DELIVERED';
   deposits: {

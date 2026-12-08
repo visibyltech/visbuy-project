@@ -9,6 +9,8 @@ export interface CartItem {
   selectedPaymentMode: PaymentMode;
   bnplDurationMonths?: number;
   saveToBuyDepositPercent?: number;
+  saveToBuyContributionNgn?: number;
+  saveToBuyFrequency?: 'daily' | 'weekly' | 'monthly';
   osusuGroupId?: string;
 }
 

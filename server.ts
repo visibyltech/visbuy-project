@@ -1019,7 +1019,7 @@ app.post('/api/payments/flutterwave/initialize', requireAuth, async (req: Authed
       return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
     }
     const reference = flutterwaveReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'), paymentContext);
-    const response = await fetch('https://api.flutterwave.co/transaction/initialize', {
+    const response = await fetch('https://api.flutterwave.com/v3/payments', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=flutterwave`, customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
@@ -1036,12 +1036,12 @@ app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequ
   const secret = process.env.FLW_SECRET_KEY;
   const reference = String(req.body?.reference || '');
   const transactionId = String(req.body?.transactionId || '');
-  if (!/^\\d+$/.test(transactionId)) return res.status(400).json({ success: false, error: 'A valid Flutterwave transaction ID is required.' });
+  if (!/^\d+$/.test(transactionId)) return res.status(400).json({ success: false, error: 'A valid Flutterwave transaction ID is required.' });
   if (!secret) return res.status(503).json({ error: 'Flutterwave secret key is not configured on the server.' });
   try {
     const signed = readFlutterwaveReference(reference);
     if (signed.uid !== req.auth!.uid) return res.status(403).json({ error: 'This payment reference belongs to another account.' });
-    const response = await fetch(`https://api.flutterwave.co/transaction/verify/${encodeURIComponent(reference)}`, {
+    const response = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`, {
       headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
     });
     const result = await response.json() as any;

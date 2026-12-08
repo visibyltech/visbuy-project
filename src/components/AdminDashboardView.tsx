@@ -155,7 +155,7 @@ export const AdminDashboardView: React.FC = () => {
     if (jumiaImportRunnerActive) { setIsImportingJumia(true); return; }
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in as a VISBUY super administrator.'); return; }
-    const storageKey = 'visbuy-jumia-import-v2';
+    const storageKey = 'visbuy-jumia-import-v3';
     let saved: any = null;
     try { saved = JSON.parse(window.localStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
     const canResume = saved && ['running', 'paused'].includes(saved.status);
@@ -646,7 +646,7 @@ export const AdminDashboardView: React.FC = () => {
               <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700"><Package className="h-5 w-5" /></div>
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-slate-900">Jumia Nigeria catalogue import</h3>
-                <p className="mt-1 text-sm leading-5 text-slate-600">Import up to 1,000 assorted electronics, phones, appliances and household products. Existing products are preserved; groceries are excluded and available gallery images are saved to Cloudflare R2.</p>
+                <p className="mt-1 text-sm leading-5 text-slate-600">Import up to 1,000 assorted products across phones, TVs, home theatre, cookers, kitchenware and household appliances. The importer rotates categories after every page to prevent one category dominating. Existing products are preserved; groceries are excluded and available gallery images are saved to Cloudflare R2.</p>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">

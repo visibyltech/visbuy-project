@@ -337,7 +337,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addToCart = (
     product: Product,
     mode: PaymentMode,
-    details?: { bnplMonths?: number; saveDeposit?: number; osusuGroupId?: string }
+    details?: { bnplMonths?: number; saveDeposit?: number; osusuGroupId?: string; saveContributionNgn?: number; saveFrequency?: 'daily' | 'weekly' | 'monthly' }
   ) => {
     setCart((prev) => {
       const existing = prev.find((item) => item.product.id === product.id && item.selectedPaymentMode === mode);

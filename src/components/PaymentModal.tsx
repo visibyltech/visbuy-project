@@ -12,9 +12,8 @@ export const PaymentModal: React.FC = () => {
   const [error, setError] = useState('');
 
   if (!paymentModal.isOpen) return null;
-  const formattedAmount = formatPrice(paymentModal.amountUSD);
   const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
-
+  const formattedAmount = `₦${Math.round(paymentModal.amountUSD * nigeriaExchangeRate).toLocaleString('en-NG')}`;
   const initializePayment = async () => {
     setError('');
     const user = auth.currentUser;
@@ -81,7 +80,7 @@ export const PaymentModal: React.FC = () => {
           <button onClick={closePaymentModal} className="p-2 rounded-lg hover:bg-white/10"><X className="w-5 h-5"/></button>
         </div>
         <div className="bg-blue-50 px-6 py-4 border-b border-blue-100 flex justify-between items-center">
-          <div><div className="text-xs text-slate-500">Total payable ({currentCountry.currencyCode})</div><div className="text-2xl font-extrabold text-[#0047FF]">{formattedAmount}</div></div>
+          <div><div className="text-xs text-slate-500">Total payable (NGN charge)</div><div className="text-2xl font-extrabold text-[#0047FF]">{formattedAmount}</div></div>
           <span className="text-xs font-semibold text-slate-500">Paystack</span>
         </div>
         <div className="p-6 space-y-5">
@@ -91,7 +90,7 @@ export const PaymentModal: React.FC = () => {
           </div>
           {error && <div className="rounded-lg bg-red-50 text-red-700 text-sm p-3">{error}</div>}
           {!reference ? (
-            <button onClick={initializePayment} disabled={isProcessing || !isNigeriaPaystack} className="w-full py-3.5 px-4 bg-[#0047FF] text-white font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-50">
+            <button onClick={initializePayment} disabled={isProcessing} className="w-full py-3.5 px-4 bg-[#0047FF] text-white font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-50">
               {isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : <><span>Continue to Paystack</span><ArrowRight className="w-4 h-4"/></>}
             </button>
           ) : (
@@ -101,7 +100,7 @@ export const PaymentModal: React.FC = () => {
               <p className="text-xs text-slate-500 text-center">Do not close this window. Return here after completing payment and tap verify.</p>
             </div>
           )}
-          {!isNigeriaPaystack && <p className="text-xs text-amber-700">Other currencies are not enabled for live payment yet. No simulated payment will be accepted.</p>}
+          {currentCountry.code !== 'NG' && <p className="text-xs text-amber-700">Your card will be charged in Nigerian Naira. International card acceptance depends on VISBUY’s Paystack account approval and supported business category.</p>}
           <div className="flex justify-center items-center gap-2 text-xs text-slate-400"><ShieldCheck className="w-4 h-4 text-emerald-600"/>Payment confirmation is checked directly with Paystack.</div>
         </div>
       </div>

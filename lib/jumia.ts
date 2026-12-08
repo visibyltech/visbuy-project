@@ -41,6 +41,17 @@ function send(res:any,status:number,data:any){return res.status(status).json(dat
 function attr(tag:string,key:string){return tag.match(new RegExp('\\b'+key+'=["\']([^"\']*)["\']','i'))?.[1]?.replace(/&amp;/g,'&') || '';}
 const categories=['televisions','home-theatre-systems','phones-tablets','computing','laptops','kitchen-dining','generators','electronics','home-appliances','small-appliances','home-office','home-decor'];
 export async function discover(req:any,res:any){
+  if (req.method === 'GET' && req.query?.probe === '1') {
+    try {
+      const probeUrl = 'https://www.jumia.com.ng/televisions/';
+      const probe = await fetch(probeUrl, { headers: JUMIA_HEADERS, redirect: 'error', signal: AbortSignal.timeout(20000) });
+      const html = probe.ok ? await probe.text() : '';
+      const links = [...html.matchAll(/<a\\b[^>]*\\bhref=["']([^"']+)["'][^>]*>/gi)].map(m => m[1]).filter(h => /\\.html(?:[?#]|$)/i.test(h));
+      return send(res, 200, { success: probe.ok, source: 'Jumia Nigeria public catalogue', status: probe.status, productLinksFound: links.length, botIdentity: JUMIA_BOT_UA, robotsPolicy: 'Identified crawler; under 200 requests/minute' });
+    } catch (e: any) {
+      return send(res, 502, { success: false, error: e.message || 'Jumia source probe failed' });
+    }
+  }
   if(req.method!=='POST') return send(res,405,{error:'Method not allowed'});
   try {
     await adminEmail(req);
@@ -90,9 +101,11 @@ export async function importOne(req:any,res:any){
   const stored=(await Promise.all(gallery.map(async(src:string)=>{try{const r=await fetch(src,{headers:{'User-Agent':JUMIA_BOT_UA,'Accept':'image/avif,image/webp,image/png,image/jpeg,*/*'},signal:AbortSignal.timeout(10000)});const host=new URL(r.url).hostname,type=(r.headers.get('content-type')||'').split(';')[0].toLowerCase();if(!r.ok||!host.endsWith('jumia.is')||!['image/jpeg','image/png','image/webp','image/avif'].includes(type))return null;const bytes=Buffer.from(await r.arrayBuffer());if(!bytes.length||bytes.length>8*1024*1024)return null;const ext=type.split('/')[1],key='catalog/jumia-'+crypto.createHash('sha1').update(src).digest('hex')+'.'+ext;await s3.send(new PutObjectCommand({Bucket:R2_BUCKET_NAME,Key:key,Body:bytes,ContentType:type}));return R2_PUBLIC_URL.replace(/\/+$/,'')+'/'+key}catch{return null}}))).filter(Boolean) as string[];
   if(!stored.length)return send(res,502,{error:'Could not copy any supplier images to Cloudflare R2'});
   let category='Electronics & Audio';if(/phone|iphone|tablet/.test(titleText))category='Phones & Tablets';else if(/laptop|computer/.test(titleText))category='Computers & Laptops';else if(/fridge|refrigerator|freezer|washing machine|microwave|blender|air conditioner|kitchen|cooker/.test(titleText))category='Home Appliances';
-  const markup=price<=50000?7000:price<=99999?9000:price<=200000?15000:price<300000?Math.round(25000+(price-200001)/99998*5000):price<=500000?Math.round(50000+(price-300000)/200000*10000):price<=1000000?100000:Math.round(price*.20);
+  const interpolateMarkup = (value:number, lowerPrice:number, upperPrice:number, lowerMarkup:number, upperMarkup:number) =>
+    Math.round(lowerMarkup + ((value - lowerPrice) / (upperPrice - lowerPrice)) * (upperMarkup - lowerMarkup));
+  const markup=price<=50000?7000:price<=99999?9000:price<=200000?15000:price<300000?interpolateMarkup(price,200001,299999,25000,30000):price<=500000?interpolateMarkup(price,300000,500000,50000,60000):price<=1000000?100000:Math.round(price*.20);
   const selling=price+markup,brand=String(p?.brand?.name||p?.brand||name.split(' ')[0]).trim();
-  const product={id:'jumia-'+crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0,14),name,brand,category,basePriceUSD:Number((selling/1500).toFixed(2)),rating:Number(p?.aggregateRating?.ratingValue||0),ratingCount:Number(p?.aggregateRating?.reviewCount||0),stockCount:1,images:stored,description,specifications:{Source:'Jumia Nigeria',SourceUrl:finalUrl.toString(),ImportedAt:new Date().toISOString(),OriginalPriceNGN:String(price),MarkupNGN:String(markup),SellingPriceNGN:String(selling),SourceAvailability:availability||'InStock',StockCountIsPlaceholder:'true'},paymentOptions:{payNow:true,bnpl:false,saveToBuy:true,osusu:true},saveToBuyMinDepositPercent:30,isFeatured:false,isPopular:false};
+  const product={id:'jumia-'+crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0,14),name,brand,category,basePriceUSD:Number((selling/1520).toFixed(2)),rating:Number(p?.aggregateRating?.ratingValue||0),ratingCount:Number(p?.aggregateRating?.reviewCount||0),stockCount:1,images:stored,description,specifications:{Source:'Jumia Nigeria',SourceUrl:finalUrl.toString(),ImportedAt:new Date().toISOString(),OriginalPriceNGN:String(price),MarkupNGN:String(markup),SellingPriceNGN:String(selling),SourceAvailability:availability||'InStock',StockCountIsPlaceholder:'true'},paymentOptions:{payNow:true,bnpl:false,saveToBuy:true,osusu:true},saveToBuyMinDepositPercent:30,isFeatured:false,isPopular:false};
   return send(res,200,{success:true,product,sourcePriceNgn:price,markupNgn:markup,sellingPriceNgn:selling,sourceUrl:finalUrl.toString()});
  }catch(e:any){return send(res,502,{error:e.message||'Jumia product import failed'});}
 }

@@ -437,9 +437,6 @@ export const CheckoutView: React.FC = () => {
               </div>
             )}
             {checkoutMethod === 'bankTransfer' && selectedPaymentMode !== 'payNow' && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Manual bank transfer is available for Pay Now orders only. Choose Paystack for Pay Small Small or Osusu contributions.</p>}
-
-              </div>
-            )}
           </div>
         </div>
 

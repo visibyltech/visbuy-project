@@ -1,4 +1,4 @@
-import app from '../../../server';
+import { handleExpressRequest } from '../../../api-handler';
 
-// Explicit Vercel route for server-side Flutterwave transaction verification.
-export default app;
+// Vercel Node handler with guarded Express startup for Flutterwave verification.
+export default handleExpressRequest;

@@ -21,6 +21,8 @@ export const PaymentModal: React.FC = () => {
     if (!isNigeriaPaystack) { setError('Live Paystack checkout is currently configured for Nigerian Naira only.'); return; }
     const email = user.email;
     if (!email) { setError('Your account needs a verified email address for Paystack checkout.'); return; }
+    // Open a blank tab synchronously from the user's tap so mobile popup blockers allow the later Paystack redirect.
+    const popup = window.open('about:blank', 'visbuy-paystack-checkout', 'popup,width=520,height=760');
     setIsProcessing(true);
     try {
       const token = await user.getIdToken();
@@ -37,9 +39,10 @@ export const PaymentModal: React.FC = () => {
       if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || 'Paystack could not start this payment.');
       setAuthorizationUrl(result.authorizationUrl);
       setReference(result.reference);
-      const popup = window.open(result.authorizationUrl, 'visbuy-paystack-checkout', 'popup,width=520,height=760');
-      if (!popup) setError('Your browser blocked the Paystack pop-up. Allow pop-ups for VISBUY, then tap Open Paystack Checkout.');
+      if (popup) popup.location.href = result.authorizationUrl;
+      else setError('Your browser blocked the Paystack tab. Tap Open Paystack Checkout below to continue.');
     } catch (e) {
+      if (popup && !popup.closed) popup.close();
       setError(e instanceof Error ? e.message : 'Payment initialization failed.');
     } finally {
       setIsProcessing(false);

@@ -1,4 +1,4 @@
-import { handleExpressRequest } from '../api-handler';
+import app from '../api-handler';
 
-// Route every /api/* request through the guarded Express handler.
-export default handleExpressRequest;
+// Export the Express application as the Vercel Node.js function handler.
+export default app;

@@ -749,7 +749,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       paymentMethod: orderData.paymentMethod || 'Paystack Direct Card',
       paymentReference: orderData.paymentReference,
       paymentAmountKobo: orderData.paymentAmountKobo,
-      receiptUrl: orderData.receiptUrl,
+      receiptKey: orderData.receiptKey,
       receiptStatus: orderData.receiptStatus,
       paymentStatus: orderData.paymentStatus || 'PENDING',
       deliveryMethod: orderData.deliveryMethod || 'DOORSTEP_EXPRESS',

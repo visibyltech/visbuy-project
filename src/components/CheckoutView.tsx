@@ -398,7 +398,7 @@ export const CheckoutView: React.FC = () => {
               {([
                 { id: 'payNow', title: 'Pay Now', desc: 'Pay the full amount at checkout.', icon: '💳' },
                 { id: 'bnpl', title: 'Buy Now, Pay Later', desc: 'Split payment into monthly instalments.', icon: '🗓️' },
-                { id: 'saveToBuy', title: 'Pay Small Small', desc: 'Choose your amount and payment frequency.', icon: '🐷' }
+                { id: 'saveToBuy', title: 'Pay Small Small', desc: 'Choose your amount and payment frequency.', icon: '🐷' },
                 { id: 'osusu', title: 'Join an Osusu Group', desc: 'Purchase together and take turns.', icon: '🤝' },
               ] as {id: PaymentMode; title: string; desc: string; icon: string}[]).map(option => {
                 const eligible = option.id === 'bnpl' ? currentCountry.code === 'NG' && cart.length === 1 && cart[0].quantity === 1 : cart.length > 0 && cart.every(item => item.product.paymentOptions[option.id]);

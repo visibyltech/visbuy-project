@@ -37,7 +37,7 @@ export const CheckoutView: React.FC = () => {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<PaymentMode>(cart[0]?.selectedPaymentMode || 'payNow');
-  const [checkoutMethod, setCheckoutMethod] = useState<'paystack' | 'bankTransfer'>('paystack');
+  const [checkoutMethod, setCheckoutMethod] = useState<'paystack' | 'flutterwave' | 'bankTransfer'>('paystack');
   const [bankReceipt, setBankReceipt] = useState<File | null>(null);
   const [receiptUploading, setReceiptUploading] = useState(false);
   const [accountCopied, setAccountCopied] = useState(false);
@@ -57,7 +57,7 @@ export const CheckoutView: React.FC = () => {
   const [deliveryMethod, setDeliveryMethod] = useState<'DOORSTEP_EXPRESS' | 'HUB_PICKUP'>('DOORSTEP_EXPRESS');
 
   // Payment gateway
-  const paymentGateway = 'Paystack';
+  const paymentGateway = checkoutMethod === 'flutterwave' ? 'Flutterwave' : 'Paystack';
 
   // Apply rewards credit checkbox
   const [applyRewards, setApplyRewards] = useState(false);
@@ -395,7 +395,7 @@ export const CheckoutView: React.FC = () => {
                 <p className="text-xs text-slate-500 mt-0.5">Select the payment option that works best for you.</p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {([
                 { id: 'payNow', title: 'Pay Now', desc: 'Pay the full amount at checkout.', icon: '💳' },
                 { id: 'bnpl', title: 'Buy Now, Pay Later', desc: 'Split payment into monthly instalments.', icon: '🗓️' },
@@ -424,9 +424,10 @@ export const CheckoutView: React.FC = () => {
 
           {/* STEP 4: PAYMENT GATEWAY */}
           <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 space-y-3">
-            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-full bg-[#0047FF] text-white flex items-center justify-center font-bold text-xs">4</div><div><h3 className="text-base font-bold text-slate-900 font-display">Payment method</h3><p className="text-xs text-slate-500">Pay securely through Paystack. Additional gateways will be added later.</p></div></div>
+            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-full bg-[#0047FF] text-white flex items-center justify-center font-bold text-xs">4</div><div><h3 className="text-base font-bold text-slate-900 font-display">Payment method</h3><p className="text-xs text-slate-500">Choose Paystack or Flutterwave for secure online payment.</p></div></div>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setCheckoutMethod('paystack')} className={`rounded-xl border p-3 text-sm font-bold text-left ${checkoutMethod === 'paystack' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF]' : 'border-slate-200 text-slate-700'}`}>Paystack <span className="block text-[11px] font-normal mt-1">Secure online payment</span></button>
+              <button type="button" onClick={() => setCheckoutMethod('flutterwave')} className={`rounded-xl border p-3 text-sm font-bold text-left ${checkoutMethod === 'flutterwave' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF]' : 'border-slate-200 text-slate-700'}`}>Flutterwave <span className="block text-[11px] font-normal mt-1">Secure online payment</span></button>
               <button type="button" disabled={currentCountry.code !== 'NG' || selectedPaymentMode !== 'payNow'} onClick={() => setCheckoutMethod('bankTransfer')} className={`rounded-xl border p-3 text-sm font-bold text-left ${checkoutMethod === 'bankTransfer' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF]' : 'border-slate-200 text-slate-700'} ${currentCountry.code !== 'NG' || selectedPaymentMode !== 'payNow' ? 'opacity-40' : ''}`}>Direct Bank Transfer <span className="block text-[11px] font-normal mt-1">Nigeria only</span></button>
             </div>
             {checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' && (
@@ -525,7 +526,7 @@ export const CheckoutView: React.FC = () => {
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{selectedPaymentMode === 'payNow' && checkoutMethod === 'bankTransfer' ? 'Bank transfer orders require manual receipt verification' : 'Payment verification handled securely by Paystack'}</span>
+              <span>{selectedPaymentMode === 'payNow' && checkoutMethod === 'bankTransfer' ? 'Bank transfer orders require manual receipt verification' : `Payment verification handled securely by ${paymentGateway}`}</span>
             </div>
           </div>
         </div>

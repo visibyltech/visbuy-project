@@ -26,7 +26,7 @@ export const SupportView: React.FC = () => {
   const [chatMessages, setChatMessages] = useState([
     {
       sender: 'visbuy',
-      text: 'Hello! Welcome to VISBUY WhatsApp Care. How can we assist with your order, Osusu group, or Save to Buy plan today?',
+      text: 'Hello! Welcome to VISBUY WhatsApp Care. How can we assist with your order, Osusu group, or Pay Small Small plan today?',
       time: '10:00 AM',
     },
   ]);
@@ -42,8 +42,8 @@ export const SupportView: React.FC = () => {
       a: 'VISBUY gives a 3-day grace period with SMS and WhatsApp alerts. If unpaid after the grace period, our automated replacement protocol substitutes the defaulting member with a pre-vetted buyer from our verified waitlist. The group’s progress is never stalled.',
     },
     {
-      q: 'How does Save to Buy protect me against inflation and currency devaluation?',
-      a: 'When you start a Save to Buy plan with an initial 30% deposit, the item is physically reserved in the VISBUY warehouse and its price is locked in local currency. Even if currency exchange rates shift or retail prices rise, you only pay the original locked balance.',
+      q: 'How does Pay Small Small work?',
+      a: 'When you start a Pay Small Small plan with an initial 30% deposit, the item is physically reserved in the VISBUY warehouse and its price is locked in local currency. Even if currency exchange rates shift or retail prices rise, you only pay the original locked balance.',
     },
     {
       q: 'How and when can I withdraw my VISBUY Rewards?',
@@ -51,7 +51,7 @@ export const SupportView: React.FC = () => {
     },
     {
       q: 'Which payment methods are supported in my country?',
-      a: `In ${currentCountry.name}, VISBUY natively supports ${currentCountry.supportedGateways.join(', ')}. All transactions are processed through licensed payment switches (Paystack, Flutterwave, and direct telco mobile money) with 256-bit encryption.`,
+      a: `Live checkout is currently available through Paystack for Nigerian Naira transactions. Flutterwave and other local payment options will be added after their integrations are completed.`,
     },
   ];
 
@@ -174,7 +174,7 @@ export const SupportView: React.FC = () => {
                     >
                       <option value="Payment Verification">Payment Verification / Webhook</option>
                       <option value="Osusu Group Dispute">Osusu Group Dispute / Replacement</option>
-                      <option value="Save to Buy Delivery">Save to Buy Delivery Dispatch</option>
+                      <option value="Pay Small Small Delivery">Pay Small Small Delivery Dispatch</option>
                       <option value="BNPL Repayment">BNPL Repayment Support</option>
                       <option value="Rewards & Withdrawal">Rewards Wallet Withdrawal</option>
                     </select>

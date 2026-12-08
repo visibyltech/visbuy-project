@@ -527,7 +527,21 @@ export const AdminDashboardView: React.FC = () => {
                   <div className="text-[11px] text-slate-400">
                     Method: {order.paymentMethod} · Items: {order.items.length} product(s)
                   </div>
-                  {order.receiptUrl && <div className="text-xs mt-2 flex items-center gap-2"><a href={order.receiptUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#0047FF] underline">View bank transfer receipt</a><span className={order.receiptStatus === 'VERIFIED' ? 'text-emerald-700' : 'text-amber-700'}>{order.receiptStatus === 'VERIFIED' ? 'Verified' : 'Awaiting manual verification'}</span></div>}
+                  {order.receiptKey && <div className="text-xs mt-2 flex items-center gap-2"><button type="button" onClick={async () => {
+                    const popup = window.open('about:blank', '_blank');
+                    try {
+                      const user = auth.currentUser;
+                      if (!user) throw new Error('Please sign in again to view this receipt.');
+                      const token = await user.getIdToken();
+                      const response = await fetch('/api/payments/bank-transfer/receipt/view', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ key: order.receiptKey }) });
+                      const result = await response.json();
+                      if (!response.ok || !result.url) throw new Error(result.error || 'Unable to open receipt.');
+                      if (popup) popup.location.href = result.url; else window.location.assign(result.url);
+                    } catch (error) {
+                      if (popup && !popup.closed) popup.close();
+                      window.alert(error instanceof Error ? error.message : 'Unable to open receipt.');
+                    }
+                  }} className="font-semibold text-[#0047FF] underline">View bank transfer receipt</button><span className={order.receiptStatus === 'VERIFIED' ? 'text-emerald-700' : 'text-amber-700'}>{order.receiptStatus === 'VERIFIED' ? 'Verified' : 'Awaiting manual verification'}</span></div>}
                 </div>
 
                 <div className="flex items-center gap-3">

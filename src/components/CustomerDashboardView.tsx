@@ -532,8 +532,6 @@ export const CustomerDashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 6: REWARDS WALLET */}
-
       {activeTab === 'addresses' && (
         <div className="space-y-6">
           <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
@@ -558,8 +556,6 @@ export const CustomerDashboardView: React.FC = () => {
 
       <div className="flex justify-end"><button onClick={() => signOut(auth)} className="text-sm font-semibold text-red-600 hover:underline">Sign out of VISBUY</button></div>
 
-      {/* WITHDRAWAL REQUEST MODAL */}
-}
     </div>
   );
 };

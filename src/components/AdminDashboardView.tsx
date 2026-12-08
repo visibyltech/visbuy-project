@@ -57,13 +57,34 @@ export const AdminDashboardView: React.FC = () => {
     return () => { unsubscribeAuth(); if (unsubscribeRole) unsubscribeRole(); };
   }, []);
   const isSuperAdmin = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(auth.currentUser?.email?.toLowerCase() || '');
-  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'osusu' | 'applications' | 'team' | 'countries' | 'logs'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'osusu' | 'applications' | 'team' | 'countries' | 'logs' | 'payments'>('analytics');
   const [osusuApplications, setOsusuApplications] = useState<Array<Record<string, any>>>([]);
+  const [paymentRecords, setPaymentRecords] = useState<Array<Record<string, any>>>([]);
+  const [paymentRecordsError, setPaymentRecordsError] = useState('');
   const [teamAdmins, setTeamAdmins] = useState<Array<Record<string, any>>>([]);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<'admin' | 'finance' | 'logistics'>('admin');
   const [adminActionBusy, setAdminActionBusy] = useState(false);
   useEffect(() => onSnapshot(collection(db, 'osusuApplications'), snap => setOsusuApplications(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Osusu application sync failed:', error)), []);
+  useEffect(() => {
+    if (adminAccess !== 'granted') return;
+    let active = true;
+    const loadPayments = async () => {
+      const user = auth.currentUser;
+      if (!user) return;
+      try {
+        const token = await user.getIdToken();
+        const response = await fetch('/api/admin/payment-records', { headers: { Authorization: 'Bearer ' + token } });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not load payment ledger.');
+        if (active) { setPaymentRecords(Array.isArray(result.payments) ? result.payments : []); setPaymentRecordsError(''); }
+      } catch (error) { if (active) setPaymentRecordsError(error instanceof Error ? error.message : 'Payment ledger unavailable.'); }
+    };
+    void loadPayments();
+    const timer = window.setInterval(() => void loadPayments(), 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [adminAccess]);
+
   useEffect(() => { if (!isSuperAdmin) return; return onSnapshot(collection(db, 'adminUsers'), snap => setTeamAdmins(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Admin team sync failed:', error)); }, [isSuperAdmin]);
   const grantAdminAccess = async () => {
     const email = newAdminEmail.trim().toLowerCase(); if (!email) return;
@@ -452,6 +473,7 @@ export const AdminDashboardView: React.FC = () => {
         </button>
 
 
+        <button onClick={() => setActiveTab('payments')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'payments' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Payment Ledger ({paymentRecords.length})</button>
         <button onClick={() => setActiveTab('applications')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'applications' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Osusu ID Applications ({osusuApplications.length})</button>
         {isSuperAdmin && <button onClick={() => setActiveTab('team')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'team' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Admin Team & Roles</button>}
 
@@ -473,6 +495,25 @@ export const AdminDashboardView: React.FC = () => {
           Audit Logs
         </button>
       </div>
+
+      {activeTab === 'payments' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <h2 className="text-lg font-bold text-slate-900">Confirmed payment ledger</h2>
+            <p className="text-sm text-slate-500">Refreshes automatically every 15 seconds. Includes verified Paystack and Flutterwave transactions.</p>
+            {paymentRecordsError && <p className="mt-2 text-sm text-red-700">{paymentRecordsError}</p>}
+          </div>
+          {paymentRecords.length === 0 ? <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-500">No confirmed online payments have been recorded yet.</p> : (
+            <div className="space-y-2">{paymentRecords.map((payment) => (
+              <article key={payment.id} className="rounded-xl border border-slate-200 bg-white p-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2"><strong>{payment.customerName || payment.email || payment.uid || 'Customer'}</strong><span className="font-bold text-emerald-700">{payment.currency || 'NGN'} {Number(payment.amountNgn ?? Number(payment.amountKobo || 0) / 100).toLocaleString('en-NG')}</span></div>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500"><span>{String(payment.provider || 'Payment').toUpperCase()}</span><span>{payment.paymentMode || payment.paymentContext?.paymentMode || 'Payment'}</span><span>{payment.status || 'confirmed'}</span><span>{payment.paidAt || payment.verifiedAt || ''}</span></div>
+                <p className="mt-1 break-all text-[11px] text-slate-400">Reference: {payment.id}</p>
+              </article>
+            ))}</div>
+          )}
+        </div>
+      )}
 
       {/* TAB 1: ANALYTICS & REGIONAL GMV */}
       {activeTab === 'analytics' && (

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { auth } from '../firebase';
+import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import { X, ShieldCheck, CreditCard, Loader2, ArrowRight, ExternalLink } from 'lucide-react';
 
 export const PaymentModal: React.FC = () => {
-  const { paymentModal, closePaymentModal, currentCountry, formatPrice, toLocalAmount } = useVisbuy();
+  const { paymentModal, closePaymentModal, currentCountry, formatPrice } = useVisbuy();
   const [isProcessing, setIsProcessing] = useState(false);
   const [authorizationUrl, setAuthorizationUrl] = useState('');
   const [reference, setReference] = useState('');
@@ -12,13 +13,12 @@ export const PaymentModal: React.FC = () => {
 
   if (!paymentModal.isOpen) return null;
   const formattedAmount = formatPrice(paymentModal.amountUSD);
-  const isNigeriaPaystack = currentCountry.code === 'NG' && currentCountry.currencyCode === 'NGN';
+  const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
 
   const initializePayment = async () => {
     setError('');
     const user = auth.currentUser;
     if (!user) { setError('Please sign in before making payment.'); return; }
-    if (!isNigeriaPaystack) { setError('Live Paystack checkout is currently configured for Nigerian Naira only.'); return; }
     const email = user.email;
     if (!email) { setError('Your account needs a verified email address for Paystack checkout.'); return; }
     // Open a blank tab synchronously from the user's tap so mobile popup blockers allow the later Paystack redirect.
@@ -29,7 +29,7 @@ export const PaymentModal: React.FC = () => {
       const response = await fetch('/api/payments/paystack/initialize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ amountNgn: Math.round(toLocalAmount(paymentModal.amountUSD)), email, paymentContext: paymentModal.paymentContext }),
+        body: JSON.stringify({ amountNgn: Math.round(paymentModal.amountUSD * nigeriaExchangeRate), email, paymentContext: paymentModal.paymentContext }),
       });
       const responseText = await response.text();
       let result: any;

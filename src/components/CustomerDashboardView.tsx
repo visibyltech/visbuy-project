@@ -20,6 +20,8 @@ import {
   AlertCircle,
   Truck,
   ExternalLink,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 export const CustomerDashboardView: React.FC = () => {
@@ -44,6 +46,7 @@ export const CustomerDashboardView: React.FC = () => {
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [showAuthPassword, setShowAuthPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   useEffect(() => onAuthStateChanged(auth, (user) => {
@@ -84,7 +87,12 @@ export const CustomerDashboardView: React.FC = () => {
         <div className="text-center space-y-2"><div className="text-2xl font-extrabold text-slate-900">Your VISBUY Account</div><p className="text-sm text-slate-500">Sign in to view orders, Osusu applications and your savings.</p></div>
         {authMode === 'signup' && <input required value={authName} onChange={e => setAuthName(e.target.value)} placeholder="Full name" className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm" />}
         <input required type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="Email address" className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm" />
-        <input required minLength={6} type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="Password (at least 6 characters)" className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm" />
+        <div className="relative">
+          <input required minLength={6} type={showAuthPassword ? 'text' : 'password'} value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="Password (at least 6 characters)" autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} className="w-full px-4 py-3 pr-12 rounded-xl border border-slate-200 text-sm" />
+          <button type="button" onClick={() => setShowAuthPassword(value => !value)} aria-label={showAuthPassword ? 'Hide password' : 'Show password'} aria-pressed={showAuthPassword} className="absolute inset-y-0 right-0 px-4 flex items-center justify-center text-slate-500 hover:text-[#0047FF]">
+            {showAuthPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+          </button>
+        </div>
         {authError && <p role="alert" className="text-sm text-red-600">{authError}</p>}
         <button disabled={authBusy} className="w-full rounded-xl bg-[#0047FF] text-white py-3 font-semibold disabled:opacity-60">{authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button>
         <button type="button" onClick={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setAuthError(''); }} className="w-full py-2 text-sm font-semibold text-[#0047FF]">{authMode === 'signin' ? 'New to VISBUY? Create an account' : 'Already registered? Sign in'}</button>

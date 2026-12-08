@@ -52,7 +52,7 @@ interface VisbuyContextType {
 
   // Cart & Wishlist
   cart: CartItem[];
-  addToCart: (product: Product, mode: PaymentMode, details?: { bnplMonths?: number; saveDeposit?: number; osusuGroupId?: string }) => void;
+  addToCart: (product: Product, mode: PaymentMode, details?: { bnplMonths?: number; saveDeposit?: number; osusuGroupId?: string; saveContributionNgn?: number; saveFrequency?: 'daily' | 'weekly' | 'monthly' }) => void;
   removeFromCart: (productId: string) => void;
   updateCartQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
@@ -356,6 +356,8 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           selectedPaymentMode: mode,
           bnplDurationMonths: details?.bnplMonths || (mode === 'bnpl' ? 3 : undefined),
           saveToBuyDepositPercent: details?.saveDeposit || (mode === 'saveToBuy' ? 0 : undefined),
+          saveToBuyContributionNgn: details?.saveContributionNgn,
+          saveToBuyFrequency: details?.saveFrequency || (mode === 'saveToBuy' ? 'daily' : undefined),
           osusuGroupId: details?.osusuGroupId,
         },
       ];
@@ -369,7 +371,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           : mode === 'bnpl'
           ? 'Buy Now, Pay Later'
           : mode === 'saveToBuy'
-          ? 'Pay Small Small (from ₦1,000 daily)'
+          ? 'Pay Small Small (from ₦1,000)'
           : 'Osusu Group Purchasing'
       }.`,
       'order'
@@ -763,28 +765,6 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         { title: 'Delivered', location: 'Customer Address', time: 'Pending', isDone: false },
       ],
     };
-
-    // Calculate rewards earned (2.5% cashback on completed checkout)
-    const rewardsEarnedUSD = newOrder.paymentStatus === 'PAID' ? Number(((newOrder.subtotalUSD * 2.5) / 100).toFixed(2)) : 0;
-    if (rewardsEarnedUSD > 0) {
-      setRewardsWallet((prev) => ({
-        ...prev,
-        pointsBalance: prev.pointsBalance + Math.round(rewardsEarnedUSD * 50),
-        equivalentUSD: Number((prev.equivalentUSD + rewardsEarnedUSD).toFixed(2)),
-        lifetimeEarnedUSD: Number((prev.lifetimeEarnedUSD + rewardsEarnedUSD).toFixed(2)),
-        transactions: [
-          {
-            id: `rwd-${Date.now()}`,
-            type: 'EARNED',
-            amountUSD: rewardsEarnedUSD,
-            date: 'Today',
-            description: `2.5% Cash Reward on Order ${orderNumber}`,
-            status: 'COMPLETED',
-          },
-          ...prev.transactions,
-        ],
-      }));
-    }
 
     setOrders((prev) => [newOrder, ...prev]);
     const activeUser = auth.currentUser;

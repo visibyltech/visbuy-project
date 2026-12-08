@@ -344,7 +344,12 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (existing) {
         return prev.map((item) =>
           item.product.id === product.id && item.selectedPaymentMode === mode
-            ? { ...item, quantity: item.quantity + 1 }
+            ? {
+                ...item,
+                quantity: item.quantity + 1,
+                saveToBuyContributionNgn: details?.saveContributionNgn ?? item.saveToBuyContributionNgn,
+                saveToBuyFrequency: details?.saveFrequency ?? item.saveToBuyFrequency,
+              }
             : item
         );
       }

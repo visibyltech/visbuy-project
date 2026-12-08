@@ -67,7 +67,7 @@ export async function importOne(req:any,res:any){
   await adminEmail(req);
   const raw=String(req.body?.url||'');let u:URL;try{u=new URL(raw)}catch{return send(res,400,{error:'Enter a valid Jumia Nigeria product URL'})}
   if(u.protocol!=='https:'||!['jumia.com.ng','www.jumia.com.ng'].includes(u.hostname))return send(res,400,{error:'Only public Jumia Nigeria product URLs are supported'});
-  const page=await fetch(u.toString(),{headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36','Accept-Language':'en-NG,en;q=0.9','Accept':'text/html,application/xhtml+xml'},redirect:'error',signal:AbortSignal.timeout(20000)});
+  const page=await fetch(u.toString(),{headers:JUMIA_HEADERS,redirect:'error',signal:AbortSignal.timeout(20000)});
   if(!page.ok)return send(res,502,{error:'Jumia product page returned HTTP '+page.status});
   const finalUrl=new URL(page.url);if(!['jumia.com.ng','www.jumia.com.ng'].includes(finalUrl.hostname))return send(res,400,{error:'Unsupported supplier redirect'});
   const html=await page.text();let p:any=null;

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
-import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, ShoppingBag, Sparkles } from 'lucide-react';
+import { Trash2, Plus, Minus, ArrowRight, ShieldCheck, ShoppingBag } from 'lucide-react';
 
 export const CartView: React.FC = () => {
   const {
@@ -11,7 +11,6 @@ export const CartView: React.FC = () => {
     formatPrice,
     currentCountry,
     setActiveView,
-    rewardsWallet,
   } = useVisbuy();
 
   if (cart.length === 0) {
@@ -81,7 +80,7 @@ export const CartView: React.FC = () => {
                         : item.selectedPaymentMode === 'bnpl'
                         ? `BNPL (${item.bnplDurationMonths || 3} Mos)`
                         : item.selectedPaymentMode === 'saveToBuy'
-                        ? 'Pay Small Small · Daily'
+                        ? 'Pay Small Small · ' + (item.saveToBuyFrequency || 'daily')
                         : 'Osusu Group'}
                     </span>
                   </div>
@@ -144,14 +143,6 @@ export const CartView: React.FC = () => {
               <div className="flex justify-between">
                 <span>Estimated VAT / Tax ({currentCountry.taxRatePercent}%):</span>
                 <span className="font-semibold text-slate-900 font-mono">{formatPrice(taxUSD)}</span>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-emerald-700">
-                <span className="flex items-center gap-1 font-medium">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>2.5% Cashback Rewards:</span>
-                </span>
-                <strong className="font-mono">+ {formatPrice((cartTotalUSD * 2.5) / 100)}</strong>
               </div>
 
               <div className="pt-3 border-t border-slate-200 flex justify-between text-base">

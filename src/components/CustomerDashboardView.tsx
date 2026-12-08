@@ -208,7 +208,7 @@ export const CustomerDashboardView: React.FC = () => {
           }`}
         >
           <PiggyBank className="w-4 h-4" />
-          <span>Save to Buy ({saveToBuyPlans.length})</span>
+          <span>Pay Small Small ({saveToBuyPlans.length})</span>
         </button>
 
         <button
@@ -412,12 +412,12 @@ export const CustomerDashboardView: React.FC = () => {
       {activeTab === 'save' && (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900 font-display">Save to Buy Target Vaults</h2>
+            <h2 className="text-lg font-bold text-slate-900 font-display">Pay Small Small Target Vaults</h2>
             <button
               onClick={() => setActiveView('save-to-buy')}
               className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 transition-colors"
             >
-              Open Save to Buy Hub
+              Open Pay Small Small Hub
             </button>
           </div>
 

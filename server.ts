@@ -835,14 +835,6 @@ function readPaystackReference(reference: string) {
   return payload as { uid: string; amountKobo: number; nonce: string; paymentContext?: any };
 }
 
-function calculateNigeriaDeliveryFeeNgn(stateOrRegion: string): number {
-  const state = String(stateOrRegion || '').toLowerCase();
-  if (['lagos', 'ogun', 'oyo', 'osun', 'ondo', 'ekiti'].some((s) => state.includes(s))) return 7000;
-  if (['edo', 'delta', 'rivers', 'bayelsa', 'akwa ibom', 'cross river', 'anambra', 'imo', 'abia', 'enugu', 'ebonyi'].some((s) => state.includes(s))) return 9000;
-  if (['abuja', 'fct', 'kwara', 'kogi', 'niger', 'benue', 'plateau', 'nasarawa'].some((s) => state.includes(s))) return 10000;
-  return 12000;
-}
-
 // Paystack: initialize using server-calculated NGN amount and verify against a signed reference.
 app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedRequest, res: Response) => {
   const secret = process.env.PAYSTACK_SECRET_KEY;

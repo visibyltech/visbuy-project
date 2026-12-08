@@ -29,14 +29,14 @@ const slides = [
   },
   {
     eyebrow: 'START SMALL · OWN IT SOON',
-    title: 'Your next big buy starts with 30%.',
-    description: 'Start a Save to Buy plan with an initial deposit and complete payment at your pace.',
-    cta: 'Start saving',
+    title: 'Your next big buy starts with ₦1,000 daily.',
+    description: 'Start a Pay Small Small plan with a daily contribution from ₦1,000 and complete payment at your pace.',
+    cta: 'Start Pay Small Small',
     image: productImage('prod-lg-inverter-refrigerator'),
     imageTwo: productImage('prod-hisense-65-qled'),
     tone: 'from-[#073d3a] via-[#087c73] to-[#16a394]',
     action: 'save-to-buy' as const,
-    tag: 'SAVE TO BUY',
+    tag: 'PAY SMALL SMALL',
   },
   {
     eyebrow: 'GREAT FINDS · SMART PRICES',

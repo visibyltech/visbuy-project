@@ -1,3 +1,3 @@
-import { discover } from '../_lib/jumia';
+import { discover } from '../../lib/jumia';
 
 export default discover;

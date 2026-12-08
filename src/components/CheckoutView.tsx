@@ -64,6 +64,7 @@ export const CheckoutView: React.FC = () => {
   const taxUSD = (cartTotalUSD * currentCountry.taxRatePercent) / 100;
   const rewardsDiscountUSD = applyRewards ? maxRewardsDiscountUSD : 0;
   const totalPayableUSD = cartTotalUSD + shippingCostUSD + taxUSD - rewardsDiscountUSD;
+  const firstContributionUSD = Math.min(totalPayableUSD, 1000 / nigeriaExchangeRate);
 
   const handleCredablyApplication = async () => {
     if (currentCountry.code !== 'NG' || currentCountry.currencyCode !== 'NGN') {
@@ -146,7 +147,6 @@ export const CheckoutView: React.FC = () => {
       return;
     }
 
-    const firstContributionUSD = Math.min(totalPayableUSD, 1000 / nigeriaExchangeRate);
     const modeDeposit = selectedPaymentMode === 'saveToBuy' ? firstContributionUSD : totalPayableUSD;
 
     const modeLabel = selectedPaymentMode === 'payNow' ? 'Pay Now' : 'Pay Small Small · first daily contribution';

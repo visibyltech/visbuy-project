@@ -6,7 +6,7 @@ import { Search, ShoppingCart, Heart, Bell, Globe, UserRound, Shield, Menu, X, S
 export const Navbar: React.FC = () => {
   const {
     currentCountry, setIsCountryModalOpen, activeView, setActiveView, cart, wishlist,
-    rewardsWallet, notifications, markNotificationAsRead, searchQuery, setSearchQuery,
+    notifications, markNotificationAsRead, searchQuery, setSearchQuery,
     selectedCategory, setSelectedCategory, formatPrice, isMobileMenuOpen, setIsMobileMenuOpen,
   } = useVisbuy();
   const [isNotifOpen, setIsNotifOpen] = useState(false);

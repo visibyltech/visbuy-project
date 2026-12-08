@@ -33,7 +33,7 @@ async function adminEmail(req: any): Promise<string> {
   return email;
 }
 function send(res:any,status:number,data:any){return res.status(status).json(data);}
-function attr(tag:string,key:string){return tag.match(new RegExp('\\\\b'+key+'=["\\']([^"\\']*)["\\']','i'))?.[1]?.replace(/&amp;/g,'&') || '';}
+function attr(tag:string,key:string){return tag.match(new RegExp('\\b'+key+'=["\']([^"\']*)["\']','i'))?.[1]?.replace(/&amp;/g,'&') || '';}
 const categories=['televisions','home-theatre-systems','phones-tablets','computing','laptops','kitchen-dining','generators','electronics','home-appliances','small-appliances','home-office','home-decor'];
 export async function discover(req:any,res:any){
   if(req.method!=='POST') return send(res,405,{error:'Method not allowed'});
@@ -47,15 +47,15 @@ export async function discover(req:any,res:any){
     if(r.status===403||r.status===429)return send(res,502,{error:'Jumia refused the public catalogue request (HTTP '+r.status+'). Import stopped without bypassing the restriction.'});
     if(!r.ok)return send(res,502,{error:'Jumia category returned HTTP '+r.status});
     const html=await r.text(), urls=new Set<string>();
-    for(const m of html.matchAll(/<a\\b[^>]*\\bhref=["']([^"']+)["'][^>]*>/gi)){
-      try{const u=new URL(m[1].replace(/&amp;/g,'&'),'https://www.jumia.com.ng');if(!['jumia.com.ng','www.jumia.com.ng'].includes(u.hostname)||!u.pathname.toLowerCase().endsWith('.html')||!/-[a-z0-9-]*\\d{5,}\\.html$/i.test(u.pathname))continue;u.search='';urls.add(u.toString());if(urls.size>=limit)break;}catch{}
+    for(const m of html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)){
+      try{const u=new URL(m[1].replace(/&amp;/g,'&'),'https://www.jumia.com.ng');if(!['jumia.com.ng','www.jumia.com.ng'].includes(u.hostname)||!u.pathname.toLowerCase().endsWith('.html')||!/-[a-z0-9-]*\d{5,}\.html$/i.test(u.pathname))continue;u.search='';urls.add(u.toString());if(urls.size>=limit)break;}catch{}
     }
     const list=[...urls], nextCi=list.length&&page<50?ci:ci+1;
     return send(res,200,{success:true,category:categories[ci],urls:list,nextCategoryIndex:nextCi,nextPage:nextCi===ci?page+1:1,done:nextCi>=categories.length});
   }catch(e:any){return send(res,e.message?.includes('Authentication')||e.message?.includes('Firebase')||e.message?.includes('administrator')?401:502,{error:e.message||'Catalogue discovery failed'});}
 }
 function flatten(v:any):any[]{return Array.isArray(v)?v.flatMap(flatten):v&&typeof v==='object'?[v,...Object.values(v).flatMap(flatten)]:[];}
-function meta(html:string,key:string){const tag=[...html.matchAll(/<meta\\b[^>]*>/gi)].map(x=>x[0]).find(t=>new RegExp('(property|name)=["\\']'+key+'["\\']','i').test(t));return tag?.match(/\\bcontent=["\\']([^"\\']+)["\\']/i)?.[1]?.replace(/&amp;/g,'&').replace(/&quot;/g,'"')||'';}
+function meta(html:string,key:string){const tag=[...html.matchAll(/<meta\b[^>]*>/gi)].map(x=>x[0]).find(t=>new RegExp('(property|name)=["\']'+key+'["\']','i').test(t));return tag?.match(/\bcontent=["\']([^"\']+)["\']/i)?.[1]?.replace(/&amp;/g,'&').replace(/&quot;/g,'"')||'';}
 export async function importOne(req:any,res:any){
  if(req.method!=='POST')return send(res,405,{error:'Method not allowed'});
  try{
@@ -66,22 +66,22 @@ export async function importOne(req:any,res:any){
   if(!page.ok)return send(res,502,{error:'Jumia product page returned HTTP '+page.status});
   const finalUrl=new URL(page.url);if(!['jumia.com.ng','www.jumia.com.ng'].includes(finalUrl.hostname))return send(res,400,{error:'Unsupported supplier redirect'});
   const html=await page.text();let p:any=null;
-  for(const m of html.matchAll(/<script[^>]*type=["']application\\/ld\\+json["'][^>]*>([\\s\\S]*?)<\\/script>/gi)){try{p=flatten(JSON.parse(m[1].replace(/&quot;/g,'"'))).find(x=>x['@type']==='Product'||(Array.isArray(x['@type'])&&x['@type'].includes('Product')));if(p)break}catch{}}
+  for(const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)){try{p=flatten(JSON.parse(m[1].replace(/&quot;/g,'"'))).find(x=>x['@type']==='Product'||(Array.isArray(x['@type'])&&x['@type'].includes('Product')));if(p)break}catch{}}
   const name=String(p?.name||meta(html,'og:title')).trim(),description=String(p?.description||meta(html,'og:description')||name).trim();
   const offer=Array.isArray(p?.offers)?p.offers[0]:p?.offers, availability=String(offer?.availability||'').toLowerCase();
   if(availability&&!availability.endsWith('instock'))return send(res,422,{error:'This product is not listed as in stock'});
-  const price=Number(String(offer?.price||offer?.lowPrice||html.match(/"price"\\s*:\\s*"?([0-9,.]+)"?/)?.[1]||'').replace(/,/g,''));
+  const price=Number(String(offer?.price||offer?.lowPrice||html.match(/"price"\s*:\s*"?([0-9,.]+)"?/)?.[1]||'').replace(/,/g,''));
   const categoryText=String(p?.category||'').toLowerCase(), titleText=name.toLowerCase();
   if(/food|grocery|rice|beans|noodles|beverage|snack|meat|fish|vegetable|fruit/.test(categoryText+' '+titleText))return send(res,422,{error:'Groceries and food products are excluded'});
   if(!/tv|television|home theatre|soundbar|speaker|audio|phone|iphone|tablet|laptop|computer|fridge|refrigerator|freezer|air conditioner|microwave|blender|kettle|cooker|toaster|washing machine|generator|inverter|power station|fan|iron|vacuum|water dispenser|kitchen|cookware|electronics|camera|router|monitor|printer|accessor|headphone|earbud|smart watch|lighting|furniture/.test(categoryText+' '+titleText))return send(res,422,{error:'Product is outside the VISBUY electronics and appliances catalogue'});
   const rawImgs=Array.isArray(p?.image)?p.image:[p?.image||meta(html,'og:image')];
-  const candidates=[...rawImgs.flatMap((x:any)=>typeof x==='string'?[x]:x&&typeof x==='object'?[x.contentUrl,x.url,x.thumbnailUrl].flat().filter(Boolean):[]),meta(html,'og:image'),...[...html.matchAll(/https?:\\?\\?\\/[^"'\\s<>]+/gi)].map(x=>x[0].replace(/\\\\\\//g,'/'))];
-  const gallery=[...new Set(candidates.filter((x:any)=>typeof x==='string'&&x.startsWith('https://')&&/jumia\\.is/i.test(x)))].slice(0,6);
+  const candidates=[...rawImgs.flatMap((x:any)=>typeof x==='string'?[x]:x&&typeof x==='object'?[x.contentUrl,x.url,x.thumbnailUrl].flat().filter(Boolean):[]),meta(html,'og:image'),...[...html.matchAll(/https?:\?\?\/[^"'\s<>]+/gi)].map(x=>x[0].replace(/\\\//g,'/'))];
+  const gallery=[...new Set(candidates.filter((x:any)=>typeof x==='string'&&x.startsWith('https://')&&/jumia\.is/i.test(x)))].slice(0,6);
   if(!name||!price||!gallery.length)return send(res,422,{error:'Public product page did not expose a usable title, price and gallery image'});
   const {R2_ACCOUNT_ID,R2_BUCKET_NAME,R2_ACCESS_KEY_ID,R2_SECRET_ACCESS_KEY,R2_PUBLIC_URL,R2_ENDPOINT}=process.env;
   if(!R2_ACCOUNT_ID||!R2_BUCKET_NAME||!R2_ACCESS_KEY_ID||!R2_SECRET_ACCESS_KEY||!R2_PUBLIC_URL)return send(res,503,{error:'Cloudflare R2 is not configured'});
   const s3=new S3Client({region:'auto',endpoint:R2_ENDPOINT||'https://'+R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:R2_ACCESS_KEY_ID,secretAccessKey:R2_SECRET_ACCESS_KEY}});
-  const stored=(await Promise.all(gallery.map(async(src:string)=>{try{const r=await fetch(src,{headers:{'User-Agent':'Mozilla/5.0'},signal:AbortSignal.timeout(10000)});const host=new URL(r.url).hostname,type=(r.headers.get('content-type')||'').split(';')[0].toLowerCase();if(!r.ok||!host.endsWith('jumia.is')||!['image/jpeg','image/png','image/webp','image/avif'].includes(type))return null;const bytes=Buffer.from(await r.arrayBuffer());if(!bytes.length||bytes.length>8*1024*1024)return null;const ext=type.split('/')[1],key='catalog/jumia-'+crypto.createHash('sha1').update(src).digest('hex')+'.'+ext;await s3.send(new PutObjectCommand({Bucket:R2_BUCKET_NAME,Key:key,Body:bytes,ContentType:type}));return R2_PUBLIC_URL.replace(/\\/+$/,'')+'/'+key}catch{return null}}))).filter(Boolean) as string[];
+  const stored=(await Promise.all(gallery.map(async(src:string)=>{try{const r=await fetch(src,{headers:{'User-Agent':'Mozilla/5.0'},signal:AbortSignal.timeout(10000)});const host=new URL(r.url).hostname,type=(r.headers.get('content-type')||'').split(';')[0].toLowerCase();if(!r.ok||!host.endsWith('jumia.is')||!['image/jpeg','image/png','image/webp','image/avif'].includes(type))return null;const bytes=Buffer.from(await r.arrayBuffer());if(!bytes.length||bytes.length>8*1024*1024)return null;const ext=type.split('/')[1],key='catalog/jumia-'+crypto.createHash('sha1').update(src).digest('hex')+'.'+ext;await s3.send(new PutObjectCommand({Bucket:R2_BUCKET_NAME,Key:key,Body:bytes,ContentType:type}));return R2_PUBLIC_URL.replace(/\/+$/,'')+'/'+key}catch{return null}}))).filter(Boolean) as string[];
   if(!stored.length)return send(res,502,{error:'Could not copy any supplier images to Cloudflare R2'});
   let category='Electronics & Audio';if(/phone|iphone|tablet/.test(titleText))category='Phones & Tablets';else if(/laptop|computer/.test(titleText))category='Computers & Laptops';else if(/fridge|refrigerator|freezer|washing machine|microwave|blender|air conditioner|kitchen|cooker/.test(titleText))category='Home Appliances';
   const markup=price<=50000?7000:price<=99999?9000:price<=200000?15000:price<300000?Math.round(25000+(price-200001)/99998*5000):price<=500000?Math.round(50000+(price-300000)/200000*10000):price<=1000000?100000:Math.round(price*.20);

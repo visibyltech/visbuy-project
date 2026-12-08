@@ -57,7 +57,7 @@ export const CheckoutView: React.FC = () => {
   const [deliveryMethod, setDeliveryMethod] = useState<'DOORSTEP_EXPRESS' | 'HUB_PICKUP'>('DOORSTEP_EXPRESS');
 
   // Payment gateway
-  const paymentGateway = checkoutMethod === 'flutterwave' ? 'Flutterwave' : 'Paystack';
+  const paymentGateway = checkoutMethod === 'bankTransfer' ? 'Direct Bank Transfer' : checkoutMethod === 'flutterwave' ? 'Flutterwave' : 'Paystack';
 
   // Apply rewards credit checkbox
   const [applyRewards, setApplyRewards] = useState(false);
@@ -425,10 +425,10 @@ export const CheckoutView: React.FC = () => {
           {/* STEP 4: PAYMENT GATEWAY */}
           <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 space-y-3">
             <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-full bg-[#0047FF] text-white flex items-center justify-center font-bold text-xs">4</div><div><h3 className="text-base font-bold text-slate-900 font-display">Payment method</h3><p className="text-xs text-slate-500">Choose Paystack or Flutterwave for secure online payment.</p></div></div>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setCheckoutMethod('paystack')} className={`rounded-xl border p-3 text-sm font-bold text-left ${checkoutMethod === 'paystack' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF]' : 'border-slate-200 text-slate-700'}`}>Paystack <span className="block text-[11px] font-normal mt-1">Secure online payment</span></button>
-              <button type="button" onClick={() => setCheckoutMethod('flutterwave')} className={`rounded-xl border p-3 text-sm font-bold text-left ${checkoutMethod === 'flutterwave' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF]' : 'border-slate-200 text-slate-700'}`}>Flutterwave <span className="block text-[11px] font-normal mt-1">Secure online payment</span></button>
-              <button type="button" disabled={currentCountry.code !== 'NG' || selectedPaymentMode !== 'payNow'} onClick={() => setCheckoutMethod('bankTransfer')} className={`rounded-xl border p-3 text-sm font-bold text-left ${checkoutMethod === 'bankTransfer' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF]' : 'border-slate-200 text-slate-700'} ${currentCountry.code !== 'NG' || selectedPaymentMode !== 'payNow' ? 'opacity-40' : ''}`}>Direct Bank Transfer <span className="block text-[11px] font-normal mt-1">Nigeria only</span></button>
+            <div className="grid grid-cols-3 gap-2">
+              <button type="button" onClick={() => setCheckoutMethod('paystack')} aria-pressed={checkoutMethod === 'paystack'} className={`min-w-0 rounded-xl border p-2 sm:p-3 text-xs sm:text-sm font-bold text-center transition-colors ${checkoutMethod === 'paystack' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF] ring-1 ring-[#0047FF]' : 'border-slate-200 text-slate-700 hover:border-blue-300'}`}>Paystack <span className="block text-[10px] sm:text-[11px] font-normal mt-1">Online payment</span></button>
+              <button type="button" onClick={() => setCheckoutMethod('flutterwave')} aria-pressed={checkoutMethod === 'flutterwave'} className={`min-w-0 rounded-xl border p-2 sm:p-3 text-xs sm:text-sm font-bold text-center transition-colors ${checkoutMethod === 'flutterwave' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF] ring-1 ring-[#0047FF]' : 'border-slate-200 text-slate-700 hover:border-blue-300'}`}>Flutterwave <span className="block text-[10px] sm:text-[11px] font-normal mt-1">Online payment</span></button>
+              <button type="button" disabled={currentCountry.code !== 'NG' || selectedPaymentMode !== 'payNow'} onClick={() => setCheckoutMethod('bankTransfer')} aria-pressed={checkoutMethod === 'bankTransfer'} className={`min-w-0 rounded-xl border p-2 sm:p-3 text-xs sm:text-sm font-bold text-center transition-colors ${checkoutMethod === 'bankTransfer' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF] ring-1 ring-[#0047FF]' : 'border-slate-200 text-slate-700 hover:border-blue-300'} ${currentCountry.code !== 'NG' || selectedPaymentMode !== 'payNow' ? 'opacity-40 cursor-not-allowed' : ''}`}>Bank Transfer <span className="block text-[10px] sm:text-[11px] font-normal mt-1">Nigeria only</span></button>
             </div>
             {checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' && (
               <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 space-y-3">

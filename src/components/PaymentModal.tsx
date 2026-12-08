@@ -22,7 +22,7 @@ export const PaymentModal: React.FC = () => {
     const user = auth.currentUser;
     if (!user) { setError('Please sign in before making payment.'); return; }
     const email = user.email;
-    if (!email) { setError('Your account needs a verified email address for ${gateway} checkout.'); return; }
+    if (!email) { setError('Your account needs an email address for ${gateway} checkout.'); return; }
     // Open a blank tab synchronously from the user's tap so mobile popup blockers allow the later Paystack redirect.
     const popup = window.open('about:blank', `visbuy-${gatewayPath}-checkout`, 'popup,width=520,height=760');
     checkoutPopup.current = popup;
@@ -95,7 +95,7 @@ export const PaymentModal: React.FC = () => {
         <div className="p-6 space-y-5">
           <div className="rounded-xl border border-slate-200 p-4 space-y-2">
             <div className="font-semibold text-slate-900">Secure payment through {gateway}</div>
-            <p className="text-sm text-slate-600">VISBUY opens ${gateway}'s secure hosted checkout. Enter payment details only on Paystack, never on this website.</p>
+            <p className="text-sm text-slate-600">VISBUY opens {gateway}'s secure hosted checkout. Enter payment details only on {gateway}, never on this website.</p>
           </div>
           {error && <div className="rounded-lg bg-red-50 text-red-700 text-sm p-3">{error}</div>}
           {!reference ? (
@@ -104,7 +104,7 @@ export const PaymentModal: React.FC = () => {
             </button>
           ) : (
             <div className="space-y-3">
-              <button onClick={() => window.open(authorizationUrl, 'visbuy-paystack-checkout', 'popup,width=520,height=760')} className="w-full py-3 bg-slate-100 text-slate-800 rounded-xl font-semibold flex justify-center items-center gap-2"><ExternalLink className="w-4 h-4"/>Open {gateway} Checkout</button>
+              <button onClick={() => (checkoutPopup.current = window.open(authorizationUrl, `visbuy-${gatewayPath}-checkout`, 'popup,width=520,height=760'))} className="w-full py-3 bg-slate-100 text-slate-800 rounded-xl font-semibold flex justify-center items-center gap-2"><ExternalLink className="w-4 h-4"/>Open {gateway} Checkout</button>
               <button onClick={verifyPayment} disabled={isProcessing} className="w-full py-3.5 bg-[#0047FF] text-white rounded-xl font-semibold flex justify-center items-center gap-2 disabled:opacity-60">{isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : 'I have paid — verify payment'}</button>
               <p className="text-xs text-slate-500 text-center">Do not close this window. Return here after completing payment and tap verify.</p>
             </div>

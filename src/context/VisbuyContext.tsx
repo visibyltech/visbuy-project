@@ -535,6 +535,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return {
             ...plan,
             totalDepositedUSD: newTotal,
+            nextDepositDue: isComplete ? 'Completed' : plan.frequency === 'daily' ? 'Tomorrow' : plan.frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
             status: newStatus,
             deposits: [
               ...plan.deposits,

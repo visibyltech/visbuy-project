@@ -43,7 +43,7 @@ export const SupportView: React.FC = () => {
     },
     {
       q: 'How does Pay Small Small work?',
-      a: 'When you start a Pay Small Small plan with an initial 30% deposit, the item is physically reserved in the VISBUY warehouse and its price is locked in local currency. Even if currency exchange rates shift or retail prices rise, you only pay the original locked balance.',
+      a: 'Start with a daily contribution from ₦1,000 through Paystack and keep contributing until the product is fully paid. VISBUY will contact you to confirm the available delivery arrangement after completion.',
     },
     {
       q: 'How and when can I withdraw my VISBUY Rewards?',

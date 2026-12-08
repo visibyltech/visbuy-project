@@ -105,7 +105,7 @@ interface VisbuyContextType {
     title: string;
     amountUSD: number;
     paymentModeLabel: string;
-    paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; stateOrRegion?: string; osusuGroupId?: string; osusuPosition?: number };
+    paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; stateOrRegion?: string; osusuGroupId?: string; osusuPosition?: number; gateway?: 'paystack' | 'flutterwave' };
     onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   };
   openPaymentModal: (title: string, amountUSD: number, label: string, onSuccess: (payment: { reference: string; amountNgn: number }) => void, paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; stateOrRegion?: string; osusuGroupId?: string; osusuPosition?: number }) => void;
@@ -297,7 +297,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     title: string;
     amountUSD: number;
     paymentModeLabel: string;
-    paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; osusuGroupId?: string; osusuPosition?: number };
+    paymentContext?: { cartItems?: Array<{ productId: string; quantity: number }>; countryCode: string; deliveryMethod?: string; paymentMode: string; osusuGroupId?: string; osusuPosition?: number; gateway?: 'paystack' | 'flutterwave' };
     onSuccess: (payment: { reference: string; amountNgn: number }) => void;
   }>({
     isOpen: false,

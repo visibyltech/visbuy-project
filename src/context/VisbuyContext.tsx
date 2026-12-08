@@ -728,7 +728,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const placeOrder = (orderData: Partial<Order>): Order => {
     const orderNumber = `VB-${Math.floor(100000 + Math.random() * 900000)}-${currentCountry.code}`;
     const newOrder: Order = {
-      id: `ord-${Date.now()}`,
+      id: orderData.id || `ord-${Date.now()}`,
       orderNumber,
       date: 'Today',
       customer: orderData.customer || {
@@ -749,6 +749,8 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       paymentMethod: orderData.paymentMethod || 'Paystack Direct Card',
       paymentReference: orderData.paymentReference,
       paymentAmountKobo: orderData.paymentAmountKobo,
+      receiptUrl: orderData.receiptUrl,
+      receiptStatus: orderData.receiptStatus,
       paymentStatus: orderData.paymentStatus || 'PENDING',
       deliveryMethod: orderData.deliveryMethod || 'DOORSTEP_EXPRESS',
       deliveryStatus: 'ORDER_CONFIRMED',
@@ -763,7 +765,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     // Calculate rewards earned (2.5% cashback on completed checkout)
-    const rewardsEarnedUSD = Number(((newOrder.subtotalUSD * 2.5) / 100).toFixed(2));
+    const rewardsEarnedUSD = newOrder.paymentStatus === 'PAID' ? Number(((newOrder.subtotalUSD * 2.5) / 100).toFixed(2)) : 0;
     if (rewardsEarnedUSD > 0) {
       setRewardsWallet((prev) => ({
         ...prev,
@@ -791,8 +793,10 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     clearCart();
 
     addNotification(
-      'Order Confirmed! 📦',
-      `Order #${orderNumber} placed successfully. Tracking number ${newOrder.trackingNumber} issued. You earned ${formatPrice(rewardsEarnedUSD)} in VISBUY Rewards!`,
+      newOrder.paymentStatus === 'PENDING' ? 'Order received · payment pending' : 'Order Confirmed! 📦',
+      newOrder.paymentStatus === 'PENDING'
+        ? `Order #${orderNumber} was received. Your bank transfer receipt is awaiting manual verification.`
+        : `Order #${orderNumber} placed successfully. Tracking number ${newOrder.trackingNumber} issued. You earned ${formatPrice(rewardsEarnedUSD)} in VISBUY Rewards!`,
       'order'
     );
 

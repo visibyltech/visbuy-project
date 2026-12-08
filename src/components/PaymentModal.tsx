@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { auth } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
@@ -6,6 +6,9 @@ import { X, ShieldCheck, CreditCard, Loader2, ArrowRight, ExternalLink } from 'l
 
 export const PaymentModal: React.FC = () => {
   const { paymentModal, closePaymentModal, currentCountry, formatPrice } = useVisbuy();
+  const checkoutPopup = useRef<Window | null>(null);
+  const gateway = paymentModal.paymentContext?.gateway === 'flutterwave' ? 'Flutterwave' : 'Paystack';
+  const gatewayPath = gateway.toLowerCase();
   const [isProcessing, setIsProcessing] = useState(false);
   const [authorizationUrl, setAuthorizationUrl] = useState('');
   const [reference, setReference] = useState('');
@@ -19,13 +22,14 @@ export const PaymentModal: React.FC = () => {
     const user = auth.currentUser;
     if (!user) { setError('Please sign in before making payment.'); return; }
     const email = user.email;
-    if (!email) { setError('Your account needs a verified email address for Paystack checkout.'); return; }
+    if (!email) { setError('Your account needs a verified email address for ${gateway} checkout.'); return; }
     // Open a blank tab synchronously from the user's tap so mobile popup blockers allow the later Paystack redirect.
-    const popup = window.open('about:blank', 'visbuy-paystack-checkout', 'popup,width=520,height=760');
+    const popup = window.open('about:blank', `visbuy-${gatewayPath}-checkout`, 'popup,width=520,height=760');
+    checkoutPopup.current = popup;
     setIsProcessing(true);
     try {
       const token = await user.getIdToken();
-      const response = await fetch('/api/payments/paystack/initialize', {
+      const response = await fetch(`/api/payments/${gatewayPath}/initialize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ amountNgn: Math.round(paymentModal.amountUSD * nigeriaExchangeRate), email, paymentContext: paymentModal.paymentContext }),
@@ -33,13 +37,13 @@ export const PaymentModal: React.FC = () => {
       const responseText = await response.text();
       let result: any;
       try { result = JSON.parse(responseText); } catch {
-        throw new Error(`Paystack endpoint returned HTTP ${response.status} without JSON: ${responseText.slice(0, 180).replace(/<[^>]*>/g, ' ').trim() || 'The payment route is unavailable.'}`);
+        throw new Error(`${gateway} endpoint returned HTTP ${response.status} without JSON: ${responseText.slice(0, 180).replace(/<[^>]*>/g, ' ').trim() || 'The payment route is unavailable.'}`);
       }
-      if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || 'Paystack could not start this payment.');
+      if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || '${gateway} could not start this payment.');
       setAuthorizationUrl(result.authorizationUrl);
       setReference(result.reference);
       if (popup) popup.location.href = result.authorizationUrl;
-      else setError('Your browser blocked the Paystack tab. Tap Open Paystack Checkout below to continue.');
+      else setError('Your browser blocked the payment tab. Tap Open checkout below to continue.');
     } catch (e) {
       if (popup && !popup.closed) popup.close();
       setError(e instanceof Error ? e.message : 'Payment initialization failed.');
@@ -50,21 +54,26 @@ export const PaymentModal: React.FC = () => {
 
   const verifyPayment = async () => {
     const user = auth.currentUser;
+    let transactionId = '';
+    if (gateway === 'Flutterwave') {
+      try { transactionId = new URL(checkoutPopup.current?.location.href || '').searchParams.get('transaction_id') || ''; } catch { transactionId = ''; }
+      if (!transactionId) { setError('Return to this page after Flutterwave redirects the checkout tab back. Then tap verify again.'); return; }
+    }
     if (!user || !reference) return;
     setIsProcessing(true); setError('');
     try {
       const token = await user.getIdToken();
-      const response = await fetch('/api/payments/paystack/verify', {
+      const response = await fetch(`/api/payments/${gatewayPath}/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ reference }),
+        body: JSON.stringify({ reference, ...(gateway === 'Flutterwave' ? { transactionId } : {}) }),
       });
       const responseText = await response.text();
       let result: any;
       try { result = JSON.parse(responseText); } catch {
-        throw new Error(`Paystack verification returned HTTP ${response.status} without JSON: ${responseText.slice(0, 180).replace(/<[^>]*>/g, ' ').trim() || 'The verification route is unavailable.'}`);
+        throw new Error(`${gateway} verification returned HTTP ${response.status} without JSON: ${responseText.slice(0, 180).replace(/<[^>]*>/g, ' ').trim() || 'The verification route is unavailable.'}`);
       }
-      if (!response.ok || !result.success) throw new Error(result.error || 'Paystack has not confirmed this payment yet.');
+      if (!response.ok || !result.success) throw new Error(result.error || '${gateway} has not confirmed this payment yet.');
       paymentModal.onSuccess({ reference, amountNgn: Number(result.amountNgn) });
       closePaymentModal();
     } catch (e) {
@@ -81,27 +90,27 @@ export const PaymentModal: React.FC = () => {
         </div>
         <div className="bg-blue-50 px-6 py-4 border-b border-blue-100 flex justify-between items-center">
           <div><div className="text-xs text-slate-500">Total payable (NGN charge)</div><div className="text-2xl font-extrabold text-[#0047FF]">{formattedAmount}</div></div>
-          <span className="text-xs font-semibold text-slate-500">Paystack</span>
+          <span className="text-xs font-semibold text-slate-500">{gateway}</span>
         </div>
         <div className="p-6 space-y-5">
           <div className="rounded-xl border border-slate-200 p-4 space-y-2">
-            <div className="font-semibold text-slate-900">Secure payment through Paystack</div>
-            <p className="text-sm text-slate-600">VISBUY opens Paystack's secure hosted checkout. Enter payment details only on Paystack, never on this website.</p>
+            <div className="font-semibold text-slate-900">Secure payment through {gateway}</div>
+            <p className="text-sm text-slate-600">VISBUY opens ${gateway}'s secure hosted checkout. Enter payment details only on Paystack, never on this website.</p>
           </div>
           {error && <div className="rounded-lg bg-red-50 text-red-700 text-sm p-3">{error}</div>}
           {!reference ? (
             <button onClick={initializePayment} disabled={isProcessing} className="w-full py-3.5 px-4 bg-[#0047FF] text-white font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-50">
-              {isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : <><span>Continue to Paystack</span><ArrowRight className="w-4 h-4"/></>}
+              {isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : <><span>Continue to {gateway}</span><ArrowRight className="w-4 h-4"/></>}
             </button>
           ) : (
             <div className="space-y-3">
-              <button onClick={() => window.open(authorizationUrl, 'visbuy-paystack-checkout', 'popup,width=520,height=760')} className="w-full py-3 bg-slate-100 text-slate-800 rounded-xl font-semibold flex justify-center items-center gap-2"><ExternalLink className="w-4 h-4"/>Open Paystack Checkout</button>
+              <button onClick={() => window.open(authorizationUrl, 'visbuy-paystack-checkout', 'popup,width=520,height=760')} className="w-full py-3 bg-slate-100 text-slate-800 rounded-xl font-semibold flex justify-center items-center gap-2"><ExternalLink className="w-4 h-4"/>Open {gateway} Checkout</button>
               <button onClick={verifyPayment} disabled={isProcessing} className="w-full py-3.5 bg-[#0047FF] text-white rounded-xl font-semibold flex justify-center items-center gap-2 disabled:opacity-60">{isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : 'I have paid — verify payment'}</button>
               <p className="text-xs text-slate-500 text-center">Do not close this window. Return here after completing payment and tap verify.</p>
             </div>
           )}
           {currentCountry.code !== 'NG' && <p className="text-xs text-amber-700">Your card will be charged in Nigerian Naira. International card acceptance depends on VISBUY’s Paystack account approval and supported business category.</p>}
-          <div className="flex justify-center items-center gap-2 text-xs text-slate-400"><ShieldCheck className="w-4 h-4 text-emerald-600"/>Payment confirmation is checked directly with Paystack.</div>
+          <div className="flex justify-center items-center gap-2 text-xs text-slate-400"><ShieldCheck className="w-4 h-4 text-emerald-600"/>Payment confirmation is checked directly with {gateway}.</div>
         </div>
       </div>
     </div>

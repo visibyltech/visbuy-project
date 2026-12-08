@@ -431,7 +431,7 @@ export const CheckoutView: React.FC = () => {
                 <span className="font-mono text-slate-900">{formatPrice(cartTotalUSD)}</span>
               </div>
               <div className="flex justify-between">
-                <span>Shipping ({deliveryMethod === 'HUB_PICKUP' ? 'Hub Pickup' : 'Express Doorstep'}):</span>
+                <span>Shipping (VISBUY Delivery):</span>
                 <span className="font-mono text-slate-900">{formatPrice(shippingCostUSD)}</span>
               </div>
               <div className="flex justify-between">
@@ -458,7 +458,7 @@ export const CheckoutView: React.FC = () => {
               className="w-full py-3.5 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />
-              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')}` : selectedPaymentMode === 'bnpl' ? `Pay Initial Instalment · ${formatPrice(totalPayableUSD / (bnplMonths + 1))}` : `Pay ${formatPrice(totalPayableUSD)}`}</span>
+              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')}` : selectedPaymentMode === 'bnpl' ? 'Continue to Credably assessment' : `Pay ${formatPrice(totalPayableUSD)}`}</span>
             </button>
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">

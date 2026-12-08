@@ -119,7 +119,7 @@ export const OrderSuccessView: React.FC = () => {
         <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-100 flex items-center gap-3 text-xs text-emerald-900">
           <MessageSquare className="w-5 h-5 text-emerald-600 shrink-0" />
           <div>
-            <strong>WhatsApp & SMS Updates Active:</strong> Live delivery dispatch alerts and PIN code for doorstep receipt have been scheduled to {lastPlacedOrder.customer.phone}.
+            <strong>Delivery coordination:</strong> VISBUY will contact you with the available delivery arrangement. Your contact number is {lastPlacedOrder.customer.phone}.
           </div>
         </div>
       </div>
@@ -153,7 +153,7 @@ export const OrderSuccessView: React.FC = () => {
             <p className="mt-0.5">
               Method: {lastPlacedOrder.paymentMethod} <br />
               Status: <span className="text-emerald-700 font-bold">VERIFIED & ESCROWED</span> <br />
-              Delivery: {lastPlacedOrder.deliveryMethod === 'HUB_PICKUP' ? 'Hub Pickup' : 'Express Doorstep'}
+              Delivery: {lastPlacedOrder.deliveryMethod === 'HUB_PICKUP' ? 'Hub Pickup' : 'VISBUY Delivery Coordination'}
             </p>
           </div>
         </div>

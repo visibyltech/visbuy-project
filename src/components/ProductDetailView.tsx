@@ -48,8 +48,6 @@ export const ProductDetailView: React.FC = () => {
   const [saveFrequency, setSaveFrequency] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [saveAmountNgn, setSaveAmountNgn] = useState('1000');
 
-  // Credably makes the financing decision at checkout; VISBUY does not collect a BNPL down payment.
-  const firstDailyContributionUSD = Math.min(selectedProduct.basePriceUSD, 1000 / currentCountry.exchangeRateToUSD);
 
   // Osusu states
   const productOsusuGroups = osusuGroups.filter((g) => g.productId === selectedProduct.id);

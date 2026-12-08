@@ -77,7 +77,7 @@ export async function importOne(req:any,res:any){
  if(req.method!=='POST')return send(res,405,{error:'Method not allowed'});
  try{
   await adminEmail(req);
-  const token=String(req.headers.authorization||'').replace(/^Bearer\\s+/i,'').trim();
+  const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
   const raw=String(req.body?.url||'');let u:URL;try{u=new URL(raw)}catch{return send(res,400,{error:'Enter a valid Jumia Nigeria product URL'})}
   if(u.protocol!=='https:'||!['jumia.com.ng','www.jumia.com.ng'].includes(u.hostname))return send(res,400,{error:'Only public Jumia Nigeria product URLs are supported'});
   u.search=''; u.hash='';

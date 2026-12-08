@@ -1,6 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { handleExpressRequest } from '../../api-handler';
+import app from '../../server';
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  return handleExpressRequest(req, res);
-}
+// Explicit Vercel route for this Jumia operation; use the same Express app as the catch-all API.
+export default app;

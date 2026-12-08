@@ -90,14 +90,14 @@ export const AdminDashboardView: React.FC = () => {
   const [deliveryFeeNgn, setDeliveryFeeNgn] = useState(9000);
   const [deliveryFeeSaving, setDeliveryFeeSaving] = useState(false);
   useEffect(() => onSnapshot(doc(db, 'platformSettings', 'delivery'), (snapshot) => {
-    setDeliveryFeeNgn(Math.max(0, Number(snapshot.data()?.nigeriaDoorstepFeeNgn ?? 9000)));
+    setDeliveryFeeNgn(Math.max(0, Number(snapshot.data()?.nigeriaDeliveryFeeNgn ?? 9000)));
   }, (error) => console.error('VISBUY delivery settings sync failed:', error)), []);
   const saveDeliveryFee = async () => {
     if (!isSuperAdmin) return;
     if (!Number.isFinite(deliveryFeeNgn) || deliveryFeeNgn < 0) { window.alert('Enter a valid delivery price.'); return; }
     setDeliveryFeeSaving(true);
     try {
-      await setDoc(doc(db, 'platformSettings', 'delivery'), { nigeriaDoorstepFeeNgn: Math.round(deliveryFeeNgn), updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.uid || '' }, { merge: true });
+      await setDoc(doc(db, 'platformSettings', 'delivery'), { nigeriaDeliveryFeeNgn: Math.round(deliveryFeeNgn), updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.uid || '' }, { merge: true });
       window.alert('VISBUY delivery price updated. Checkout and Paystack validation will use this amount.');
     } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not save delivery price.'); }
     finally { setDeliveryFeeSaving(false); }

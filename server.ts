@@ -895,6 +895,17 @@ function readPaystackReference(reference: string) {
 
 // Paystack: initialize using server-calculated NGN amount and verify against a signed reference.
 // Paystack webhook: verify the exact raw payload, then independently verify the transaction with Paystack.
+app.get('/api/admin/payment-records', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!await isAuthorizedAdminRequest(req)) return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const snapshot = await db.collection('paymentVerifications').orderBy('verifiedAt', 'desc').limit(500).get();
+    return res.json({ payments: snapshot.docs.map((item) => ({ id: item.id, ...item.data() })) });
+  } catch (error) {
+    return res.status(500).json({ error: error instanceof Error ? error.message : 'Could not load payment records.' });
+  }
+});
+
 app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   const signature = String(req.headers['x-paystack-signature'] || '');

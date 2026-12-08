@@ -233,7 +233,7 @@ export const AdminDashboardView: React.FC = () => {
     const onVisible = () => { if (document.visibilityState === 'visible') syncCheckpoint(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, []);
+  }, [adminAccess]);
 
   const removeSeededDemoProducts = async () => {
     const demoIds = new Set([

@@ -36,22 +36,23 @@ export const SaveToBuyView: React.FC = () => {
     setCatalogProducts(products);
     setSelectedProductId((current) => current || products.find((product) => product.paymentOptions?.saveToBuy)?.id || '');
   }, (error) => console.error('VISBUY Save to Buy catalog sync failed:', error)), []);
-  const [depositPct, setDepositPct] = useState(30);
-  const [frequency, setFrequency] = useState<'weekly' | 'monthly'>('monthly');
+  const frequency = 'daily' as const;
+  const firstDailyAmountUSD = 1000 / currentCountry.exchangeRateToUSD;
 
   const handleStartPlan = (e: React.FormEvent) => {
     e.preventDefault();
     const product = catalogProducts.find((item) => item.id === selectedProductId && item.paymentOptions?.saveToBuy);
     if (!product) { window.alert('There are no live products available for Save to Buy yet. Import or publish products first.'); return; }
-    const initialDepositUSD = (product.basePriceUSD * depositPct) / 100;
+    const initialDepositUSD = Math.min(product.basePriceUSD, firstDailyAmountUSD);
     openPaymentModal(
-      `Save to Buy Initial Deposit: ${product.name}`,
+      `Pay Small Small: ${product.name}`,
       initialDepositUSD,
-      `Save to Buy ${depositPct}% Initial Deposit`,
+      `Pay Small Small · first daily contribution`,
       () => {
         createSaveToBuyPlan(product, initialDepositUSD, frequency);
         setIsNewPlanModalOpen(false);
-      }
+      },
+      { cartItems: [{ productId: product.id, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy' }
     );
   };
 
@@ -66,12 +67,12 @@ export const SaveToBuyView: React.FC = () => {
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight font-display text-balance">
-            Save to Buy: Lock Today’s Price with 30% Deposit.
+            Pay Small Small: Get What You Need, One Daily Contribution at a Time.
           </h1>
 
           <p className="text-sm sm:text-base text-emerald-100 leading-relaxed">
             Protect your dream appliances and tech against inflation and currency devaluation.
-            Start with as low as 30% down payment, contribute at your own pace, and receive verified brand-new doorstep delivery upon final payment.
+            Start with as little as ₦1,000 daily and keep contributing until your product is fully paid.
           </p>
 
           <div className="flex flex-wrap gap-3 pt-2">
@@ -80,7 +81,7 @@ export const SaveToBuyView: React.FC = () => {
               className="px-5 py-3 bg-white text-emerald-900 rounded-xl text-xs font-bold transition-all shadow-md hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Start a New Save to Buy Target</span>
+              <span>Start Pay Small Small</span>
             </button>
           </div>
         </div>
@@ -92,9 +93,9 @@ export const SaveToBuyView: React.FC = () => {
           <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-sm">
             01
           </div>
-          <h3 className="text-base font-bold text-slate-900 font-display">Deposit 30% to Lock</h3>
+          <h3 className="text-base font-bold text-slate-900 font-display">Start with ₦1,000 daily</h3>
           <p className="text-xs text-slate-600 leading-relaxed">
-            Your item is physically reserved in the VISBUY warehouse at today's locked price. No price hikes, no matter how much the currency fluctuates.
+            Start your plan with a daily contribution from ₦1,000. Your product is arranged after the full balance is paid.
           </p>
         </div>
 
@@ -104,7 +105,7 @@ export const SaveToBuyView: React.FC = () => {
           </div>
           <h3 className="text-base font-bold text-slate-900 font-display">Contribute Flexibly</h3>
           <p className="text-xs text-slate-600 leading-relaxed">
-            Pay weekly or monthly via Card, Bank Transfer, or Mobile Money (M-Pesa, MTN MoMo, Wave). View real-time ledger progress anytime.
+            Make daily contributions through Paystack and track your progress as you go.
           </p>
         </div>
 
@@ -123,7 +124,7 @@ export const SaveToBuyView: React.FC = () => {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-bold text-slate-900 font-display">Your Active Save to Buy Vaults</h2>
+            <h2 className="text-xl font-bold text-slate-900 font-display">Your Pay Small Small Plans</h2>
             <p className="text-xs text-slate-500">Live progress tracking and installment top-ups</p>
           </div>
           <button
@@ -184,7 +185,7 @@ export const SaveToBuyView: React.FC = () => {
                       />
                     </div>
                     <div className="flex justify-between text-[11px] text-slate-400">
-                      <span>Initial 30% Deposit Paid</span>
+                      <span>First Daily Contribution Paid</span>
                       <span>Remaining: {formatPrice(remainingUSD)}</span>
                     </div>
                   </div>
@@ -225,17 +226,18 @@ export const SaveToBuyView: React.FC = () => {
                   ) : (
                     <button
                       onClick={() => {
-                        const depositAmountUSD = Math.min(remainingUSD, plan.totalAmountUSD * 0.2);
+                        const depositAmountUSD = Math.min(remainingUSD, firstDailyAmountUSD);
                         openPaymentModal(
-                          `Save to Buy Deposit: ${plan.productName}`,
+                          `Pay Small Small contribution: ${plan.productName}`,
                           depositAmountUSD,
-                          `Save to Buy Installment Deposit (${formatPrice(depositAmountUSD)})`,
-                          () => makeSaveDeposit(plan.id, depositAmountUSD)
+                          `Pay Small Small daily contribution (${formatPrice(depositAmountUSD)})`,
+                          () => makeSaveDeposit(plan.id, depositAmountUSD),
+                          { cartItems: [{ productId: plan.productId, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy' }
                         );
                       }}
                       className="py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-all shadow-xs cursor-pointer"
                     >
-                      Deposit Next Installment
+                      Pay Today’s Contribution
                     </button>
                   )}
                 </div>
@@ -250,7 +252,7 @@ export const SaveToBuyView: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900 font-display">Start a New Save to Buy Plan</h3>
+              <h3 className="text-base font-bold text-slate-900 font-display">Start a Pay Small Small Plan</h3>
               <button
                 onClick={() => setIsNewPlanModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 text-sm font-bold"
@@ -277,34 +279,12 @@ export const SaveToBuyView: React.FC = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Initial Deposit %</label>
-                  <select
-                    value={depositPct}
-                    onChange={(e) => setDepositPct(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
-                  >
-                    <option value={30}>30% Minimum (Recommended)</option>
-                    <option value={40}>40%</option>
-                    <option value={50}>50% Half Down</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Frequency</label>
-                  <select
-                    value={frequency}
-                    onChange={(e) => setFrequency(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
-                  >
-                    <option value="monthly">Monthly</option>
-                    <option value="weekly">Weekly</option>
-                  </select>
-                </div>
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-emerald-900">
+                <div className="font-semibold">Daily contribution</div>
+                <p className="mt-1">Start with ₦{Math.round(firstDailyAmountUSD * currentCountry.exchangeRateToUSD).toLocaleString('en-NG')} today, then continue daily at your pace.</p>
               </div>
-
               <div className="p-3 bg-emerald-50 rounded-xl text-[11px] text-emerald-900 space-y-1">
-                <div>Once initial deposit is confirmed, product inventory is locked and reserved for you.</div>
+                <div>Once your first contribution is confirmed, your daily Pay Small Small plan begins.</div>
                 <div>No cancellation penalty. Automated reminder notifications sent before installment dates.</div>
               </div>
 
@@ -313,7 +293,7 @@ export const SaveToBuyView: React.FC = () => {
                 disabled={!catalogProducts.some((product) => product.paymentOptions?.saveToBuy)}
                 className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-50"
               >
-                Proceed to Deposit & Lock Item
+                Start Pay Small Small
               </button>
             </form>
           </div>

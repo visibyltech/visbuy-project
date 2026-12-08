@@ -53,7 +53,7 @@ export const Navbar: React.FC = () => {
             <button onClick={goHome} className={activeView === 'marketplace' ? 'text-[#0757ee]' : 'hover:text-[#0757ee]'}>Home</button>
             <button onClick={goCategory} className="hover:text-[#0757ee]">Categories</button>
             <button onClick={() => setActiveView('osusu-hub')} className="hover:text-[#0757ee]">Osusu</button>
-            <button onClick={() => setActiveView('save-to-buy')} className="hover:text-[#0757ee]">Save to Buy</button>
+            <button onClick={() => setActiveView('save-to-buy')} className="hover:text-[#0757ee]">Pay Small Small</button>
             <button onClick={() => setActiveView('rent-savings')} className="hover:text-[#0757ee]">Rent Savings</button>
           </div>
 
@@ -83,7 +83,7 @@ export const Navbar: React.FC = () => {
 
         {activeView === 'marketplace' && <div className="hidden lg:block border-t border-slate-100"><div className="max-w-7xl mx-auto px-6 py-2 flex gap-2 overflow-x-auto">{PRODUCT_CATEGORIES.map(cat => <button key={cat} onClick={() => setSelectedCategory(cat)} className={'px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap ' + (selectedCategory === cat ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100')}>{cat}</button>)}</div></div>}
 
-        {isMobileMenuOpen && <div className="lg:hidden border-t bg-white p-3 grid grid-cols-2 gap-2"><button onClick={() => setActiveView('osusu-hub')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Users2 className="inline w-4 mr-2 text-blue-600"/>Osusu Groups</button><button onClick={() => setActiveView('save-to-buy')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><PiggyBank className="inline w-4 mr-2 text-blue-600"/>Save to Buy</button><button onClick={() => setActiveView('rent-savings')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Home className="inline w-4 mr-2 text-blue-600"/>Rent Savings</button><button onClick={() => setActiveView('support')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><HelpCircle className="inline w-4 mr-2 text-blue-600"/>Support</button><button onClick={() => setActiveView('admin-dashboard')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Shield className="inline w-4 mr-2 text-blue-600"/>Admin Dashboard</button></div>}
+        {isMobileMenuOpen && <div className="lg:hidden border-t bg-white p-3 grid grid-cols-2 gap-2"><button onClick={() => setActiveView('osusu-hub')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Users2 className="inline w-4 mr-2 text-blue-600"/>Osusu Groups</button><button onClick={() => setActiveView('save-to-buy')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><PiggyBank className="inline w-4 mr-2 text-blue-600"/>Pay Small Small</button><button onClick={() => setActiveView('rent-savings')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Home className="inline w-4 mr-2 text-blue-600"/>Rent Savings</button><button onClick={() => setActiveView('support')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><HelpCircle className="inline w-4 mr-2 text-blue-600"/>Support</button><button onClick={() => setActiveView('admin-dashboard')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Shield className="inline w-4 mr-2 text-blue-600"/>Admin Dashboard</button></div>}
       </header>
       )}
 

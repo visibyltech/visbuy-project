@@ -29,7 +29,11 @@ export const PaymentModal: React.FC = () => {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ amountNgn: Math.round(toLocalAmount(paymentModal.amountUSD)), email, paymentContext: paymentModal.paymentContext }),
       });
-      const result = await response.json();
+      const responseText = await response.text();
+      let result: any;
+      try { result = JSON.parse(responseText); } catch {
+        throw new Error(`Paystack endpoint returned HTTP ${response.status} without JSON: ${responseText.slice(0, 180).replace(/<[^>]*>/g, ' ').trim() || 'The payment route is unavailable.'}`);
+      }
       if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || 'Paystack could not start this payment.');
       setAuthorizationUrl(result.authorizationUrl);
       setReference(result.reference);
@@ -53,7 +57,11 @@ export const PaymentModal: React.FC = () => {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ reference }),
       });
-      const result = await response.json();
+      const responseText = await response.text();
+      let result: any;
+      try { result = JSON.parse(responseText); } catch {
+        throw new Error(`Paystack verification returned HTTP ${response.status} without JSON: ${responseText.slice(0, 180).replace(/<[^>]*>/g, ' ').trim() || 'The verification route is unavailable.'}`);
+      }
       if (!response.ok || !result.success) throw new Error(result.error || 'Paystack has not confirmed this payment yet.');
       paymentModal.onSuccess({ reference, amountNgn: Number(result.amountNgn) });
       closePaymentModal();

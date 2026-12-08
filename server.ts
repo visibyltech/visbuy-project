@@ -884,10 +884,12 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
       if (stockCount > 0 && quantity > stockCount) return res.status(409).json({ error: 'The requested product quantity is not currently in stock.' });
       subtotalUSD += unitPrice * quantity;
     }
-    const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? calculateNigeriaDeliveryFeeNgn(String(paymentContext.stateOrRegion || '')) / country.exchangeRateToUSD : 0;
+    const deliveryDoc = await adminDb.collection('platformSettings').doc('delivery').get();
+    const configuredDeliveryFeeNgn = Math.max(0, Number(deliveryDoc.data()?.nigeriaDoorstepFeeNgn ?? 9000));
+    const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? configuredDeliveryFeeNgn / country.exchangeRateToUSD : 0;
     const taxUSD = subtotalUSD * country.taxRatePercent / 100;
     const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;
-    const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? fullTotalUSD * 0.30 : fullTotalUSD;
+    const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? Math.min(fullTotalUSD, 1000 / country.exchangeRateToUSD) : fullTotalUSD;
     const expectedKobo = Math.round(expectedUSD * country.exchangeRateToUSD) * 100;
     if (amountKobo !== expectedKobo) return res.status(409).json({ error: 'The checkout total changed or a reward discount is not supported by the verified payment quote. Refresh checkout and try again without rewards.' });
     }

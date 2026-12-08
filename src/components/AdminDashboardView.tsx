@@ -207,6 +207,11 @@ export const AdminDashboardView: React.FC = () => {
     }
   };
 
+  const [productSearch, setProductSearch] = useState('');
+  const [productSort, setProductSort] = useState<'newest' | 'name' | 'price-low' | 'price-high'>('newest');
+  const filteredProducts = productList
+    .filter((product) => [product.name, product.brand, product.category].join(' ').toLowerCase().includes(productSearch.trim().toLowerCase()))
+    .sort((a, b) => productSort === 'name' ? a.name.localeCompare(b.name) : productSort === 'price-low' ? a.basePriceUSD - b.basePriceUSD : productSort === 'price-high' ? b.basePriceUSD - a.basePriceUSD : 0);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [uploadingProductId, setUploadingProductId] = useState<string | null>(null);
   const handleProductImageUpload = async (product: Product, file?: File) => {
@@ -481,70 +486,126 @@ export const AdminDashboardView: React.FC = () => {
 
       {/* TAB 3: PRODUCT INVENTORY */}
       {activeTab === 'products' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div><h2 className="text-lg font-bold text-slate-900 font-display">Product Catalog & Stock Management</h2><span className="text-xs text-slate-500">{productList.length} products in catalog</span></div>
-            {isSuperAdmin && productList.some((product) => product.id.startsWith('prod-')) && <button onClick={() => void removeSeededDemoProducts()} disabled={isCleaningDemoProducts} className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-60">{isCleaningDemoProducts ? 'Removing demo products…' : 'Remove bundled demo products'}</button>}
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <h3 className="font-bold text-sm text-slate-900">Bulk import Jumia Nigeria catalogue</h3>
-            <p className="text-xs text-slate-600">One click imports up to 1,000 products, selected across televisions, home theatres, appliances, phones, gadgets, kitchen appliances and useful household essentials. Groceries are excluded. Product gallery images are copied to Cloudflare R2 and products are saved under their matching categories.</p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-              <div className="rounded-xl bg-blue-50 p-2"><div className="font-bold text-blue-800">1,000</div><div className="text-[10px] text-slate-500">Maximum products</div></div>
-              <div className="rounded-xl bg-slate-50 p-2"><div className="font-bold text-slate-800">Electronics first</div><div className="text-[10px] text-slate-500">Priority selection</div></div>
-              <div className="rounded-xl bg-emerald-50 p-2"><div className="font-bold text-emerald-800">Multiple</div><div className="text-[10px] text-slate-500">Gallery photos</div></div>
-              <div className="rounded-xl bg-amber-50 p-2"><div className="font-bold text-amber-800">No groceries</div><div className="text-[10px] text-slate-500">Excluded</div></div>
+        <div className="space-y-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 font-display">Product inventory</h2>
+              <p className="text-sm text-slate-500">{productList.length.toLocaleString()} products · Manage details, photos and stock</p>
             </div>
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Imported</div><strong>{jumiaImportProgress.imported}</strong></div>
-              <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Already present</div><strong>{jumiaImportProgress.skipped}</strong></div>
-              <div className="rounded-lg border border-slate-200 p-2"><div className="text-slate-500">Unavailable</div><strong>{jumiaImportProgress.failed}</strong></div>
-            </div>
-            <button onClick={importJumiaProduct} disabled={isImportingJumia} className="w-full px-4 py-3 rounded-xl bg-[#0047FF] text-white text-sm font-semibold disabled:opacity-60">{isImportingJumia ? 'Importing Jumia catalogue…' : 'Import up to 1,000 Jumia products'}</button>
-            <p className="text-[11px] text-slate-400">Markup rules: +₦7,000 up to ₦50,000; +₦9,000 from ₦51,000–₦99,999; +₦15,000 from ₦100,000–₦200,000; +₦25,000–₦30,000 from ₦200,001–₦299,999; +₦50,000–₦60,000 from ₦300,000–₦500,000; +₦100,000 from ₦500,001–₦1,000,000; +20% above ₦1,000,000.</p>
+            {isSuperAdmin && productList.some((product) => product.id.startsWith('prod-')) && (
+              <button onClick={() => void removeSeededDemoProducts()} disabled={isCleaningDemoProducts} className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 disabled:opacity-60">
+                {isCleaningDemoProducts ? 'Removing demo products…' : 'Remove demo products'}
+              </button>
+            )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
-            {productList.map((prod) => (
-              <div key={prod.id} className="p-4 flex items-center justify-between gap-4 text-xs">
-                <div className="flex items-center gap-3 min-w-0">
-                  <img src={prod.images[0]} alt="" className="w-12 h-12 rounded-lg object-cover bg-slate-100" />
-                  <div className="min-w-0">
-                    <div className="font-bold text-slate-900 truncate">{prod.name}</div>
-                    <div className="text-slate-500">{prod.category} · Brand: {prod.brand}</div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4 shrink-0">
-                  <div className="text-right">
-                    <div className="font-bold font-mono text-slate-900">{formatPrice(prod.basePriceUSD)}</div>
-                    <span className="text-[11px] text-slate-500">Stock: {prod.stockCount} units</span>
-                  </div>
-
-                  <label className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-semibold cursor-pointer">
-                    {uploadingProductId === prod.id ? 'Uploading…' : 'Change photo'}
-                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" disabled={uploadingProductId === prod.id} onChange={(event) => { void handleProductImageUpload(prod, event.target.files?.[0]); event.currentTarget.value = ''; }} />
-                  </label>
-                  <button
-                    onClick={() => {
-                      const newStock = prod.stockCount + 10;
-                      const updatedProduct = { ...prod, stockCount: newStock };
-                      setProductList((prev) => prev.map((p) => (p.id === prod.id ? updatedProduct : p)));
-                      void setDoc(doc(db, 'products', prod.id), updatedProduct, { merge: true }).catch((error) => window.alert(error instanceof Error ? error.message : 'Could not save stock update.'));
-                      addNotification('Stock Restocked', `Added 10 units to ${prod.name}`, 'order');
-                    }}
-                    className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors"
-                    title="Restock +10"
-                  >
-                    +10 Stock
-                  </button>
-                </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700"><Package className="h-5 w-5" /></div>
+              <div className="min-w-0 flex-1">
+                <h3 className="font-bold text-slate-900">Jumia Nigeria catalogue import</h3>
+                <p className="mt-1 text-sm leading-5 text-slate-600">Import up to 1,000 assorted electronics, phones, appliances and household products. Existing products are preserved; groceries are excluded and available gallery images are saved to Cloudflare R2.</p>
               </div>
-            ))}
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-blue-50 p-3"><div className="text-lg font-extrabold text-blue-800 tabular-nums">{jumiaImportProgress.imported}</div><div className="text-[11px] text-slate-600">Imported</div></div>
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-extrabold text-slate-800 tabular-nums">{jumiaImportProgress.skipped}</div><div className="text-[11px] text-slate-600">Already existed</div></div>
+              <div className="rounded-xl bg-amber-50 p-3"><div className="text-lg font-extrabold text-amber-800 tabular-nums">{jumiaImportProgress.failed}</div><div className="text-[11px] text-slate-600">Unavailable</div></div>
+            </div>
+            <button onClick={importJumiaProduct} disabled={isImportingJumia} className="w-full rounded-xl bg-[#0047FF] px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
+              {isImportingJumia ? 'Importing Jumia catalogue…' : 'Import up to 1,000 Jumia products'}
+            </button>
+            <p className="text-[11px] leading-5 text-slate-500">Pricing markup is applied automatically according to the current VISBUY import pricing rules.</p>
           </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 space-y-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search products by name, brand or category…" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-3 text-sm outline-none transition focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100" />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs font-semibold text-slate-600">Showing {filteredProducts.length} of {productList.length} products</p>
+              <select value={productSort} onChange={(event) => setProductSort(event.target.value as 'newest' | 'name' | 'price-low' | 'price-high')} className="max-w-[170px] rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700">
+                <option value="newest">Recently added</option>
+                <option value="name">Name A–Z</option>
+                <option value="price-low">Price: low to high</option>
+                <option value="price-high">Price: high to low</option>
+              </select>
+            </div>
+          </div>
+
+          {filteredProducts.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center">
+              <Package className="mx-auto h-9 w-9 text-slate-300" />
+              <p className="mt-3 font-semibold text-slate-700">No products found</p>
+              <p className="mt-1 text-sm text-slate-500">Try another search term.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {filteredProducts.map((prod) => (
+                <article key={prod.id} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+                  <div className="flex min-w-0 gap-3">
+                    <img src={prod.images?.[0] || ''} alt={prod.name} onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} className="h-24 w-24 shrink-0 rounded-xl border border-slate-100 bg-slate-50 object-contain sm:h-28 sm:w-28" />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="break-words text-sm font-bold leading-5 text-slate-900 sm:text-base">{prod.name}</h3>
+                      <p className="mt-1 text-xs text-slate-500">{prod.brand || 'Unbranded'} · {prod.category}</p>
+                      <p className="mt-2 text-base font-extrabold text-slate-900">{formatPrice(prod.basePriceUSD)}</p>
+                      <p className="mt-1 text-xs text-slate-500">Stock: <span className="font-semibold text-slate-700">{prod.stockCount ?? 0} units</span></p>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                    <button onClick={() => setEditingProduct({ ...prod, images: Array.isArray(prod.images) ? prod.images : [] })} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-50 px-3 py-2.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-100">
+                      <Edit className="h-4 w-4" /> Edit product
+                    </button>
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                      {uploadingProductId === prod.id ? 'Uploading…' : 'Change photo'}
+                      <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" disabled={uploadingProductId === prod.id} onChange={(event) => { void handleProductImageUpload(prod, event.target.files?.[0]); event.currentTarget.value = ''; }} />
+                    </label>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
+      {editingProduct && (
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setEditingProduct(null)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="edit-product-title" className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-5 flex items-start justify-between gap-3">
+              <div><h2 id="edit-product-title" className="text-lg font-extrabold text-slate-900">Edit product</h2><p className="mt-1 text-xs text-slate-500">Changes are saved to the live product catalogue.</p></div>
+              <button onClick={() => setEditingProduct(null)} aria-label="Close editor" className="rounded-full bg-slate-100 p-2 text-slate-600 hover:bg-slate-200"><X className="h-5 w-5" /></button>
+            </div>
+            <form className="space-y-4" onSubmit={async (event) => {
+              event.preventDefault();
+              if (!editingProduct) return;
+              const updated = { ...editingProduct, name: editingProduct.name.trim(), brand: editingProduct.brand.trim(), description: editingProduct.description.trim(), stockCount: Math.max(0, Number(editingProduct.stockCount) || 0), basePriceUSD: Math.max(0, Number(editingProduct.basePriceUSD) || 0), images: Array.isArray(editingProduct.images) ? editingProduct.images : [] };
+              if (!updated.name) { window.alert('Product name is required.'); return; }
+              try {
+                await updateDoc(doc(db, 'products', updated.id), { name: updated.name, brand: updated.brand, category: updated.category, description: updated.description, basePriceUSD: updated.basePriceUSD, stockCount: updated.stockCount });
+                setProductList((previous) => previous.map((item) => item.id === updated.id ? updated : item));
+                addNotification('Product updated', updated.name + ' was updated in the catalogue.', 'order');
+                setEditingProduct(null);
+              } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not save product changes.'); }
+            }}>
+              <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Product name</label><input required value={editingProduct.name} onChange={(event) => setEditingProduct({ ...editingProduct, name: event.target.value })} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" /></div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Brand</label><input value={editingProduct.brand || ''} onChange={(event) => setEditingProduct({ ...editingProduct, brand: event.target.value })} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" /></div>
+                <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Category</label><select value={editingProduct.category} onChange={(event) => setEditingProduct({ ...editingProduct, category: event.target.value as Product['category'] })} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-400"><option>Phones &amp; Tablets</option><option>Computers &amp; Laptops</option><option>Electronics &amp; Audio</option><option>Home Appliances</option><option>Furniture</option><option>Fashion &amp; Shoes</option><option>Beauty &amp; Care</option><option>Baby Products</option><option>Sports &amp; Fitness</option></select></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Price (USD base)</label><input type="number" min="0" step="0.01" value={editingProduct.basePriceUSD} onChange={(event) => setEditingProduct({ ...editingProduct, basePriceUSD: Number(event.target.value) })} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400" /></div>
+                <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Stock quantity</label><input type="number" min="0" step="1" value={editingProduct.stockCount} onChange={(event) => setEditingProduct({ ...editingProduct, stockCount: Number(event.target.value) })} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400" /></div>
+              </div>
+              <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Description</label><textarea rows={4} value={editingProduct.description || ''} onChange={(event) => setEditingProduct({ ...editingProduct, description: event.target.value })} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400" /></div>
+              <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setEditingProduct(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">Cancel</button>
+                <button type="submit" className="rounded-xl bg-[#0047FF] px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">Save changes</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
       {/* TAB 4: OSUSU SUPERVISION */}
       {activeTab === 'osusu' && (
         <div className="space-y-4">

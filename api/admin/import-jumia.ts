@@ -1,3 +1,3 @@
-import { importOne } from '../_lib/jumia';
+import { importOne } from '../../lib/jumia';
 
 export default importOne;

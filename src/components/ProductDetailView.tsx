@@ -204,7 +204,7 @@ export const ProductDetailView: React.FC = () => {
                 className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
                   selectedPaymentTab === 'bnpl'
                     ? 'bg-white text-indigo-700 shadow-xs'
-                    : selectedProduct.paymentOptions.bnpl
+                    : currentCountry.code === 'NG' && selectedProduct.stockCount > 0
                     ? 'text-slate-600 hover:text-slate-900'
                     : 'text-slate-400 opacity-50 cursor-not-allowed'
                 }`}

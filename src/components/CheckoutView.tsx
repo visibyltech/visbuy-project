@@ -38,7 +38,7 @@ export const CheckoutView: React.FC = () => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<PaymentMode>(cart[0]?.selectedPaymentMode || 'payNow');
   const [deliveryFeeNgn, setDeliveryFeeNgn] = useState(9000);
-  useEffect(() => onSnapshot(doc(db, 'platformSettings', 'delivery'), (snapshot) => setDeliveryFeeNgn(Math.max(0, Number(snapshot.data()?.nigeriaDoorstepFeeNgn ?? 9000))), (error) => console.error('VISBUY delivery settings could not be loaded:', error)), []);
+  useEffect(() => onSnapshot(doc(db, 'platformSettings', 'delivery'), (snapshot) => setDeliveryFeeNgn(Math.max(0, Number(snapshot.data()?.nigeriaDeliveryFeeNgn ?? 9000))), (error) => console.error('VISBUY delivery settings could not be loaded:', error)), []);
 
   // Address form
   const [customerName, setCustomerName] = useState(auth.currentUser?.displayName || '');

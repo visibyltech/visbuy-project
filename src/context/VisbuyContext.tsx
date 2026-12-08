@@ -553,7 +553,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     addNotification(
       'Deposit Verified',
-      `Deposit of ${formatPrice(amountUSD)} recorded. View your Save to Buy vault to monitor remaining progress.`,
+      `Deposit of ${formatPrice(amountUSD)} recorded. View your Pay Small Small plan to monitor remaining progress.`,
       'savings'
     );
   };

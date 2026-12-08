@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { storage } from '../firebase';
 import { db } from '../firebase';
 import { auth } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
@@ -37,6 +39,10 @@ export const CheckoutView: React.FC = () => {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<PaymentMode>(cart[0]?.selectedPaymentMode || 'payNow');
+  const [checkoutMethod, setCheckoutMethod] = useState<'paystack' | 'bankTransfer'>('paystack');
+  const [bankReceipt, setBankReceipt] = useState<File | null>(null);
+  const [receiptUploading, setReceiptUploading] = useState(false);
+  const [accountCopied, setAccountCopied] = useState(false);
   const [deliveryFeeNgn, setDeliveryFeeNgn] = useState(9000);
   useEffect(() => onSnapshot(doc(db, 'platformSettings', 'delivery'), (snapshot) => setDeliveryFeeNgn(Math.max(0, Number(snapshot.data()?.nigeriaDeliveryFeeNgn ?? 9000))), (error) => console.error('VISBUY delivery settings could not be loaded:', error)), []);
 
@@ -134,7 +140,7 @@ export const CheckoutView: React.FC = () => {
     }
   };
 
-  const handleCompleteOrder = () => {
+  const handleCompleteOrder = async () => {
     if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim() || !stateRegion.trim() || !city.trim() || !streetAddress.trim()) { window.alert('Complete your name, email, phone number, state, city and street address before checkout.'); return; }
     if (selectedPaymentMode === 'bnpl') {
       if (currentCountry.code !== 'NG' || cart.length !== 1 || cart[0].quantity !== 1) { window.alert('Credably applications are currently for one product unit per checkout in Nigeria.'); return; }
@@ -147,6 +153,40 @@ export const CheckoutView: React.FC = () => {
       return;
     }
 
+    if (selectedPaymentMode === 'payNow' && checkoutMethod === 'bankTransfer') {
+      if (currentCountry.code !== 'NG') { window.alert('Manual bank transfer is currently available for Nigerian customers only.'); return; }
+      if (applyRewards && rewardsDiscountUSD > 0) { window.alert('VISBUY Rewards cannot be applied to manual bank transfers yet. Please turn off Rewards Credit or choose Paystack.'); return; }
+      if (!bankReceipt) { window.alert('Please upload your transfer receipt after making payment.'); return; }
+      if (bankReceipt.size > 5 * 1024 * 1024) { window.alert('Receipt must be 5 MB or smaller.'); return; }
+      if (!['image/jpeg', 'image/png', 'application/pdf'].includes(bankReceipt.type)) { window.alert('Upload a JPG, PNG or PDF receipt.'); return; }
+      const user = auth.currentUser;
+      if (!user) { window.alert('Please sign in before placing your order.'); return; }
+      setReceiptUploading(true);
+      try {
+        const orderId = `ord-${Date.now()}`;
+        const receiptPath = `payment-receipts/${user.uid}/${orderId}/${Date.now()}-${bankReceipt.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const uploaded = await uploadBytes(storageRef(storage, receiptPath), bankReceipt, { contentType: bankReceipt.type, customMetadata: { ownerUid: user.uid, paymentMethod: 'bank-transfer' } });
+        const receiptUrl = await getDownloadURL(uploaded.ref);
+        placeOrder({
+          id: orderId,
+          customer: { name: customerName, email: customerEmail, phone: `${currentCountry.phonePrefix} ${customerPhone}`, countryCode: currentCountry.code, stateOrRegion, city, streetAddress, nearestLandmark: landmark },
+          items: cart.map((item) => ({ ...item, selectedPaymentMode })),
+          subtotalUSD: cartTotalUSD, shippingCostUSD, taxUSD, rewardsDiscountUSD: 0,
+          totalUSD: totalPayableUSD,
+          paymentMethod: 'Direct Bank Transfer · Kuda Bank',
+          paymentStatus: 'PENDING',
+          receiptUrl,
+          receiptStatus: 'SUBMITTED',
+          deliveryMethod,
+        });
+        setActiveView('order-success');
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : 'Receipt upload failed. Please try again.');
+      } finally {
+        setReceiptUploading(false);
+      }
+      return;
+    }
     const modeDeposit = selectedPaymentMode === 'saveToBuy' ? firstContributionUSD : totalPayableUSD;
 
     const modeLabel = selectedPaymentMode === 'payNow' ? 'Pay Now' : 'Pay Small Small · first daily contribution';
@@ -379,7 +419,23 @@ export const CheckoutView: React.FC = () => {
           {/* STEP 4: PAYMENT GATEWAY */}
           <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 space-y-3">
             <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-full bg-[#0047FF] text-white flex items-center justify-center font-bold text-xs">4</div><div><h3 className="text-base font-bold text-slate-900 font-display">Payment method</h3><p className="text-xs text-slate-500">Pay securely through Paystack. Additional gateways will be added later.</p></div></div>
-            <div className="rounded-xl border border-[#0047FF] bg-blue-50/60 p-3 text-sm font-bold text-[#0047FF]">Paystack <span className="float-right text-xs font-medium">Selected</span></div>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setCheckoutMethod('paystack')} className={`rounded-xl border p-3 text-sm font-bold text-left ${checkoutMethod === 'paystack' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF]' : 'border-slate-200 text-slate-700'}`}>Paystack <span className="block text-[11px] font-normal mt-1">Secure online payment</span></button>
+              <button type="button" disabled={currentCountry.code !== 'NG'} onClick={() => setCheckoutMethod('bankTransfer')} className={`rounded-xl border p-3 text-sm font-bold text-left ${checkoutMethod === 'bankTransfer' ? 'border-[#0047FF] bg-blue-50 text-[#0047FF]' : 'border-slate-200 text-slate-700'} ${currentCountry.code !== 'NG' ? 'opacity-40' : ''}`}>Direct Bank Transfer <span className="block text-[11px] font-normal mt-1">Nigeria only</span></button>
+            </div>
+            {checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 space-y-3">
+                <div className="text-sm font-bold text-slate-900">Transfer to this account</div>
+                <div className="grid grid-cols-[1fr_auto] gap-2 items-center text-sm"><span className="text-slate-500">Bank</span><strong>Kuda Bank</strong><span className="text-slate-500">Account name</span><strong>Visibyl Technologies</strong></div>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white border border-blue-100 p-3">
+                  <div><div className="text-[11px] text-slate-500">Account number</div><div className="font-mono text-lg font-extrabold tracking-wider">3003411811</div></div>
+                  <button type="button" onClick={() => { void navigator.clipboard?.writeText('3003411811').then(() => setAccountCopied(true)).catch(() => window.alert('Please copy account number: 3003411811')); }} className="rounded-lg bg-[#0047FF] px-3 py-2 text-xs font-bold text-white">{accountCopied ? 'Copied' : 'Copy'}</button>
+                </div>
+                <div><label className="block text-xs font-semibold text-slate-700 mb-1">Upload transfer receipt (JPG, PNG or PDF · max 5 MB)</label><input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(event) => setBankReceipt(event.target.files?.[0] || null)} className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold file:text-[#0047FF]" />{bankReceipt && <p className="mt-1 text-xs text-emerald-700">Selected: {bankReceipt.name}</p>}</div>
+                <p className="text-xs text-slate-600">After transferring, attach your receipt and submit the order. Your payment will remain pending until VISBUY verifies the transfer.</p>
+              </div>
+            )}
+            {checkoutMethod === 'bankTransfer' && selectedPaymentMode !== 'payNow' && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Manual bank transfer is available for Pay Now orders only. Choose Paystack for Pay Small Small or Osusu contributions.</p>}
             {/* VISBUY Rewards credit redemption */}
             {rewardsWallet.equivalentUSD > 0 && (
               <div className="p-3.5 bg-blue-50/60 rounded-xl border border-blue-200/60 flex items-center justify-between text-xs">
@@ -454,16 +510,16 @@ export const CheckoutView: React.FC = () => {
             </div>
 
             <button
-              onClick={handleCompleteOrder}
+              onClick={() => { void handleCompleteOrder(); }} disabled={receiptUploading}
               className="w-full py-3.5 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />
-              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')}` : selectedPaymentMode === 'bnpl' ? 'Continue to Credably assessment' : `Pay ${formatPrice(totalPayableUSD)}`}</span>
+              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')}` : selectedPaymentMode === 'bnpl' ? 'Continue to Credably assessment' : checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' ? (receiptUploading ? 'Uploading receipt…' : 'Submit receipt & place order') : `Pay ${formatPrice(totalPayableUSD)}`}</span>
             </button>
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Payment verification handled securely by Paystack</span>
+              <span>{selectedPaymentMode === 'payNow' && checkoutMethod === 'bankTransfer' ? 'Bank transfer orders require manual receipt verification' : 'Payment verification handled securely by Paystack'}</span>
             </div>
           </div>
         </div>

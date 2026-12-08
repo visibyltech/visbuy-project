@@ -103,12 +103,33 @@ export const AdminDashboardView: React.FC = () => {
   };
   const [productList, setProductList] = useState<Product[]>([]);
   const [isImportingJumia, setIsImportingJumia] = useState(false);
+  const [isRepricingProducts, setIsRepricingProducts] = useState(false);
   const [jumiaImportProgress, setJumiaImportProgress] = useState({ imported: 0, skipped: 0, failed: 0 });
   const [isCleaningDemoProducts, setIsCleaningDemoProducts] = useState(false);
   useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
     const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
     setProductList(saved);
   }, (error) => console.error('VISBUY product catalog sync failed:', error)), []);
+  const repriceExistingJumiaProducts = async () => {
+    const user = auth.currentUser;
+    if (!isSuperAdmin || !user) { window.alert('Sign in as the VISBUY super administrator to reprice imported products.'); return; }
+    if (!window.confirm('Recalculate the selling prices of all existing Jumia-imported products using the latest VISBUY markup schedule? Non-Jumia products will not be changed.')) return;
+    setIsRepricingProducts(true);
+    try {
+      const token = await user.getIdToken();
+      const previewResponse = await fetch('/api/admin/reprice-existing-jumia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ dryRun: true }) });
+      const preview = await previewResponse.json();
+      if (!previewResponse.ok) throw new Error(preview.error || 'Could not preview existing product prices.');
+      if (!preview.matched) { window.alert('No existing Jumia-imported products with a saved original price were found. Nothing was changed.'); return; }
+      const sample = (preview.examples || []).slice(0, 5).map((item: any) => item.name + ': ₦' + Number(item.originalPriceNgn).toLocaleString('en-NG') + ' + ₦' + Number(item.markupNgn).toLocaleString('en-NG') + ' = ₦' + Number(item.newSellingPriceNgn).toLocaleString('en-NG')).join('\n');
+      if (!window.confirm('Found ' + preview.matched + ' existing Jumia products.\n\nSample new prices:\n' + sample + '\n\nProceed to update all ' + preview.matched + ' products now?')) return;
+      const updateResponse = await fetch('/api/admin/reprice-existing-jumia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ dryRun: false }) });
+      const result = await updateResponse.json();
+      if (!updateResponse.ok) throw new Error(result.error || 'Existing product repricing failed.');
+      window.alert('Successfully updated ' + result.updated + ' existing Jumia products. Non-Jumia products were skipped.');
+    } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not reprice existing Jumia products.'); }
+    finally { setIsRepricingProducts(false); }
+  };
   const importJumiaProduct = async (resume = false) => {
     if (jumiaImportRunnerActive) { setIsImportingJumia(true); return; }
     const user = auth.currentUser;
@@ -596,6 +617,8 @@ export const AdminDashboardView: React.FC = () => {
               {isImportingJumia ? 'Importing Jumia catalogue…' : 'Resume / import up to 1,000 Jumia products'}
             </button>
             <p className="text-[11px] leading-5 text-slate-500">Pricing markup is applied automatically according to the current VISBUY import pricing rules.</p>
+            {isSuperAdmin && <button onClick={() => void repriceExistingJumiaProducts()} disabled={isRepricingProducts || isImportingJumia} className="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 disabled:opacity-60">{isRepricingProducts ? 'Checking and updating existing prices…' : 'Update prices of existing Jumia products'}</button>}
+            <p className="text-[11px] leading-5 text-slate-500">This tool previews affected products first and updates only Jumia imports with a saved original price.</p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 space-y-3">

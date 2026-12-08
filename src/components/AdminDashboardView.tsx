@@ -110,6 +110,11 @@ export const AdminDashboardView: React.FC = () => {
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ categoryIndex, page, limit: 25 })
         });
+        const discoveryContentType = discovery.headers.get('content-type') || '';
+        if (!discoveryContentType.toLowerCase().includes('application/json')) {
+          const responseText = await discovery.text();
+          throw new Error(`Jumia discovery API returned HTTP ${discovery.status} instead of JSON. ${responseText.slice(0, 120).replace(/<[^>]*>/g, ' ').trim() || 'Check Vercel API routing and deployment logs.'}`);
+        }
         const found = await discovery.json();
         if (!discovery.ok) throw new Error(found.error || 'Jumia public category page could not be read.');
         const urls: string[] = Array.isArray(found.urls) ? found.urls.filter((url: string) => !seen.has(url)) : [];
@@ -131,6 +136,11 @@ export const AdminDashboardView: React.FC = () => {
               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
               body: JSON.stringify({ url })
             });
+            const importContentType = response.headers.get('content-type') || '';
+            if (!importContentType.toLowerCase().includes('application/json')) {
+              const responseText = await response.text();
+              throw new Error(`Jumia import API returned HTTP ${response.status} instead of JSON. ${responseText.slice(0, 120).replace(/<[^>]*>/g, ' ').trim()}`);
+            }
             const result = await response.json();
             if (!response.ok || !result.product) throw new Error(result.error || 'Product import failed.');
             const product = result.product as Product;

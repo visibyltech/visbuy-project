@@ -978,6 +978,36 @@ app.post('/api/osusu/identity/upload', requireAuth, express.raw({ type: ['image/
     return res.status(201).json({ success: true, key });
   } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Private identity document storage is unavailable.' }); }
 });
+app.post('/api/payments/bank-transfer/receipt', requireAuth, express.raw({ type: ['image/jpeg', 'image/png', 'application/pdf'], limit: '5mb' }), async (req: AuthedRequest, res: Response) => {
+  const orderId = String(req.headers['x-order-id'] || '').trim();
+  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim();
+  if (!/^ord-[a-zA-Z0-9-]{6,80}$/.test(orderId) || !['image/jpeg', 'image/png', 'application/pdf'].includes(contentType) || !Buffer.isBuffer(req.body) || req.body.length === 0) {
+    return res.status(400).json({ error: 'Provide a valid order ID and a JPG, PNG or PDF receipt no larger than 5 MB.' });
+  }
+  try {
+    const { bucket, client } = getPrivateIdentityR2();
+    await ensurePrivateIdentityBucket(client, bucket);
+    const ext = contentType === 'application/pdf' ? 'pdf' : contentType === 'image/jpeg' ? 'jpg' : 'png';
+    const key = 'payment-receipts/' + req.auth!.uid + '/' + orderId + '/' + crypto.randomUUID() + '.' + ext;
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: req.body, ContentType: contentType, CacheControl: 'private, no-store', Metadata: { owneruid: req.auth!.uid, orderid: orderId } }));
+    return res.status(201).json({ success: true, key });
+  } catch (error) {
+    return res.status(503).json({ error: error instanceof Error ? error.message : 'Private receipt storage is unavailable.' });
+  }
+});
+app.post('/api/payments/bank-transfer/receipt/view', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const key = String(req.body?.key || '');
+  if (!key.startsWith('payment-receipts/') || key.includes('..')) return res.status(400).json({ error: 'Invalid receipt reference.' });
+  try {
+    if (!(await isAuthorizedAdminRequest(req))) return res.status(403).json({ error: 'Administrator access is required to view payment receipts.' });
+    const { bucket, client } = getPrivateIdentityR2();
+    const url = await getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key, ResponseCacheControl: 'private, no-store' }), { expiresIn: 300 });
+    return res.json({ url, expiresIn: 300 });
+  } catch (error) {
+    return res.status(503).json({ error: error instanceof Error ? error.message : 'Could not create a secure receipt viewing link.' });
+  }
+});
+
 app.post('/api/osusu/identity/view', requireAuth, async (req: AuthedRequest, res: Response) => {
   const key = String(req.body?.key || '');
   if (!key.startsWith('identity/osusu/') || key.includes('..')) return res.status(400).json({ error: 'Invalid identity document reference.' });

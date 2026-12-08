@@ -70,7 +70,7 @@ interface VisbuyContextType {
 
   // Save to Buy
   saveToBuyPlans: SaveToBuyPlan[];
-  createSaveToBuyPlan: (product: Product, initialDepositUSD: number, frequency: 'weekly' | 'monthly') => void;
+  createSaveToBuyPlan: (product: Product, initialDepositUSD: number, frequency: 'daily' | 'weekly' | 'monthly') => void;
   makeSaveDeposit: (planId: string, amountUSD: number) => void;
 
   // BNPL
@@ -355,7 +355,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           quantity: 1,
           selectedPaymentMode: mode,
           bnplDurationMonths: details?.bnplMonths || (mode === 'bnpl' ? 3 : undefined),
-          saveToBuyDepositPercent: details?.saveDeposit || (mode === 'saveToBuy' ? 30 : undefined),
+          saveToBuyDepositPercent: details?.saveDeposit || (mode === 'saveToBuy' ? 0 : undefined),
           osusuGroupId: details?.osusuGroupId,
         },
       ];
@@ -369,7 +369,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           : mode === 'bnpl'
           ? 'Buy Now, Pay Later'
           : mode === 'saveToBuy'
-          ? 'Save to Buy (30% deposit)'
+          ? 'Pay Small Small (from ₦1,000 daily)'
           : 'Osusu Group Purchasing'
       }.`,
       'order'
@@ -493,7 +493,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Save to Buy Actions
-  const createSaveToBuyPlan = (product: Product, initialDepositUSD: number, frequency: 'weekly' | 'monthly') => {
+  const createSaveToBuyPlan = (product: Product, initialDepositUSD: number, frequency: 'daily' | 'weekly' | 'monthly') => {
     const newPlan: SaveToBuyPlan = {
       id: `save-${Date.now()}`,
       userId: auth.currentUser?.uid || '',
@@ -501,11 +501,11 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       productName: product.name,
       productImage: product.images[0],
       totalAmountUSD: product.basePriceUSD,
-      minDepositPercent: 30,
+      minDepositPercent: 0,
       initialDepositUSD,
       totalDepositedUSD: initialDepositUSD,
       frequency,
-      nextDepositDue: frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
+      nextDepositDue: frequency === 'daily' ? 'Tomorrow' : frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
       status: initialDepositUSD >= product.basePriceUSD ? 'COMPLETED' : 'SAVING',
       deposits: [
         {
@@ -519,8 +519,8 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     setSaveToBuyPlans((prev) => [newPlan, ...prev]);
     addNotification(
-      'Save to Buy Plan Started',
-      `Initial deposit of ${formatPrice(initialDepositUSD)} received. Price is locked and product reserved in VISBUY warehouse.`,
+      'Pay Small Small Started',
+      `First contribution of ${formatPrice(initialDepositUSD)} received. Your Pay Small Small plan is now active.`,
       'savings'
     );
   };

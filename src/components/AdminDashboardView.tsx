@@ -489,7 +489,7 @@ export const AdminDashboardView: React.FC = () => {
                   <strong className="text-blue-700 font-mono">{paymentModeCount('osusu')} orders</strong>
                 </div>
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
-                  <span>Save to Buy (30% Deposit Layaway):</span>
+                  <span>Pay Small Small (Daily Contributions):</span>
                   <strong className="text-emerald-700 font-mono">{paymentModeCount('saveToBuy')} orders</strong>
                 </div>
                 <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">

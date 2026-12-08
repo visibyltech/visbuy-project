@@ -2,6 +2,12 @@ import crypto from 'node:crypto';
 
 const PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || 'visbuy-3d76d';
 const ADMINS = new Set(['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com']);
+const JUMIA_BOT_UA = 'VisbuyCatalogBot/1.0 (+https://visbuy.com; contact=mailto:visibyl.biz@gmail.com)';
+const JUMIA_HEADERS = {
+  'User-Agent': JUMIA_BOT_UA,
+  'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'en-NG,en;q=0.9',
+};
 let certCache: { keys: Record<string,string>; expiresAt: number } | null = null;
 
 function decode(segment: string) {
@@ -42,7 +48,7 @@ export async function discover(req:any,res:any){
     const page=Math.max(1,Math.min(50,Number(req.body?.page)||1));
     const limit=Math.max(1,Math.min(25,Number(req.body?.limit)||25));
     const url='https://www.jumia.com.ng/'+categories[ci]+'/?page='+page;
-    const r=await fetch(url,{headers:{'User-Agent':'Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36','Accept-Language':'en-NG,en;q=0.9','Accept':'text/html,application/xhtml+xml'},redirect:'error',signal:AbortSignal.timeout(20000)});
+    const r=await fetch(url,{headers:JUMIA_HEADERS,redirect:'error',signal:AbortSignal.timeout(20000)});
     if(r.status===403||r.status===429)return send(res,502,{error:'Jumia refused the public catalogue request (HTTP '+r.status+'). Import stopped without bypassing the restriction.'});
     if(!r.ok)return send(res,502,{error:'Jumia category returned HTTP '+r.status});
     const html=await r.text(), urls=new Set<string>();
@@ -81,7 +87,7 @@ export async function importOne(req:any,res:any){
   if(!R2_ACCOUNT_ID||!R2_BUCKET_NAME||!R2_ACCESS_KEY_ID||!R2_SECRET_ACCESS_KEY||!R2_PUBLIC_URL)return send(res,503,{error:'Cloudflare R2 is not configured'});
   const { S3Client, PutObjectCommand } = await import('@aws-sdk/client-s3');
   const s3=new S3Client({region:'auto',endpoint:R2_ENDPOINT||'https://'+R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:R2_ACCESS_KEY_ID,secretAccessKey:R2_SECRET_ACCESS_KEY}});
-  const stored=(await Promise.all(gallery.map(async(src:string)=>{try{const r=await fetch(src,{headers:{'User-Agent':'Mozilla/5.0'},signal:AbortSignal.timeout(10000)});const host=new URL(r.url).hostname,type=(r.headers.get('content-type')||'').split(';')[0].toLowerCase();if(!r.ok||!host.endsWith('jumia.is')||!['image/jpeg','image/png','image/webp','image/avif'].includes(type))return null;const bytes=Buffer.from(await r.arrayBuffer());if(!bytes.length||bytes.length>8*1024*1024)return null;const ext=type.split('/')[1],key='catalog/jumia-'+crypto.createHash('sha1').update(src).digest('hex')+'.'+ext;await s3.send(new PutObjectCommand({Bucket:R2_BUCKET_NAME,Key:key,Body:bytes,ContentType:type}));return R2_PUBLIC_URL.replace(/\/+$/,'')+'/'+key}catch{return null}}))).filter(Boolean) as string[];
+  const stored=(await Promise.all(gallery.map(async(src:string)=>{try{const r=await fetch(src,{headers:{'User-Agent':JUMIA_BOT_UA,'Accept':'image/avif,image/webp,image/png,image/jpeg,*/*'},signal:AbortSignal.timeout(10000)});const host=new URL(r.url).hostname,type=(r.headers.get('content-type')||'').split(';')[0].toLowerCase();if(!r.ok||!host.endsWith('jumia.is')||!['image/jpeg','image/png','image/webp','image/avif'].includes(type))return null;const bytes=Buffer.from(await r.arrayBuffer());if(!bytes.length||bytes.length>8*1024*1024)return null;const ext=type.split('/')[1],key='catalog/jumia-'+crypto.createHash('sha1').update(src).digest('hex')+'.'+ext;await s3.send(new PutObjectCommand({Bucket:R2_BUCKET_NAME,Key:key,Body:bytes,ContentType:type}));return R2_PUBLIC_URL.replace(/\/+$/,'')+'/'+key}catch{return null}}))).filter(Boolean) as string[];
   if(!stored.length)return send(res,502,{error:'Could not copy any supplier images to Cloudflare R2'});
   let category='Electronics & Audio';if(/phone|iphone|tablet/.test(titleText))category='Phones & Tablets';else if(/laptop|computer/.test(titleText))category='Computers & Laptops';else if(/fridge|refrigerator|freezer|washing machine|microwave|blender|air conditioner|kitchen|cooker/.test(titleText))category='Home Appliances';
   const markup=price<=50000?7000:price<=99999?9000:price<=200000?15000:price<300000?Math.round(25000+(price-200001)/99998*5000):price<=500000?Math.round(50000+(price-300000)/200000*10000):price<=1000000?100000:Math.round(price*.20);

@@ -259,8 +259,8 @@ export const ProductDetailView: React.FC = () => {
                     <strong className="font-mono">+ {formatPrice((selectedProduct.basePriceUSD * 2.5) / 100)}</strong>
                   </div>
                   <div className="flex justify-between text-slate-500">
-                    <span>Estimated Delivery:</span>
-                    <span>{currentCountry.standardDeliveryDays} to your address</span>
+                    <span>Delivery:</span>
+                    <span>VISBUY will confirm arrangements with you</span>
                   </div>
                 </div>
 

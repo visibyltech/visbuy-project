@@ -559,75 +559,7 @@ export const CustomerDashboardView: React.FC = () => {
       <div className="flex justify-end"><button onClick={() => signOut(auth)} className="text-sm font-semibold text-red-600 hover:underline">Sign out of VISBUY</button></div>
 
       {/* WITHDRAWAL REQUEST MODAL */}
-      {isWithdrawModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900 font-display">Request Rewards Cash Withdrawal</h3>
-              <button
-                onClick={() => setIsWithdrawModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-sm font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            {withdrawFeedback ? (
-              <div
-                className={`p-4 rounded-xl text-xs font-medium ${
-                  withdrawFeedback.success ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'
-                }`}
-              >
-                {withdrawFeedback.message}
-              </div>
-            ) : (
-              <form onSubmit={handleWithdrawal} className="space-y-4 text-xs">
-                <div className="p-3 bg-blue-50 rounded-xl text-[11px] text-blue-900 space-y-1">
-                  <div>Minimum withdrawal threshold: <strong>₦1,000</strong> (or local equivalent).</div>
-                  <div>Subject to regulatory KYC approval & anti-fraud verification.</div>
-                </div>
-
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">
-                    Withdrawal Amount ({currentCountry.currencyCode})
-                  </label>
-                  <input
-                    type="number"
-                    value={withdrawAmountLocal}
-                    onChange={(e) => setWithdrawAmountLocal(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs font-bold"
-                    required
-                  />
-                  <span className="text-[10px] text-slate-400 mt-0.5 block">
-                    Available: {formatPrice(rewardsWallet.equivalentUSD)}
-                  </span>
-                </div>
-
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">
-                    Local Bank Account or Mobile Money Number
-                  </label>
-                  <input
-                    type="text"
-                    value={bankAccount}
-                    onChange={(e) => setBankAccount(e.target.value)}
-                    placeholder="Enter your bank account or mobile money details"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
-                    required
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full py-3 bg-[#0047FF] hover:bg-[#0036cc] text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer"
-                >
-                  Submit Withdrawal Request
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+}
     </div>
   );
 };

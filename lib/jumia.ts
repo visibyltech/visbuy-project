@@ -46,7 +46,7 @@ export async function discover(req:any,res:any){
       const probeUrl = 'https://www.jumia.com.ng/televisions/';
       const probe = await fetch(probeUrl, { headers: JUMIA_HEADERS, redirect: 'error', signal: AbortSignal.timeout(20000) });
       const html = probe.ok ? await probe.text() : '';
-      const links = [...html.matchAll(/<a\\b[^>]*\\bhref=["']([^"']+)["'][^>]*>/gi)].map(m => m[1]).filter(h => /\\.html(?:[?#]|$)/i.test(h));
+      const links = [...html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)].map(m => m[1]).filter(h => /\.html(?:[?#]|$)/i.test(h));
       return send(res, 200, { success: probe.ok, source: 'Jumia Nigeria public catalogue', status: probe.status, productLinksFound: links.length, botIdentity: JUMIA_BOT_UA, robotsPolicy: 'Identified crawler; under 200 requests/minute' });
     } catch (e: any) {
       return send(res, 502, { success: false, error: e.message || 'Jumia source probe failed' });

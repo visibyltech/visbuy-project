@@ -87,6 +87,21 @@ export const AdminDashboardView: React.FC = () => {
 
 
   // Product management state
+  const [deliveryFeeNgn, setDeliveryFeeNgn] = useState(9000);
+  const [deliveryFeeSaving, setDeliveryFeeSaving] = useState(false);
+  useEffect(() => onSnapshot(doc(db, 'platformSettings', 'delivery'), (snapshot) => {
+    setDeliveryFeeNgn(Math.max(0, Number(snapshot.data()?.nigeriaDoorstepFeeNgn ?? 9000)));
+  }, (error) => console.error('VISBUY delivery settings sync failed:', error)), []);
+  const saveDeliveryFee = async () => {
+    if (!isSuperAdmin) return;
+    if (!Number.isFinite(deliveryFeeNgn) || deliveryFeeNgn < 0) { window.alert('Enter a valid delivery price.'); return; }
+    setDeliveryFeeSaving(true);
+    try {
+      await setDoc(doc(db, 'platformSettings', 'delivery'), { nigeriaDoorstepFeeNgn: Math.round(deliveryFeeNgn), updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.uid || '' }, { merge: true });
+      window.alert('VISBUY delivery price updated. Checkout and Paystack validation will use this amount.');
+    } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not save delivery price.'); }
+    finally { setDeliveryFeeSaving(false); }
+  };
   const [productList, setProductList] = useState<Product[]>([]);
   const [isImportingJumia, setIsImportingJumia] = useState(false);
   const [jumiaImportProgress, setJumiaImportProgress] = useState({ imported: 0, skipped: 0, failed: 0 });
@@ -707,6 +722,10 @@ export const AdminDashboardView: React.FC = () => {
             <span className="text-xs text-slate-500">Live interbank exchange rates and local payment routing</span>
           </div>
 
+          {isSuperAdmin && <div className="rounded-2xl border border-blue-200 bg-white p-4 sm:p-5 space-y-3">
+            <div><h3 className="font-bold text-slate-900">Nigeria delivery pricing</h3><p className="mt-1 text-xs text-slate-500">Set the delivery charge shown at checkout. Paystack verifies against this same saved amount.</p></div>
+            <div className="flex items-center gap-3"><label className="flex-1"><span className="mb-1 block text-xs font-semibold text-slate-600">Delivery fee (NGN)</span><input type="number" min="0" step="100" value={deliveryFeeNgn} onChange={(event) => setDeliveryFeeNgn(Number(event.target.value))} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold"/></label><button onClick={() => void saveDeliveryFee()} disabled={deliveryFeeSaving} className="mt-5 rounded-xl bg-[#0047FF] px-4 py-3 text-sm font-bold text-white disabled:opacity-60">{deliveryFeeSaving ? 'Saving…' : 'Save price'}</button></div>
+          </div>}
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
             {ALL_54_AFRICAN_COUNTRIES.map((c) => (
               <div key={c.code} className="p-3.5 flex items-center justify-between text-xs hover:bg-slate-50">

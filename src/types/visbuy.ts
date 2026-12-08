@@ -155,7 +155,7 @@ export interface Order {
   totalUSD: number;
   paymentMethod: string;
   paymentReference?: string;
-  receiptUrl?: string;
+  receiptKey?: string;
   receiptStatus?: 'SUBMITTED' | 'VERIFIED' | 'REJECTED';
   paymentAmountKobo?: number;
   paymentStatus: 'PENDING' | 'PAID' | 'PARTIALLY_PAID' | 'SAVINGS_ESCROW' | 'OSUSU_COMMITTED';

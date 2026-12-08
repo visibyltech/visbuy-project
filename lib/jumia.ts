@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
 
 const PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || 'visbuy-3d76d';
 const ADMINS = new Set(['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com']);
@@ -38,6 +40,17 @@ async function adminEmail(req: any): Promise<string> {
   return email;
 }
 function send(res:any,status:number,data:any){return res.status(status).json(data);}
+
+function getImportFirestore() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is not configured for safe duplicate checks');
+  const account = JSON.parse(raw);
+  const app = getApps().find(entry => entry.name === 'visbuy-jumia-import') || initializeApp({
+    credential: cert({ projectId: account.project_id, clientEmail: account.client_email, privateKey: String(account.private_key).replace(/\\n/g, '\n') })
+  }, 'visbuy-jumia-import');
+  return getFirestore(app);
+}
+
 function attr(tag:string,key:string){return tag.match(new RegExp('\\b'+key+'=["\']([^"\']*)["\']','i'))?.[1]?.replace(/&amp;/g,'&') || '';}
 const categories=['televisions','home-theatre-systems','phones-tablets','computing','laptops','kitchen-dining','generators','electronics','home-appliances','small-appliances','home-office','home-decor'];
 export async function discover(req:any,res:any){
@@ -78,6 +91,11 @@ export async function importOne(req:any,res:any){
   await adminEmail(req);
   const raw=String(req.body?.url||'');let u:URL;try{u=new URL(raw)}catch{return send(res,400,{error:'Enter a valid Jumia Nigeria product URL'})}
   if(u.protocol!=='https:'||!['jumia.com.ng','www.jumia.com.ng'].includes(u.hostname))return send(res,400,{error:'Only public Jumia Nigeria product URLs are supported'});
+  u.search=''; u.hash='';
+  const stableId='jumia-'+crypto.createHash('sha1').update(u.toString()).digest('hex').slice(0,14);
+  const importDb=getImportFirestore();
+  const existing=await importDb.collection('products').doc(stableId).get();
+  if(existing.exists)return send(res,200,{success:true,existing:true,productId:stableId});
   const page=await fetch(u.toString(),{headers:JUMIA_HEADERS,redirect:'error',signal:AbortSignal.timeout(20000)});
   if(!page.ok)return send(res,502,{error:'Jumia product page returned HTTP '+page.status});
   const finalUrl=new URL(page.url);if(!['jumia.com.ng','www.jumia.com.ng'].includes(finalUrl.hostname))return send(res,400,{error:'Unsupported supplier redirect'});
@@ -105,7 +123,7 @@ export async function importOne(req:any,res:any){
     Math.round(lowerMarkup + ((value - lowerPrice) / (upperPrice - lowerPrice)) * (upperMarkup - lowerMarkup));
   const markup=price<=50000?7000:price<=99999?9000:price<=200000?15000:price<300000?interpolateMarkup(price,200001,299999,25000,30000):price<=500000?interpolateMarkup(price,300000,500000,50000,60000):price<=1000000?100000:Math.round(price*.20);
   const selling=price+markup,brand=String(p?.brand?.name||p?.brand||name.split(' ')[0]).trim();
-  const product={id:'jumia-'+crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0,14),name,brand,category,basePriceUSD:Number((selling/1520).toFixed(2)),rating:Number(p?.aggregateRating?.ratingValue||0),ratingCount:Number(p?.aggregateRating?.reviewCount||0),stockCount:1,images:stored,description,specifications:{Source:'Jumia Nigeria',SourceUrl:finalUrl.toString(),ImportedAt:new Date().toISOString(),OriginalPriceNGN:String(price),MarkupNGN:String(markup),SellingPriceNGN:String(selling),SourceAvailability:availability||'InStock',StockCountIsPlaceholder:'true'},paymentOptions:{payNow:true,bnpl:false,saveToBuy:true,osusu:true},saveToBuyMinDepositPercent:30,isFeatured:false,isPopular:false};
+  const product={id:stableId,name,brand,category,basePriceUSD:Number((selling/1520).toFixed(2)),rating:Number(p?.aggregateRating?.ratingValue||0),ratingCount:Number(p?.aggregateRating?.reviewCount||0),stockCount:1,images:stored,description,specifications:{Source:'Jumia Nigeria',SourceUrl:finalUrl.toString(),ImportedAt:new Date().toISOString(),OriginalPriceNGN:String(price),MarkupNGN:String(markup),SellingPriceNGN:String(selling),SourceAvailability:availability||'InStock',StockCountIsPlaceholder:'true'},paymentOptions:{payNow:true,bnpl:false,saveToBuy:true,osusu:true},saveToBuyMinDepositPercent:30,isFeatured:false,isPopular:false};
   return send(res,200,{success:true,product,sourcePriceNgn:price,markupNgn:markup,sellingPriceNgn:selling,sourceUrl:finalUrl.toString()});
  }catch(e:any){return send(res,502,{error:e.message||'Jumia product import failed'});}
 }

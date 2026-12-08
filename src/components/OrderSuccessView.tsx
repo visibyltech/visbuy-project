@@ -8,7 +8,6 @@ import {
   Calendar,
   Share2,
   Printer,
-  Sparkles,
   ArrowRight,
   MessageSquare,
 } from 'lucide-react';
@@ -30,7 +29,6 @@ export const OrderSuccessView: React.FC = () => {
     );
   }
 
-  const rewardsEarned = (lastPlacedOrder.subtotalUSD * 2.5) / 100;
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 md:py-12 space-y-8">
@@ -45,30 +43,6 @@ export const OrderSuccessView: React.FC = () => {
         <p className="text-sm text-slate-600 max-w-md mx-auto">
           Thank you for choosing VISBUY. Your payment has been securely confirmed and your order is being prepared for dispatch.
         </p>
-      </div>
-
-      {/* Rewards Cashback Earned Card */}
-      <div className="bg-gradient-to-r from-blue-900 to-[#0047FF] p-5 rounded-2xl text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-white/10 backdrop-blur-md text-amber-300 flex items-center justify-center shrink-0">
-            <Sparkles className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="text-xs uppercase tracking-wider text-blue-200 font-semibold">VISBUY Loyalty Cashback</div>
-            <div className="text-lg font-bold font-mono">
-              + {formatPrice(rewardsEarned)} Credited to Your Rewards Wallet
-            </div>
-            <p className="text-xs text-blue-100 mt-0.5">
-              Accumulate points to redeem on future purchases or withdraw after ₦1,000 threshold.
-            </p>
-          </div>
-        </div>
-        <button
-          onClick={() => setActiveView('customer-dashboard')}
-          className="px-4 py-2 bg-white text-[#0047FF] rounded-xl text-xs font-bold hover:bg-blue-50 transition-colors self-start sm:self-auto shrink-0"
-        >
-          View Wallet
-        </button>
       </div>
 
       {/* Tracking Card */}
@@ -195,12 +169,6 @@ export const OrderSuccessView: React.FC = () => {
             <span>VAT / Taxes:</span>
             <span className="font-mono">{formatPrice(lastPlacedOrder.taxUSD)}</span>
           </div>
-          {lastPlacedOrder.rewardsDiscountUSD > 0 && (
-            <div className="flex justify-between text-emerald-700">
-              <span>Rewards Discount:</span>
-              <span className="font-mono">- {formatPrice(lastPlacedOrder.rewardsDiscountUSD)}</span>
-            </div>
-          )}
           <div className="flex justify-between text-sm font-bold text-slate-900 pt-2 border-t border-slate-100">
             <span>Total Paid:</span>
             <span className="font-mono text-[#0047FF] text-base">{formatPrice(lastPlacedOrder.totalUSD)}</span>

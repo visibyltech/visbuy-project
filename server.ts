@@ -1074,6 +1074,43 @@ function readFlutterwaveReference(reference: string) {
 }
 
 // Flutterwave: initialize using server-calculated NGN amount and verify against a signed reference.
+app.post('/api/webhooks/flutterwave', async (req: any, res: Response) => {
+  const secretHash = process.env.FLW_WEBHOOK_SECRET_HASH;
+  const suppliedHash = String(req.headers['verif-hash'] || '');
+  if (!secretHash || !suppliedHash || suppliedHash.length !== secretHash.length || !crypto.timingSafeEqual(Buffer.from(suppliedHash), Buffer.from(secretHash))) return res.status(401).json({ received: false });
+  const event = req.body;
+  const transactionId = String(event?.data?.id || '');
+  const reference = String(event?.data?.tx_ref || '');
+  if (!transactionId || !/^\d+$/.test(transactionId) || !reference) return res.status(200).json({ received: true, ignored: true });
+  const secret = process.env.FLW_SECRET_KEY;
+  if (!secret) return res.status(503).json({ received: false });
+  try {
+    const signed = readFlutterwaveReference(reference);
+    const response = await fetch('https://api.flutterwave.com/v3/transactions/' + encodeURIComponent(transactionId) + '/verify', { headers: { Authorization: 'Bearer ' + secret, Accept: 'application/json' } });
+    const verified = await response.json() as any;
+    if (!response.ok || !verified.status || verified.data?.status !== 'successful'
+      || verified.data?.tx_ref !== reference || verified.data?.currency !== 'NGN'
+      || Number(verified.data?.amount) < signed.amountKobo / 100) return res.status(400).json({ received: false, error: 'Transaction verification failed.' });
+    const db = getVerifiedPaymentFirestore();
+    const paymentRef = db.collection('paymentVerifications').doc(reference);
+    const record = {
+      uid: signed.uid, email: String(verified.data?.customer?.email || ''),
+      amountKobo: signed.amountKobo, amountNgn: signed.amountKobo / 100, currency: 'NGN',
+      status: 'success', provider: 'flutterwave', reference,
+      paymentMode: signed.paymentContext?.paymentMode || 'unknown',
+      paymentContext: signed.paymentContext || {},
+      customerName: String(verified.data?.customer?.name || ''),
+      transactionId, paidAt: verified.data?.created_at || null,
+      verifiedAt: new Date().toISOString(), source: 'webhook'
+    };
+    try { await paymentRef.create(record); }
+    catch { const existing = await paymentRef.get(); if (!existing.exists) throw new Error('Could not persist payment record.'); }
+    return res.status(200).json({ received: true });
+  } catch (error) {
+    return res.status(400).json({ received: false, error: error instanceof Error ? error.message : 'Webhook processing failed.' });
+  }
+});
+
 app.post('/api/payments/flutterwave/initialize', requireAuth, async (req: AuthedRequest, res: Response) => {
   const secret = process.env.FLW_SECRET_KEY;
   const amountKobo = Math.round(Number(req.body?.amountNgn) * 100);

@@ -67,6 +67,11 @@ service cloud.firestore {
         allow delete: if isSuperAdmin();
       }
     }
+    match /platformSettings/{settingId} {
+      // Checkout needs to read the public delivery fee; only the verified super admin may change it.
+      allow read: if true;
+      allow create, update, delete: if isSuperAdmin();
+    }
     match /paymentVerifications/{reference} {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;
       allow create, update, delete: if false;

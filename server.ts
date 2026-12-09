@@ -908,12 +908,47 @@ app.get('/api/admin/payment-records', requireAuth, async (req: AuthedRequest, re
 
 app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
   const secret = process.env.PAYSTACK_SECRET_KEY;
-  const signature = String(req.headers['x-paystack-signature'] || '');
+  const signingSecret = process.env.PAYSTACK_WEBHOOK_SECRET;
   const rawBody: Buffer | undefined = req.rawBody;
-  if (!secret || !rawBody || !/^[a-f0-9]{128}$/i.test(signature)) return res.status(401).json({ received: false });
-  const expected = crypto.createHmac('sha512', secret).update(rawBody).digest();
-  const received = Buffer.from(signature, 'hex');
-  if (received.length !== expected.length || !crypto.timingSafeEqual(expected, received)) return res.status(401).json({ received: false });
+  if (!rawBody) return res.status(401).json({ received: false });
+
+  // Prefer Paystack's modern timestamped signing-secret header when configured.
+  // Keep the legacy API-secret signature as a backwards-compatible fallback.
+  let signatureValid = false;
+  const modernHeader = String(req.headers['paystack-signature'] || '');
+  if (modernHeader && signingSecret) {
+    let timestamp = '';
+    const signatures: string[] = [];
+    for (const part of modernHeader.split(',')) {
+      const index = part.indexOf('=');
+      if (index < 0) continue;
+      const key = part.slice(0, index).trim();
+      const value = part.slice(index + 1).trim();
+      if (key === 't') timestamp = value;
+      if (key === 'v1') {
+        const colon = value.indexOf(':');
+        if (colon >= 0) signatures.push(value.slice(colon + 1));
+      }
+    }
+    const seconds = Number(timestamp);
+    if (/^\d+$/.test(timestamp) && Number.isSafeInteger(seconds) && Math.abs(Math.floor(Date.now() / 1000) - seconds) <= 300) {
+      const expected = crypto.createHmac('sha512', signingSecret).update(String(seconds) + '.').update(rawBody).digest();
+      signatureValid = signatures.some((value) => {
+        if (!/^[a-f0-9]{128}$/i.test(value)) return false;
+        const received = Buffer.from(value, 'hex');
+        return received.length === expected.length && crypto.timingSafeEqual(expected, received);
+      });
+    }
+  }
+  if (!signatureValid && secret) {
+    const legacy = String(req.headers['x-paystack-signature'] || '');
+    if (/^[a-f0-9]{128}$/i.test(legacy)) {
+      const expected = crypto.createHmac('sha512', secret).update(rawBody).digest();
+      const received = Buffer.from(legacy, 'hex');
+      signatureValid = received.length === expected.length && crypto.timingSafeEqual(expected, received);
+    }
+  }
+  if (!signatureValid) return res.status(401).json({ received: false, error: 'Invalid Paystack webhook signature.' });
   let event: any;
   try { event = JSON.parse(rawBody.toString('utf8')); } catch { return res.status(400).json({ received: false }); }
   if (event?.event !== 'charge.success' || !event?.data?.reference) return res.status(200).json({ received: true, ignored: true });
@@ -938,7 +973,13 @@ app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
       verifiedAt: new Date().toISOString(), source: 'webhook'
     };
     try { await paymentRef.create(record); }
-    catch { const existing = await paymentRef.get(); if (!existing.exists) throw new Error('Could not persist payment record.'); }
+    catch {
+      const existing = await paymentRef.get();
+      const prior = existing.data();
+      if (!existing.exists || prior?.uid !== signed.uid || prior?.provider !== 'flutterwave' || Number(prior?.amountKobo) !== signed.amountKobo) {
+        throw new Error('An existing payment reference does not match this verified Flutterwave transaction.');
+      }
+    }
     return res.status(200).json({ received: true });
   } catch (error) {
     return res.status(400).json({ received: false, error: error instanceof Error ? error.message : 'Webhook processing failed.' });
@@ -1076,8 +1117,20 @@ function readFlutterwaveReference(reference: string) {
 // Flutterwave: initialize using server-calculated NGN amount and verify against a signed reference.
 app.post('/api/webhooks/flutterwave', async (req: any, res: Response) => {
   const secretHash = process.env.FLW_WEBHOOK_SECRET_HASH;
-  const suppliedHash = String(req.headers['verif-hash'] || '');
-  if (!secretHash || !suppliedHash || suppliedHash.length !== secretHash.length || !crypto.timingSafeEqual(Buffer.from(suppliedHash), Buffer.from(secretHash))) return res.status(401).json({ received: false });
+  const rawBody: Buffer | undefined = req.rawBody;
+  const modernSignature = String(req.headers['flutterwave-signature'] || '');
+  const legacyHash = String(req.headers['verif-hash'] || '');
+  if (!secretHash || !rawBody) return res.status(401).json({ received: false });
+  // Current Flutterwave webhook signature is HMAC-SHA256 over the exact raw body.
+  // Also accept the dashboard's legacy verif-hash header for existing configurations.
+  const expectedModern = crypto.createHmac('sha256', secretHash).update(rawBody).digest('base64');
+  const modernBuffer = Buffer.from(modernSignature);
+  const expectedBuffer = Buffer.from(expectedModern);
+  const modernValid = Boolean(modernSignature) && modernBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(modernBuffer, expectedBuffer);
+  const legacyBuffer = Buffer.from(legacyHash);
+  const secretBuffer = Buffer.from(secretHash);
+  const legacyValid = Boolean(legacyHash) && legacyBuffer.length === secretBuffer.length && crypto.timingSafeEqual(legacyBuffer, secretBuffer);
+  if (!modernValid && !legacyValid) return res.status(401).json({ received: false, error: 'Invalid Flutterwave webhook signature.' });
   const event = req.body;
   const transactionId = String(event?.data?.id || '');
   const reference = String(event?.data?.tx_ref || '');
@@ -1192,7 +1245,7 @@ app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequ
     });
     const result = await response.json() as any;
     if (!response.ok || !result.status || result.data?.status !== 'successful') return res.status(402).json({ success: false, error: result.message || 'Flutterwave has not confirmed this payment.' });
-    if (Number(result.data.amount) < signed.amountKobo / 100 || result.data.currency !== 'NGN' || result.data.tx_ref !== reference) {
+    if (Number(result.data.amount) !== signed.amountKobo / 100 || result.data.currency !== 'NGN' || result.data.tx_ref !== reference) {
       return res.status(409).json({ success: false, error: 'The confirmed payment amount or currency does not match this checkout.' });
     }
     const paymentDoc = getVerifiedPaymentFirestore().collection('paymentVerifications').doc(reference);

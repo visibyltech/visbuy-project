@@ -38,3 +38,6 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* Keep Android system status icons clear of the storefront header. */
+.native-app body { padding-top: max(env(safe-area-inset-top), 24px); }

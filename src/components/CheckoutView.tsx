@@ -77,7 +77,7 @@ export const CheckoutView: React.FC = () => {
     ? totalPayableNgn - plannedContributionNgn * (savePaymentCount - 1)
     : 0;
   const estimatedDurationDays = savePaymentCount > 0
-    ? savePaymentCount * (saveFrequency === 'daily' ? 1 : saveFrequency === 'weekly' ? 7 : 30)
+    ? (savePaymentCount - 1) * (saveFrequency === 'daily' ? 1 : saveFrequency === 'weekly' ? 7 : 30)
     : 0;
   const estimatedDurationLabel = saveFrequency === 'daily'
     ? `${savePaymentCount} day${savePaymentCount === 1 ? '' : 's'}`

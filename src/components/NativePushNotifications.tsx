@@ -5,7 +5,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 
-const API_ORIGIN = 'https://visbuy.com';
+const API_ORIGIN = 'https://visbuy-project.vercel.app';
 
 export const NativePushNotifications: React.FC = () => {
   const { setActiveView } = useVisbuy();

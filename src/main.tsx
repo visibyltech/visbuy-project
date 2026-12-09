@@ -7,7 +7,8 @@ import './index.css';
 // Keep Android system status icons above the WebView instead of overlaying the site header.
 if (Capacitor.isNativePlatform()) {
   document.documentElement.classList.add('native-app');
-  void StatusBar.setOverlaysWebView({ overlay: false });
+  // Keep the status bar over a matching dark strip and reserve its full height below.
+  void StatusBar.setOverlaysWebView({ overlay: true });
   void StatusBar.setBackgroundColor({ color: '#071a36' });
   void StatusBar.setStyle({ style: Style.Light });
 }

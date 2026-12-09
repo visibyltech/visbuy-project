@@ -35,7 +35,13 @@ jobs:
           import base64, io, os
           from PIL import Image
           raw = base64.b64decode(open('android-assets/visbuy-logo.jpg.base64').read().strip())
-          logo = Image.open(io.BytesIO(raw)).convert('RGB')
+          source = Image.open(io.BytesIO(raw)).convert('RGB')
+          # Keep only the shopping cart and the official Visbuy symbol inside it.
+          w, h = source.size
+          cart = source.crop((int(w*0.20), int(h*0.17), int(w*0.80), int(h*0.57)))
+          side = max(cart.size)
+          logo = Image.new('RGB', (side, side), '#0637B8')
+          logo.paste(cart, ((side-cart.width)//2, (side-cart.height)//2))
           res = 'android/app/src/main/res'
           sizes = {'mdpi':48, 'hdpi':72, 'xhdpi':96, 'xxhdpi':144, 'xxxhdpi':192}
           for density, size in sizes.items():

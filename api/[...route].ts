@@ -1,9 +1,6 @@
-import app from '../api-handler';
+import app from '../api-handler.js';
 
-// Let the Express application consume the original request stream itself.
-// This is required for req.rawBody to be captured for Paystack/Flutterwave
-// webhook signature verification; Vercel's default parser would consume it first.
+// Preserve the raw request stream for Paystack/Flutterwave webhook signatures.
 export const config = { api: { bodyParser: false } };
 
-// Export the Express application as the Vercel Node.js function handler.
 export default app;

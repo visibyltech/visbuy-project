@@ -162,7 +162,7 @@ export interface Order {
   paymentAmountKobo?: number;
   paymentStatus: 'PENDING' | 'PAID' | 'PARTIALLY_PAID' | 'SAVINGS_ESCROW' | 'OSUSU_COMMITTED';
   deliveryMethod: 'DOORSTEP_EXPRESS' | 'HUB_PICKUP';
-  deliveryStatus: 'ORDER_CONFIRMED' | 'PROCESSING' | 'DISPATCHED' | 'IN_TRANSIT' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
+  deliveryStatus: 'ORDER_CONFIRMED' | 'PROCESSING' | 'DISPATCHED' | 'IN_TRANSIT' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED';
   trackingNumber: string;
   estimatedDeliveryDate: string;
   timeline: {

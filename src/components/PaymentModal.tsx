@@ -54,11 +54,6 @@ export const PaymentModal: React.FC = () => {
 
   const verifyPayment = async () => {
     const user = auth.currentUser;
-    let transactionId = '';
-    if (gateway === 'Flutterwave') {
-      try { transactionId = new URL(checkoutPopup.current?.location.href || '').searchParams.get('transaction_id') || ''; } catch { transactionId = ''; }
-      if (!transactionId) { setError('Return to this page after Flutterwave redirects the checkout tab back. Then tap verify again.'); return; }
-    }
     if (!user || !reference) return;
     setIsProcessing(true); setError('');
     try {
@@ -66,7 +61,7 @@ export const PaymentModal: React.FC = () => {
       const response = await fetch(`/api/payments/${gatewayPath}/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ reference, ...(gateway === 'Flutterwave' ? { transactionId } : {}) }),
+        body: JSON.stringify({ reference }),
       });
       const responseText = await response.text();
       let result: any;

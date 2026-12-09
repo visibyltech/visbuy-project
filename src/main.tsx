@@ -1,7 +1,15 @@
 import {createRoot} from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import App from './App.tsx';
 import './index.css';
+
+// Keep Android system status icons above the WebView instead of overlaying the site header.
+if (Capacitor.isNativePlatform()) {
+  void StatusBar.setOverlaysWebView({ overlay: false });
+  void StatusBar.setBackgroundColor({ color: '#071a36' });
+  void StatusBar.setStyle({ style: Style.Light });
+}
 
 // Capacitor's bundled WebView has a local origin; route existing API calls to production.
 if (Capacitor.isNativePlatform()) {

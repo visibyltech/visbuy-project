@@ -37,7 +37,8 @@ interface VisbuyContextType {
     | 'order-success'
     | 'customer-dashboard'
     | 'admin-dashboard'
-    | 'support';
+    | 'support'
+    | 'notifications';
   setActiveView: (view: any) => void;
   selectedProduct: Product | null;
   openProductDetail: (product: Product) => void;
@@ -884,9 +885,10 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Notification Actions
   const markNotificationAsRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    const user = auth.currentUser;
+    if (user) void updateDoc(doc(db, 'users', user.uid, 'notifications', id), { read: true })
+      .catch((error) => console.error('VISBUY notification read state could not be saved:', error));
   };
 
   const addNotification = (title: string, message: string, type: VisbuyNotification['type']) => {

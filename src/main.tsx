@@ -1,8 +1,19 @@
 import {createRoot} from 'react-dom/client';
+import { Capacitor } from '@capacitor/core';
 import App from './App.tsx';
 import './index.css';
 
-if ('serviceWorker' in navigator) {
+// Capacitor's bundled WebView has a local origin; route existing API calls to production.
+if (Capacitor.isNativePlatform()) {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    if (typeof input === 'string' && input.startsWith('/api/')) input = 'https://visbuy.com' + input;
+    else if (input instanceof URL && input.pathname.startsWith('/api/')) input = new URL(input.pathname + input.search, 'https://visbuy.com');
+    return nativeFetch(input, init);
+  };
+}
+
+if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch((error) => {
       console.error('VISBUY service worker registration failed:', error);

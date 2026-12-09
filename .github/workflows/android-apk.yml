@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/**'
       - 'public/**'
+      - 'android-assets/**'
       - 'package.json'
       - 'capacitor.config.json'
       - '.github/workflows/android-apk.yml'
@@ -27,6 +28,42 @@ jobs:
         run: npm run build
       - name: Generate Android project
         run: npx cap add android
+      - name: Apply VISBUY launcher branding
+        run: |
+          python -m pip install --quiet pillow
+          python - <<'PY'
+          import base64, io, os
+          from PIL import Image
+          raw = base64.b64decode(open('android-assets/visbuy-logo.jpg.base64').read().strip())
+          logo = Image.open(io.BytesIO(raw)).convert('RGB')
+          res = 'android/app/src/main/res'
+          sizes = {'mdpi':48, 'hdpi':72, 'xhdpi':96, 'xxhdpi':144, 'xxxhdpi':192}
+          for density, size in sizes.items():
+              folder = f'{res}/mipmap-{density}'
+              os.makedirs(folder, exist_ok=True)
+              icon = logo.resize((size,size), Image.Resampling.LANCZOS)
+              icon.save(f'{folder}/ic_launcher.png')
+              icon.save(f'{folder}/ic_launcher_round.png')
+          fgdir = f'{res}/drawable'
+          os.makedirs(fgdir, exist_ok=True)
+          fg = Image.new('RGBA',(432,432),(0,0,0,0))
+          mark = logo.resize((360,360), Image.Resampling.LANCZOS).convert('RGBA')
+          fg.alpha_composite(mark,(36,36))
+          fg.save(f'{fgdir}/ic_launcher_foreground.png')
+          adaptive = f'{res}/mipmap-anydpi-v26'
+          os.makedirs(adaptive, exist_ok=True)
+          xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          '''
+          open(f'{adaptive}/ic_launcher.xml','w').write(xml)
+          open(f'{adaptive}/ic_launcher_round.xml','w').write(xml)
+          values = f'{res}/values'
+          os.makedirs(values, exist_ok=True)
+          open(f'{values}/ic_launcher_background.xml','w').write('<resources><color name="ic_launcher_background">#0637B8</color></resources>')
+          PY
       - name: Configure Firebase for Android
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}

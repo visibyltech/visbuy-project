@@ -920,6 +920,40 @@ async function notifyVerifiedPayment(input: {
 
 }
 
+app.post('/api/orders/cancel', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const orderId = String(req.body?.orderId || '').trim();
+  if (!orderId || orderId.length > 180) return res.status(400).json({ error: 'A valid order ID is required.' });
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const orderRef = db.collection('users').doc(req.auth!.uid).collection('orders').doc(orderId);
+    const result = await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(orderRef);
+      if (!snapshot.exists) throw Object.assign(new Error('Order not found.'), { status: 404 });
+      const order = snapshot.data()!;
+      const createdAt = Date.parse(String(order.createdAt || ''));
+      if (!Number.isFinite(createdAt)) throw Object.assign(new Error('This order does not have a verifiable placement time, so online cancellation is unavailable. Contact VISBUY support.'), { status: 409 });
+      if (Date.now() - createdAt > 24 * 60 * 60 * 1000) throw Object.assign(new Error('The 24-hour cancellation window has expired.'), { status: 409 });
+      if (['CANCELLED', 'DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(String(order.deliveryStatus))) {
+        throw Object.assign(new Error('This order can no longer be cancelled online because it has already moved to fulfilment.'), { status: 409 });
+      }
+      const now = new Date().toISOString();
+      const timeline = Array.isArray(order.timeline) ? order.timeline : [];
+      const updatedTimeline = [...timeline, { title: 'Order Cancelled', location: 'VISBUY', time: now, isDone: true }];
+      transaction.update(orderRef, { deliveryStatus: 'CANCELLED', cancelledAt: now, cancellationReason: 'Customer request', timeline: updatedTimeline, updatedAt: now });
+      return { orderNumber: order.orderNumber || orderId, now, updatedTimeline };
+    });
+    const notificationId = 'order-cancel-' + crypto.createHash('sha256').update(req.auth!.uid + ':' + orderId).digest('hex').slice(0, 32);
+    await db.collection('users').doc(req.auth!.uid).collection('notifications').doc(notificationId).set({
+      id: notificationId, title: 'Order cancelled', message: 'Your order ' + result.orderNumber + ' has been cancelled successfully.',
+      type: 'order', timestamp: result.now, read: false, link: 'customer-dashboard'
+    }, { merge: true });
+    return res.json({ success: true, orderId, deliveryStatus: 'CANCELLED', timeline: result.updatedTimeline });
+  } catch (error) {
+    const status = Number((error as any)?.status) || 500;
+    return res.status(status).json({ error: error instanceof Error ? error.message : 'Could not cancel this order.' });
+  }
+});
+
 function paystackReference(uid: string, amountKobo: number, nonce: string) {
   // Keep the provider reference compact. Full checkout metadata is stored
   // server-side in pendingPaymentIntents and never packed into Paystack's ID.

@@ -916,27 +916,8 @@ async function notifyVerifiedPayment(input: {
       }
     } catch (error) { console.error('VISBUY push notification delivery failed:', error); }
   }
-  const resendKey = process.env.RESEND_API_KEY;
-  const sender = process.env.RESEND_FROM_EMAIL;
-  if (!resendKey || !sender) {
-    console.warn('Payment email not sent: configure RESEND_API_KEY and RESEND_FROM_EMAIL in Vercel.');
-    return;
-  }
-  const adminRecipients = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'];
-  const subject = isSave ? 'VISBUY: Pay Small Small contribution received' : 'VISBUY: payment confirmed';
-  const html = `<h2>${title}</h2><p>${message}</p><p>Customer: ${input.email}</p><p>Amount: ₦${input.amountNgn.toLocaleString('en-NG')}</p><p>Gateway: ${input.provider}</p><p>Reference: ${input.reference}</p><p>Payment mode: ${input.paymentMode}</p>`;
-  const send = async (to: string, suffix: string) => {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json', 'Idempotency-Key': 'visbuy-' + input.reference + '-' + suffix },
-      body: JSON.stringify({ from: sender, to: [to], subject, html })
-    });
-    if (!response.ok) throw new Error('Email provider returned HTTP ' + response.status + ': ' + (await response.text()).slice(0, 300));
-  };
-  await Promise.allSettled([
-    ...(input.email ? [send(input.email, 'customer')] : []),
-    ...adminRecipients.map((email, index) => send(email, 'admin-' + index))
-  ]).then((results) => results.forEach((result) => { if (result.status === 'rejected') console.error('VISBUY payment email delivery failed:', result.reason); }));
+  // Payment alerts are persisted in VISBUY and delivered through configured native push tokens.
+
 }
 
 function paystackReference(uid: string, amountKobo: number, nonce: string) {

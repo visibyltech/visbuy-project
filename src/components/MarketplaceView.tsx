@@ -61,8 +61,6 @@ export const MarketplaceView: React.FC = () => {
       if (saved.length) {
         setCatalogProducts(saved);
         setCatalogError('');
-      } else if (!catalogProducts.length) {
-        setCatalogError('No products are currently being returned by the live catalogue.');
       }
       setCatalogLoading(false);
     }, error => {
@@ -75,7 +73,6 @@ export const MarketplaceView: React.FC = () => {
 
     return () => { active = false; unsubscribe(); };
   // This listener is mounted once for the marketplace screen.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filteredProducts = useMemo(() => catalogProducts.filter((p) => {

@@ -79,11 +79,7 @@ export const CheckoutView: React.FC = () => {
   const estimatedDurationDays = savePaymentCount > 0
     ? (savePaymentCount - 1) * (saveFrequency === 'daily' ? 1 : saveFrequency === 'weekly' ? 7 : 30)
     : 0;
-  const estimatedDurationLabel = saveFrequency === 'daily'
-    ? `${savePaymentCount} day${savePaymentCount === 1 ? '' : 's'}`
-    : saveFrequency === 'weekly'
-      ? `${savePaymentCount} week${savePaymentCount === 1 ? '' : 's'} (about ${estimatedDurationDays} days)`
-      : `${savePaymentCount} month${savePaymentCount === 1 ? '' : 's'} (about ${estimatedDurationDays} days)`;
+  const estimatedDurationLabel = `${savePaymentCount} payment${savePaymentCount === 1 ? '' : 's'} · about ${estimatedDurationDays} days from the first payment`;
 
   const handleCredablyApplication = async () => {
     if (currentCountry.code !== 'NG' || currentCountry.currencyCode !== 'NGN') {

@@ -1047,10 +1047,21 @@ app.post('/api/orders/cancel', requireAuth, async (req: AuthedRequest, res: Resp
       return { orderNumber: order.orderNumber || orderId, now, updatedTimeline };
     });
     const notificationId = 'order-cancel-' + crypto.createHash('sha256').update(req.auth!.uid + ':' + orderId).digest('hex').slice(0, 32);
+    const cancellationMessage = 'Your order ' + result.orderNumber + ' has been cancelled successfully.';
     await db.collection('users').doc(req.auth!.uid).collection('notifications').doc(notificationId).set({
-      id: notificationId, title: 'Order cancelled', message: 'Your order ' + result.orderNumber + ' has been cancelled successfully.',
-      type: 'order', timestamp: result.now, read: false, link: 'customer-dashboard'
+      id: notificationId, title: 'Order cancelled', message: cancellationMessage,
+      type: 'order', timestamp: result.now, read: false, link: 'notifications'
     }, { merge: true });
+    try {
+      const tokenSnapshot = await db.collection('users').doc(req.auth!.uid).collection('pushTokens').get();
+      const tokens = tokenSnapshot.docs.map((entry) => String(entry.data().token || '')).filter(Boolean);
+      const adminApp = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
+      if (tokens.length && adminApp) await getMessaging(adminApp).sendEachForMulticast({
+        tokens, notification: { title: 'Order cancelled', body: cancellationMessage },
+        android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default' } },
+        data: { type: 'order', link: 'notifications', notificationId }
+      });
+    } catch (pushError) { console.error('VISBUY order cancellation push delivery failed:', pushError); }
     return res.json({ success: true, orderId, deliveryStatus: 'CANCELLED', timeline: result.updatedTimeline });
   } catch (error) {
     const status = Number((error as any)?.status) || 500;

@@ -27,6 +27,7 @@ export const ProductDetailView: React.FC = () => {
     osusuGroups,
     joinOsusuGroup,
     createOsusuGroup,
+    openPaymentModal,
   } = useVisbuy();
 
   if (!selectedProduct) {
@@ -382,7 +383,8 @@ export const ProductDetailView: React.FC = () => {
                                   () => {
                                     joinOsusuGroup(group.id, selectedSlot);
                                     setActiveView('osusu-hub');
-                                  }
+                                  },
+                                  { paymentMode: 'osusu', countryCode: currentCountry.code, osusuGroupId: group.id, osusuPosition: selectedSlot, gateway: 'paystack' }
                                 );
                               }
                             }}

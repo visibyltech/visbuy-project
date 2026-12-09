@@ -26,7 +26,6 @@ export const OsusuHubView: React.FC = () => {
     formatPrice,
     openPaymentModal,
     makeOsusuContribution,
-    createOsusuGroup,
     joinOsusuGroup,
     addNotification,
     openProductDetail,
@@ -76,7 +75,7 @@ export const OsusuHubView: React.FC = () => {
   const [rentGroupTargetLocal, setRentGroupTargetLocal] = useState(3000000);
 
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
-  const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING' && group.members.length < group.maxMembers);
+  const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING' && group.maxMembers > 4 && group.members.filter((member) => member.allocationPosition >= 5).length < group.maxMembers - 4);
 
   const handleCreateGroup = (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,13 +148,6 @@ export const OsusuHubView: React.FC = () => {
             >
               Active Group Dashboard
             </button>
-            <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Create New Circle</span>
-            </button>
           </div>
         </div>
       </div>
@@ -168,18 +160,11 @@ export const OsusuHubView: React.FC = () => {
               <h2 className="text-xl font-bold text-slate-900 font-display">Active Osusu Circles in {currentCountry.name} & Africa</h2>
               <p className="text-xs text-slate-500">Pick an open circle, choose an allocation position, and contribute comfortably.</p>
             </div>
-            <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="px-4 py-2 bg-[#0047FF] hover:bg-[#0036cc] text-white rounded-xl text-xs font-semibold transition-all flex items-center gap-2 self-start"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Start Circle for Any Product</span>
-            </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {availableGroups.map((group) => {
-              const spacesLeft = group.maxMembers - group.members.length;
+              const spacesLeft = Math.max(0, group.maxMembers - 4 - group.members.filter((member) => member.allocationPosition >= 5).length);
               const product = catalogProducts.find((item) => item.id === group.productId);
               return (
                 <div
@@ -232,7 +217,7 @@ export const OsusuHubView: React.FC = () => {
                         {Array.from({ length: group.maxMembers }).map((_, idx) => {
                           const pos = idx + 1;
                           const member = group.members.find((m) => m.allocationPosition === pos);
-                          const reserved = pos <= 3;
+                          const reserved = pos <= 4;
                           return (
                             <div
                               key={pos}
@@ -244,7 +229,7 @@ export const OsusuHubView: React.FC = () => {
                                     : 'bg-slate-50 border-slate-200 text-slate-400'
                               }`}
                             >
-                              #{pos} {reserved ? 'reserved' : member ? '✓' : 'open'}
+                              #{pos} {reserved ? 'occupied' : member ? '✓' : 'open'}
                             </div>
                           );
                         })}
@@ -335,7 +320,7 @@ export const OsusuHubView: React.FC = () => {
                   <p className="text-xs text-slate-500">Each member receives product delivery during their designated cycle.</p>
                 </div>
                 <span className="text-xs font-bold text-[#0047FF] font-mono">
-                  {selectedGroup.members.length} / {selectedGroup.maxMembers} Joined
+                  {{4 + selectedGroup.members.filter((member) => member.allocationPosition >= 5).length} / {selectedGroup.maxMembers} Positions Filled
                 </span>
               </div>
 
@@ -414,11 +399,11 @@ export const OsusuHubView: React.FC = () => {
               {selectedGroup.members.length < Math.max(0, selectedGroup.maxMembers - 3) && (
                 <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-300 flex items-center justify-between">
                   <div className="text-xs text-slate-600">
-                    <strong>{Math.max(0, selectedGroup.maxMembers - 3 - selectedGroup.members.length)} participant slot(s) remaining</strong>. Slots #1–#3 are reserved.
+                    <strong>{Math.max(0, selectedGroup.maxMembers - 4 - selectedGroup.members.filter((member) => member.allocationPosition >= 5).length)} participant slot(s) remaining</strong>. Slots #1–#4 are reserved.
                   </div>
                   <button
                     onClick={() => {
-                      const nextPos = Array.from({ length: Math.max(0, selectedGroup.maxMembers - 3) }, (_, index) => index + 4).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
+                      const nextPos = Array.from({ length: Math.max(0, selectedGroup.maxMembers - 4) }, (_, index) => index + 5).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
                       if (!nextPos) { window.alert('This group is full.'); return; }
                       const user = auth.currentUser;
                       if (!user) { window.alert('Please sign in or create a VISBUY account before applying to join an Osusu circle.'); setActiveView('customer-dashboard'); return; }

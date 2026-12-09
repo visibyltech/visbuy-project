@@ -16,6 +16,20 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
+// Allow the native Capacitor WebView and the official storefront to call the same API.
+const allowedOrigins = new Set(['capacitor://localhost', 'https://localhost', 'http://localhost', 'https://visbuy.com', 'https://www.visbuy.com']);
+app.use((req, res, next) => {
+  const origin = String(req.headers.origin || '');
+  if (allowedOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  }
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+  next();
+});
+
 // Firebase project identity used when validating Firebase ID tokens.
 const firebaseConfig = {
   projectId: process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || 'visbuy-3d76d',
@@ -877,6 +891,32 @@ function getVerifiedPaymentFirestore() {
     || initializeAdminApp({ credential: cert({ projectId: serviceAccount.project_id, clientEmail: serviceAccount.client_email, privateKey: String(serviceAccount.private_key).replace(/\\n/g, '\n') }) }, 'visbuy-admin');
   return getAdminFirestore(app);
 }
+
+app.post('/api/notifications/register-device', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  const platform = req.body?.platform === 'android' ? 'android' : '';
+  if (!platform || token.length < 20 || token.length > 4096 || /\\s/.test(token)) {
+    res.status(400).json({ error: 'A valid Android Firebase Cloud Messaging token is required.' });
+    return;
+  }
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const tokenId = crypto.createHash('sha256').update(token).digest('hex');
+    // A physical device token must belong to only the currently authenticated account.
+    const existing = await db.collectionGroup('pushTokens').where('tokenId', '==', tokenId).get();
+    const batch = db.batch();
+    existing.docs.forEach((entry) => {
+      if (entry.ref.path !== 'users/' + req.auth!.uid + '/pushTokens/' + tokenId) batch.delete(entry.ref);
+    });
+    const tokenRef = db.collection('users').doc(req.auth!.uid).collection('pushTokens').doc(tokenId);
+    batch.set(tokenRef, { tokenId, token, platform, updatedAt: new Date().toISOString() }, { merge: true });
+    await batch.commit();
+    res.json({ registered: true, platform });
+  } catch (error) {
+    console.error('VISBUY Android device registration failed:', error);
+    res.status(500).json({ error: 'Could not register this device for VISBUY notifications.' });
+  }
+});
 
 async function notifyVerifiedPayment(input: {
   uid: string; email: string; amountNgn: number; reference: string;

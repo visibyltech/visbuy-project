@@ -606,19 +606,13 @@ export const AdminDashboardView: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold bg-blue-100 text-[#0047FF] px-2.5 py-1 rounded-lg uppercase">
-                    {order.deliveryStatus}
-                  </span>
-
-                  {order.deliveryStatus !== 'DELIVERED' && (
-                    <button
-                      onClick={() => handleAdvanceStatus(order.id, order.deliveryStatus)}
-                      className="py-1.5 px-3 bg-[#0047FF] hover:bg-[#0036cc] text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-                    >
-                      <Truck className="w-3.5 h-3.5" />
-                      <span>Advance Milestone</span>
-                    </button>
-                  )}
+                  <select aria-label={'Update status for ' + order.orderNumber} value={order.deliveryStatus} onChange={(event) => {
+                    const next = event.target.value as typeof order.deliveryStatus;
+                    updateOrderStatus(order.id, next);
+                    addNotification('Order Status Updated', 'Order ' + order.orderNumber + ' is now ' + next.replaceAll('_', ' '), 'order');
+                  }} className="max-w-[190px] rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-700">
+                    {['ORDER_CONFIRMED','PROCESSING','DISPATCHED','IN_TRANSIT','OUT_FOR_DELIVERY','DELIVERED','CANCELLED'].map(status => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}
+                  </select>
                 </div>
               </div>
             ))}

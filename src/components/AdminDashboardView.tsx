@@ -159,7 +159,7 @@ export const AdminDashboardView: React.FC = () => {
     let saved: any = null;
     try { saved = JSON.parse(window.localStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
     const canResume = saved && ['running', 'paused'].includes(saved.status);
-    if (!resume && !canResume && !window.confirm('Start importing up to 1,000 public Jumia Nigeria products? Existing products are preserved and skipped before their images are downloaded again.')) return;
+    if (!resume && !canResume && !window.confirm('Start importing up to 300 public Jumia Nigeria products? Existing products are preserved and skipped before their images are downloaded again.')) return;
     jumiaImportRunnerActive = true;
     setIsImportingJumia(true);
     let imported = Number(canResume ? saved.imported : 0) || 0;
@@ -179,7 +179,7 @@ export const AdminDashboardView: React.FC = () => {
     checkpoint('running');
     try {
       const token = await user.getIdToken();
-      while (processed < 1000 && categoryIndex < 12 && consecutiveEmpty < 12) {
+      while (processed < 300 && categoryIndex < 12 && consecutiveEmpty < 12) {
         const discovery = await fetch('/api/admin/discover-jumia-bulk', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -205,7 +205,7 @@ export const AdminDashboardView: React.FC = () => {
           continue;
         }
         consecutiveEmpty = 0;
-        for (let index = urlOffset; index < urls.length && processed < 1000; index++) {
+        for (let index = urlOffset; index < urls.length && processed < 300; index++) {
           const url = urls[index];
           try {
             const response = await fetch('/api/admin/import-jumia', {
@@ -258,7 +258,7 @@ export const AdminDashboardView: React.FC = () => {
         }
       }
       checkpoint('complete');
-      window.alert(`Jumia import finished. Checked: ${processed}/1,000. Imported: ${imported}. Already present: ${skipped}. Unavailable/failed: ${failed}. You can leave this page; progress is saved and the import resumes if the browser is interrupted.`);
+      window.alert(`Jumia import finished. Checked: ${processed}/300. Imported: ${imported}. Already present: ${skipped}. Unavailable/failed: ${failed}. You can leave this page; progress is saved and the import resumes if the browser is interrupted.`);
     } catch (error) {
       checkpoint('paused');
       window.alert(`Jumia import paused after checking ${processed} products. Imported: ${imported}; existing: ${skipped}; failed: ${failed}. Your checkpoint has been saved; tap Resume import to continue from this position. ${error instanceof Error ? error.message : 'The import was interrupted.'}`);
@@ -646,7 +646,7 @@ export const AdminDashboardView: React.FC = () => {
               <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700"><Package className="h-5 w-5" /></div>
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-slate-900">Jumia Nigeria catalogue import</h3>
-                <p className="mt-1 text-sm leading-5 text-slate-600">Import up to 1,000 assorted products across phones, TVs, home theatre, cookers, kitchenware and household appliances. The importer rotates categories after every page to prevent one category dominating. Existing products are preserved; groceries are excluded and available gallery images are saved to Cloudflare R2.</p>
+                <p className="mt-1 text-sm leading-5 text-slate-600">Import up to 300 assorted products across phones, TVs, home theatre, cookers, kitchenware and household appliances. The importer rotates categories after every page to prevent one category dominating. Existing products are preserved; groceries are excluded and available gallery images are saved to Cloudflare R2.</p>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">
@@ -655,7 +655,7 @@ export const AdminDashboardView: React.FC = () => {
               <div className="rounded-xl bg-amber-50 p-3"><div className="text-lg font-extrabold text-amber-800 tabular-nums">{jumiaImportProgress.failed}</div><div className="text-[11px] text-slate-600">Unavailable</div></div>
             </div>
             <button onClick={() => void importJumiaProduct()} disabled={isImportingJumia} className="w-full rounded-xl bg-[#0047FF] px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
-              {isImportingJumia ? 'Importing Jumia catalogue…' : 'Resume / import up to 1,000 Jumia products'}
+              {isImportingJumia ? 'Importing Jumia catalogue…' : 'Resume / import up to 300 Jumia products'}
             </button>
             <p className="text-[11px] leading-5 text-slate-500">Pricing markup is applied automatically according to the current VISBUY import pricing rules.</p>
             {isSuperAdmin && <button onClick={() => void repriceExistingJumiaProducts()} disabled={isRepricingProducts || isImportingJumia} className="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 disabled:opacity-60">{isRepricingProducts ? 'Checking and updating existing prices…' : 'Update prices of existing Jumia products'}</button>}

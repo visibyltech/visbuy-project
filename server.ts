@@ -949,12 +949,27 @@ async function notifyVerifiedPayment(input: {
       const tokenSnapshot = await db.collection('users').doc(input.uid).collection('pushTokens').get();
       const tokens = tokenSnapshot.docs.map((entry) => String(entry.data().token || '')).filter(Boolean);
       if (tokens.length) {
-        const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin')!;
-        await getMessaging(app).sendEachForMulticast({
+        const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
+        if (!app) throw new Error('Firebase Admin app is not initialized for push delivery.');
+        const delivery = await getMessaging(app).sendEachForMulticast({
           tokens, notification: { title, body: message },
-          android: { notification: { channelId: 'visbuy_updates' } },
-          data: { type: isSave ? 'savings' : 'payment', link: notification.link, reference: input.reference }
+          android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default' } },
+          data: { type: isSave ? 'savings' : 'payment', link: 'notifications', reference: input.reference }
         });
+        const stale = delivery.responses
+          .map((result, index) => ({ result, token: tokens[index] }))
+          .filter(({ result }) => !result.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(String(result.error?.code || '')));
+        if (stale.length) {
+          const batch = db.batch();
+          for (const item of stale) {
+            const tokenId = crypto.createHash('sha256').update(item.token).digest('hex');
+            batch.delete(db.collection('users').doc(input.uid).collection('pushTokens').doc(tokenId));
+          }
+          await batch.commit();
+        }
+        console.info('VISBUY FCM delivery:', { uid: input.uid, successCount: delivery.successCount, failureCount: delivery.failureCount, staleTokenCount: stale.length });
+      } else {
+        console.warn('VISBUY push notification not sent: no registered Android device token for user', input.uid);
       }
     } catch (error) { console.error('VISBUY push notification delivery failed:', error); }
   }

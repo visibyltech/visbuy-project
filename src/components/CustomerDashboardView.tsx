@@ -38,6 +38,7 @@ export const CustomerDashboardView: React.FC = () => {
     setIsCountryModalOpen,
     setActiveView,
     openPaymentModal,
+    cancelOrder,
   } = useVisbuy();
 
   const [authReady, setAuthReady] = useState(false);
@@ -76,6 +77,8 @@ export const CustomerDashboardView: React.FC = () => {
     finally { setAuthBusy(false); }
   };
 
+  const [cancellingOrderId, setCancellingOrderId] = useState('');
+  const [orderActionError, setOrderActionError] = useState('');
   const [activeTab, setActiveTab] = useState<
     'orders' | 'osusu' | 'save' | 'bnpl' | 'rent' | 'addresses'
   >('orders');
@@ -251,6 +254,18 @@ export const CustomerDashboardView: React.FC = () => {
                     <div className="text-xs text-slate-500 mt-0.5">
                       Tracking: <strong className="font-mono text-[#0047FF]">{order.trackingNumber}</strong> · Expected: {order.estimatedDeliveryDate}
                     </div>
+                    {(() => {
+                      const placedAt = Date.parse(String((order as any).createdAt || ''));
+                      const canCancel = Number.isFinite(placedAt) && Date.now() - placedAt <= 24 * 60 * 60 * 1000
+                        && !['CANCELLED', 'DISPATCHED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.deliveryStatus);
+                      return canCancel ? <button type="button" disabled={cancellingOrderId === order.id} onClick={async () => {
+                        if (!window.confirm('Cancel this order? This is available only within 24 hours of placing the order.')) return;
+                        setCancellingOrderId(order.id); setOrderActionError('');
+                        try { await cancelOrder(order.id); } catch (error) { setOrderActionError(error instanceof Error ? error.message : 'Could not cancel order.'); }
+                        finally { setCancellingOrderId(''); }
+                      }} className="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 disabled:opacity-50">{cancellingOrderId === order.id ? 'Cancelling…' : 'Cancel order (24-hour window)'}</button> : null;
+                    })()}
+                    {orderActionError && <p role="alert" className="mt-1 text-xs text-red-600">{orderActionError}</p>}
                   </div>
 
                   <div className="flex items-center gap-2">

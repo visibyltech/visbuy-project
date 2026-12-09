@@ -52,19 +52,22 @@ jobs:
           mark = logo.resize((360,360), Image.Resampling.LANCZOS).convert('RGBA')
           fg.alpha_composite(mark,(36,36))
           fg.save(f'{fgdir}/ic_launcher_foreground.png')
+          # Use the supplied square brand mark directly at every launcher density.
+          # Remove Capacitor's adaptive-icon template so Android cannot fall back to its robot artwork.
           adaptive = f'{res}/mipmap-anydpi-v26'
-          os.makedirs(adaptive, exist_ok=True)
-          xml = '''<?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@color/ic_launcher_background"/>
-              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-          </adaptive-icon>
-          '''
-          open(f'{adaptive}/ic_launcher.xml','w').write(xml)
-          open(f'{adaptive}/ic_launcher_round.xml','w').write(xml)
+          if os.path.isdir(adaptive):
+              for name in ('ic_launcher.xml', 'ic_launcher_round.xml'):
+                  path = os.path.join(adaptive, name)
+                  if os.path.exists(path): os.remove(path)
+          for name in ('ic_launcher_foreground.xml', 'ic_launcher_foreground.png'):
+              path = os.path.join(res, 'drawable', name)
+              if os.path.exists(path): os.remove(path)
           values = f'{res}/values'
           os.makedirs(values, exist_ok=True)
           open(f'{values}/ic_launcher_background.xml','w').write('<resources><color name="ic_launcher_background">#0637B8</color></resources>')
+          # Fail the build if any launcher density still contains the default Android robot.
+          for density in sizes:
+              assert os.path.exists(f'{res}/mipmap-{density}/ic_launcher.png')
           PY
       - name: Configure Firebase for Android
         env:

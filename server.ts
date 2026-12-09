@@ -1012,8 +1012,9 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
       const groupDoc = await adminDb.collection('osusuGroups').doc(String(paymentContext.osusuGroupId)).get();
       if (!groupDoc.exists) return res.status(404).json({ error: 'This Osusu group is no longer available.' });
       const group = groupDoc.data()!;
-      if (group.status !== 'RECRUITING' || !Array.isArray(group.members) || group.members.length >= Number(group.maxMembers)) return res.status(409).json({ error: 'This Osusu group is full or closed.' });
+      if (group.status !== 'RECRUITING' || !Array.isArray(group.members) || group.members.filter((member: any) => Number(member.allocationPosition) >= 5).length >= Math.max(0, Number(group.maxMembers) - 4)) return res.status(409).json({ error: 'This Osusu group is full or closed.' });
       if (group.members.some((member: any) => member.userId === req.auth!.uid)) return res.status(409).json({ error: 'You have already joined this Osusu group.' });
+      if (Number(paymentContext.osusuPosition) < 5) return res.status(400).json({ error: 'Osusu positions one through four are reserved. Select an available position from five onward.' });
       if (group.members.some((member: any) => Number(member.allocationPosition) === Number(paymentContext.osusuPosition))) return res.status(409).json({ error: 'That Osusu position has just been taken.' });
       const expectedKobo = Math.round(Number(group.contributionPerCycleUSD) * nigeriaCurrency.exchangeRateToUSD) * 100;
       if (!Number.isSafeInteger(amountKobo) || amountKobo !== expectedKobo) return res.status(409).json({ error: 'The Osusu contribution amount changed. Refresh the group and try again.' });
@@ -1104,7 +1105,7 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
         const members = Array.isArray(group.members) ? group.members : [];
         if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
         const position = Number(paymentContext.osusuPosition);
-        if (group.status !== 'RECRUITING' || members.length >= Number(group.maxMembers) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
+        if (group.status !== 'RECRUITING' || members.filter((member: any) => Number(member.allocationPosition) >= 5).length >= Math.max(0, Number(group.maxMembers) - 4) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
           throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Paystack reference.');
         }
         const nextMembers = [...members, { userId: req.auth!.uid, name: req.auth!.email, avatar: '', countryCode: 'NG', allocationPosition: position, paymentStatus: 'PAID', deliveryStatus: 'AWAITING_CYCLE', joinedAt: new Date().toISOString(), paymentReference: reference }];
@@ -1290,6 +1291,7 @@ app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequ
         const members = Array.isArray(group.members) ? group.members : [];
         if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
         const position = Number(signed.paymentContext.osusuPosition);
+        if (position < 5) throw new Error('Osusu positions one through four are reserved.');
         if (group.status !== 'RECRUITING' || members.length >= Number(group.maxMembers) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
           throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Flutterwave reference.');
         }

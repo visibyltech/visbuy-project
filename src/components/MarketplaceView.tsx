@@ -58,7 +58,7 @@ export const MarketplaceView: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f3f5f9] pb-20 md:pb-0">
-      {!isBrowsing && <HeroBanner />}
+      {!isBrowsing && <HeroBanner products={catalogProducts} />}
 
       {!isBrowsing && <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-2 sm:pt-4 space-y-3 sm:space-y-5">
         <section id="shop-categories" className="rounded-2xl bg-white border border-slate-200 p-3 sm:p-5">

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { Product } from '../data/products';
 import { ArrowRight, ShieldCheck, Truck, Sparkles } from 'lucide-react';
@@ -9,16 +9,8 @@ export const HeroBanner: React.FC<{ products: Product[] }> = ({ products }) => {
     .filter(product => Number(product.stockCount ?? 1) > 0 && product.images?.some(image => typeof image === 'string' && image.trim()))
     .sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)) || Number(Boolean(b.isPopular)) - Number(Boolean(a.isPopular)) || b.rating - a.rating)
     .slice(0, 8), [products]);
-  const [activeSlide, setActiveSlide] = useState(0);
-
-  useEffect(() => { setActiveSlide(0); }, [featured.length]);
-  useEffect(() => {
-    if (featured.length < 2) return;
-    const timer = window.setInterval(() => setActiveSlide(current => (current + 1) % featured.length), 4800);
-    return () => window.clearInterval(timer);
-  }, [featured.length]);
-
-  const product = featured[activeSlide];
+  // Keep one reliable featured product in the compact hero; no rotating carousel.
+  const product = featured[0];
   const image = product?.images.find(src => typeof src === 'string' && src.startsWith('http')) || product?.images[0];
   const benefits = [
     { label: 'Secure payments', icon: ShieldCheck },
@@ -35,7 +27,7 @@ export const HeroBanner: React.FC<{ products: Product[] }> = ({ products }) => {
         </div>
 
         {product ? (
-          <div className="relative h-[174px] sm:h-[250px] overflow-hidden rounded-2xl sm:rounded-3xl bg-[#071a36] shadow-[0_10px_28px_rgba(8,32,78,0.15)] isolate">
+          <div className="relative h-[148px] sm:h-[210px] overflow-hidden rounded-2xl sm:rounded-3xl bg-[#071a36] shadow-[0_10px_28px_rgba(8,32,78,0.15)] isolate">
             <img key={product.id} src={image} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover opacity-35"/>
             <div className="absolute inset-0 bg-gradient-to-r from-[#06152f] via-[#082b64]/90 to-[#0757ee]/55"/>
             <div className="absolute inset-y-0 right-0 w-[62%] sm:w-[58%] flex items-center justify-center pointer-events-none">
@@ -54,12 +46,6 @@ export const HeroBanner: React.FC<{ products: Product[] }> = ({ products }) => {
         ) : (
           <div className="rounded-2xl bg-[#071a36] text-white px-5 py-5 min-h-[174px] flex items-center">
             <div><p className="text-xs font-bold tracking-widest text-blue-200">VISBUY MARKETPLACE</p><h1 className="mt-2 text-2xl font-black">Shop smart. Pay your way.</h1><p className="mt-2 text-sm text-blue-100">Explore products from our store.</p></div>
-          </div>
-        )}
-
-        {featured.length > 1 && (
-          <div className="flex justify-center items-center gap-1.5 mt-2" aria-label="Featured product slides">
-            {featured.map((item, index) => <button key={item.id} aria-label={'Show ' + item.name} onClick={() => setActiveSlide(index)} className={'h-1.5 rounded-full transition-all ' + (index === activeSlide ? 'w-6 bg-[#0757ee]' : 'w-1.5 bg-slate-300 hover:bg-slate-500')} />)}
           </div>
         )}
 

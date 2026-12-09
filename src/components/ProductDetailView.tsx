@@ -25,7 +25,6 @@ export const ProductDetailView: React.FC = () => {
     currentCountry,
     addToCart,
     osusuGroups,
-    joinOsusuGroup,
     createOsusuGroup,
     openPaymentModal,
   } = useVisbuy();
@@ -381,7 +380,7 @@ export const ProductDetailView: React.FC = () => {
                                   group.contributionPerCycleUSD,
                                   `Osusu Round 1 Contribution (Slot #${selectedSlot})`,
                                   () => {
-                                    joinOsusuGroup(group.id, selectedSlot);
+                                    // The verified payment endpoint has already added this member in Firestore.
                                     setActiveView('osusu-hub');
                                   },
                                   { paymentMode: 'osusu', countryCode: currentCountry.code, osusuGroupId: group.id, osusuPosition: selectedSlot, gateway: 'paystack' }

@@ -853,32 +853,33 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
   }
 });
 
-// API: live Firestore product catalog only. Never expose the bundled starter/demo catalog as live inventory.
-function decodeFirestoreValue(value: any): any {
-  if ('stringValue' in value) return value.stringValue;
-  if ('integerValue' in value) return Number(value.integerValue);
-  if ('doubleValue' in value) return Number(value.doubleValue);
-  if ('booleanValue' in value) return value.booleanValue;
-  if ('nullValue' in value) return null;
-  if ('arrayValue' in value) return (value.arrayValue.values || []).map(decodeFirestoreValue);
-  if ('mapValue' in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([key, entry]) => [key, decodeFirestoreValue(entry)]));
-  return null;
-}
+// API: read the live public product catalog through Firebase Admin.
+// The unauthenticated Firestore REST endpoint is blocked by the store's security rules,
+// which caused the Android WebView's initial catalog request to return no products.
 app.get('/api/products', async (req: Request, res: Response) => {
   try {
-    const url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(firebaseConfig.projectId) + '/databases/(default)/documents/products?pageSize=1000';
-    const response = await fetch(url);
-    if (!response.ok) return res.status(502).json({ error: 'The live product catalog could not be loaded.' });
-    const payload = await response.json() as { documents?: Array<{ name: string; fields?: Record<string, any> }>; nextPageToken?: string };
-    let result = (payload.documents || []).map(document => ({ ...Object.fromEntries(Object.entries(document.fields || {}).map(([key, value]) => [key, decodeFirestoreValue(value)])), id: document.name.split('/').pop() }));
+    const db = getVerifiedPaymentFirestore();
+    const snapshot = await db.collection('products').get();
+    let result = snapshot.docs.map((document: any) => ({ ...document.data(), id: document.id }));
     const { category, search, paymentMode } = req.query;
     if (category && category !== 'All Categories') result = result.filter((p: any) => p.category === category);
-    if (search) { const q = String(search).toLowerCase(); result = result.filter((p: any) => String(p.name || '').toLowerCase().includes(q) || String(p.brand || '').toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q)); }
-    if (paymentMode && ['payNow', 'bnpl', 'saveToBuy', 'osusu'].includes(String(paymentMode))) result = result.filter((p: any) => Boolean(p.paymentOptions?.[String(paymentMode)]));
+    if (search) {
+      const q = String(search).toLowerCase();
+      result = result.filter((p: any) =>
+        String(p.name || '').toLowerCase().includes(q) ||
+        String(p.brand || '').toLowerCase().includes(q) ||
+        String(p.category || '').toLowerCase().includes(q)
+      );
+    }
+    if (paymentMode && ['payNow', 'bnpl', 'saveToBuy', 'osusu'].includes(String(paymentMode))) {
+      result = result.filter((p: any) => Boolean(p.paymentOptions?.[String(paymentMode)]));
+    }
     return res.json({ count: result.length, products: result });
-  } catch (error) { return res.status(502).json({ error: error instanceof Error ? error.message : 'The live product catalog could not be loaded.' }); }
+  } catch (error) {
+    console.error('VISBUY live product catalog API failed:', error);
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'The live product catalog could not be loaded.' });
+  }
 });
-
 
 
 function getVerifiedPaymentFirestore() {

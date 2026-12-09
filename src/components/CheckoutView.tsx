@@ -235,7 +235,7 @@ export const CheckoutView: React.FC = () => {
         });
         setActiveView('order-success');
       },
-      { cartItems: cart.map((item) => ({ productId: item.product.id, quantity: item.quantity })), countryCode: currentCountry.code, deliveryMethod, paymentMode: selectedPaymentMode, stateOrRegion: stateRegion, gateway: checkoutMethod === 'flutterwave' ? 'flutterwave' : 'paystack' }
+      { cartItems: cart.map((item) => ({ productId: item.product.id, quantity: item.quantity })), countryCode: currentCountry.code, deliveryMethod, paymentMode: selectedPaymentMode, saveContributionNgn: selectedPaymentMode === 'saveToBuy' ? Math.round(firstContributionUSD * nigeriaExchangeRate) : undefined, saveFrequency, stateOrRegion: stateRegion, gateway: checkoutMethod === 'flutterwave' ? 'flutterwave' : 'paystack' }
     );
   };
 

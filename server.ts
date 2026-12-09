@@ -1179,7 +1179,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=paystack&returnTo=checkout` }),
+      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: 'https://visbuy.com/?payment=paystack&returnTo=checkout' }),
     });
     const data = await response.json() as any;
     if (!response.ok || !data.status || !data.data?.authorization_url) return res.status(502).json({ error: data.message || 'Paystack could not initialize this payment.' });
@@ -1369,7 +1369,7 @@ app.post('/api/payments/flutterwave/initialize', requireAuth, async (req: Authed
     const response = await fetch('https://api.flutterwave.com/v3/payments', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=flutterwave&returnTo=checkout`, customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
+      body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: 'https://visbuy.com/?payment=flutterwave&returnTo=checkout', customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
     });
     const data = await response.json() as any;
     if (!response.ok || !data.status || !data.data?.link) return res.status(502).json({ error: data.message || 'Flutterwave could not initialize this payment.' });
@@ -1383,12 +1383,17 @@ app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequ
   const secret = process.env.FLW_SECRET_KEY;
   const reference = String(req.body?.reference || '');
   const transactionId = String(req.body?.transactionId || '');
-  if (!/^\d+$/.test(transactionId)) return res.status(400).json({ success: false, error: 'A valid Flutterwave transaction ID is required.' });
+  if (transactionId && !/^\d+$/.test(transactionId)) return res.status(400).json({ success: false, error: 'Invalid Flutterwave transaction ID.' });
   if (!secret) return res.status(503).json({ error: 'Flutterwave secret key is not configured on the server.' });
   try {
     const signed = readFlutterwaveReference(reference);
     if (signed.uid !== req.auth!.uid) return res.status(403).json({ error: 'This payment reference belongs to another account.' });
-    const response = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`, {
+    // The Android app cannot inspect the external browser's return URL. Verify the
+    // signed merchant reference directly with Flutterwave when no transaction ID is supplied.
+    const verifyUrl = transactionId
+      ? `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`
+      : `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(reference)}`;
+    const response = await fetch(verifyUrl, {
       headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
     });
     const result = await response.json() as any;

@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadBucketCommand, CreateBucketCommand } from '@aws-sdk/client-s3';
@@ -983,7 +982,7 @@ app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
     catch {
       const existing = await paymentRef.get();
       const prior = existing.data();
-      if (!existing.exists || prior?.uid !== signed.uid || prior?.provider !== 'flutterwave' || Number(prior?.amountKobo) !== signed.amountKobo) {
+      if (!existing.exists || prior?.uid !== signed.uid || prior?.provider !== 'paystack' || Number(prior?.amountKobo) !== signed.amountKobo) {
         throw new Error('An existing payment reference does not match this verified Flutterwave transaction.');
       }
     }
@@ -1090,7 +1089,7 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
       return res.status(409).json({ success: false, error: 'The confirmed payment amount or currency does not match this checkout.' });
     }
     const paymentDoc = getVerifiedPaymentFirestore().collection('paymentVerifications').doc(reference);
-    const paymentRecord = { uid: req.auth!.uid, amountKobo: signed.amountKobo, currency: 'NGN', status: 'success', provider: 'paystack', verifiedAt: new Date().toISOString() };
+    const paymentRecord = { uid: req.auth!.uid, amountKobo: signed.amountKobo, currency: 'NGN', status: 'success', provider: 'paystack', paymentMode: paymentContext.paymentMode || 'unknown', paymentContext, verifiedAt: new Date().toISOString() };
     try { await paymentDoc.create(paymentRecord); }
     catch (writeError) {
       const existing = await paymentDoc.get();

@@ -100,31 +100,6 @@ interface VisbuyContextType {
   markNotificationAsRead: (id: string) => void;
   addNotification: (title: string, message: string, type: VisbuyNotification['type']) => void;
 
-  // Synchronize payment notifications written by the verified server into the in-app inbox.
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (stop) stop();
-      if (!user) { setNotifications([]); return; }
-      stop = onSnapshot(collection(db, 'users', user.uid, 'notifications'), (snapshot) => {
-        const serverNotifications = snapshot.docs.map((entry) => {
-          const data = entry.data();
-          return {
-            id: entry.id, title: String(data.title || 'VISBUY update'),
-            message: String(data.message || ''),
-            type: (['order', 'savings', 'osusu', 'rewards'].includes(data.type) ? data.type : 'order') as VisbuyNotification['type'],
-            timestamp: data.timestamp || 'Just now', read: Boolean(data.read),
-          } as VisbuyNotification;
-        });
-        setNotifications((current) => {
-          const localOnly = current.filter((item) => item.id.startsWith('notif-'));
-          return [...serverNotifications, ...localOnly.filter((item) => !serverNotifications.some((remote) => remote.id === item.id))];
-        });
-      }, (error) => console.error('VISBUY notification sync failed:', error));
-    });
-    return () => { unsubscribe(); if (stop) stop(); };
-  }, []);
-
   // Payment Simulator Modal
   paymentModal: {
     isOpen: boolean;
@@ -276,6 +251,32 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // In-App Notifications
   const [notifications, setNotifications] = useState<VisbuyNotification[]>([]);
+
+  // Synchronize payment notifications written by the verified server into the in-app inbox.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (stop) stop();
+      if (!user) { setNotifications([]); return; }
+      stop = onSnapshot(collection(db, 'users', user.uid, 'notifications'), (snapshot) => {
+        const serverNotifications = snapshot.docs.map((entry) => {
+          const data = entry.data();
+          return {
+            id: entry.id, title: String(data.title || 'VISBUY update'),
+            message: String(data.message || ''),
+            type: (['order', 'savings', 'osusu', 'rewards'].includes(data.type) ? data.type : 'order') as VisbuyNotification['type'],
+            timestamp: data.timestamp || 'Just now', read: Boolean(data.read),
+          } as VisbuyNotification;
+        });
+        setNotifications((current) => {
+          const localOnly = current.filter((item) => item.id.startsWith('notif-'));
+          return [...serverNotifications, ...localOnly.filter((item) => !serverNotifications.some((remote) => remote.id === item.id))];
+        });
+      }, (error) => console.error('VISBUY notification sync failed:', error));
+    });
+    return () => { unsubscribe(); if (stop) stop(); };
+  }, []);
+
 
   // User-owned financial plans, wallet and notifications are synchronized with Firestore.
   const persistedSnapshots = useRef<Record<string, string>>({});

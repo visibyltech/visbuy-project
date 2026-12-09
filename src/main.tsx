@@ -17,8 +17,14 @@ if (Capacitor.isNativePlatform()) {
 if (Capacitor.isNativePlatform()) {
   const nativeFetch = window.fetch.bind(window);
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-    if (typeof input === 'string' && input.startsWith('/api/')) input = 'https://visbuy.com' + input;
-    else if (input instanceof URL && input.pathname.startsWith('/api/')) input = new URL(input.pathname + input.search, 'https://visbuy.com');
+    if (typeof input === 'string' && input.startsWith('/api/')) input = 'https://visbuy-project.vercel.app' + input;
+    else if (input instanceof URL && input.pathname.startsWith('/api/')) input = new URL(input.pathname + input.search, 'https://visbuy-project.vercel.app');
+    else if (input instanceof Request) {
+      const requestUrl = new URL(input.url);
+      if (requestUrl.pathname.startsWith('/api/')) {
+        input = new Request(new URL(requestUrl.pathname + requestUrl.search, 'https://visbuy-project.vercel.app'), input);
+      }
+    }
     return nativeFetch(input, init);
   };
 }

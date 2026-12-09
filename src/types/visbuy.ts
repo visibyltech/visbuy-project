@@ -137,6 +137,8 @@ export interface VisbuyNotification {
 export interface Order {
   id: string;
   ownerUid?: string;
+  createdAt?: string;
+  cancelledAt?: string;
   orderNumber: string;
   date: string;
   customer: {

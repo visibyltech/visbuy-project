@@ -26,7 +26,6 @@ export const PaymentModal: React.FC = () => {
     return fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
   };
 
-  if (!paymentModal.isOpen) return null;
   const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
   const formattedAmount = `₦${Math.round(paymentModal.amountUSD * nigeriaExchangeRate).toLocaleString('en-NG')}`;
   const initializePayment = async () => {
@@ -97,6 +96,8 @@ export const PaymentModal: React.FC = () => {
     }).then((handle) => { listener = handle; if (!active) void handle.remove(); });
     return () => { active = false; void listener?.remove(); };
   }, [reference]);
+
+  if (!paymentModal.isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">

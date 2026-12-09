@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCT_CATEGORIES } from '../data/products';
 import { Search, ShoppingCart, Heart, Bell, Globe, UserRound, Shield, Menu, X, HelpCircle, Users2, PiggyBank, Home, House, LayoutGrid, Headphones, UsersRound } from 'lucide-react';

@@ -1,4 +1,3 @@
-import app from '../../../api-handler';
+import app from '../../../api-handler.js';
 
-// Export the Express application as the Vercel Node.js function handler.
 export default app;

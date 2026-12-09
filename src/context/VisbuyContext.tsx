@@ -100,6 +100,31 @@ interface VisbuyContextType {
   markNotificationAsRead: (id: string) => void;
   addNotification: (title: string, message: string, type: VisbuyNotification['type']) => void;
 
+  // Synchronize payment notifications written by the verified server into the in-app inbox.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (stop) stop();
+      if (!user) { setNotifications([]); return; }
+      stop = onSnapshot(collection(db, 'users', user.uid, 'notifications'), (snapshot) => {
+        const serverNotifications = snapshot.docs.map((entry) => {
+          const data = entry.data();
+          return {
+            id: entry.id, title: String(data.title || 'VISBUY update'),
+            message: String(data.message || ''),
+            type: (['order', 'savings', 'osusu', 'rewards'].includes(data.type) ? data.type : 'order') as VisbuyNotification['type'],
+            timestamp: data.timestamp || 'Just now', read: Boolean(data.read),
+          } as VisbuyNotification;
+        });
+        setNotifications((current) => {
+          const localOnly = current.filter((item) => item.id.startsWith('notif-'));
+          return [...serverNotifications, ...localOnly.filter((item) => !serverNotifications.some((remote) => remote.id === item.id))];
+        });
+      }, (error) => console.error('VISBUY notification sync failed:', error));
+    });
+    return () => { unsubscribe(); if (stop) stop(); };
+  }, []);
+
   // Payment Simulator Modal
   paymentModal: {
     isOpen: boolean;
@@ -873,18 +898,9 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       read: false,
     };
     setNotifications((prev) => [newNotif, ...prev]);
-    // Foreground phone/browser alert for user-triggered in-app events (cart, plans, status changes).
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-      try {
-        new Notification(title, {
-          body: message,
-          icon: '/assets/aistudio/file_000000003fcc81f48a1417e03ba4b722_39cea0f0.png',
-          tag: newNotif.id,
-        });
-      } catch (error) {
-        console.warn('VISBUY foreground notification could not be displayed:', error);
-      }
-    }
+    const user = auth.currentUser;
+    if (user) void setDoc(doc(db, 'users', user.uid, 'notifications', newNotif.id), newNotif, { merge: true })
+      .catch((error) => console.error('VISBUY notification save failed:', error));
   };
 
   // Payment Modal Helper

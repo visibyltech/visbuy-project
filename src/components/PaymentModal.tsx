@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { useVisbuy } from '../context/VisbuyContext';
@@ -15,6 +15,7 @@ export const PaymentModal: React.FC = () => {
   const [authorizationUrl, setAuthorizationUrl] = useState('');
   const [reference, setReference] = useState('');
   const [error, setError] = useState('');
+  const [cancelled, setCancelled] = useState(false);
   const postApi = async (path: string, body: Record<string, unknown>, token: string) => {
     const url = (Capacitor.isNativePlatform() ? 'https://visbuy-project.vercel.app' : '') + path;
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
@@ -30,6 +31,7 @@ export const PaymentModal: React.FC = () => {
   const formattedAmount = `₦${Math.round(paymentModal.amountUSD * nigeriaExchangeRate).toLocaleString('en-NG')}`;
   const initializePayment = async () => {
     setError('');
+    setCancelled(false);
     const user = auth.currentUser;
     if (!user) { setError('Please sign in before making payment.'); return; }
     const email = user.email;
@@ -61,7 +63,7 @@ export const PaymentModal: React.FC = () => {
     }
   };
 
-  const verifyPayment = async () => {
+  const verifyPayment = async (browserClosed = false) => {
     const user = auth.currentUser;
     if (!user || !reference) return;
     setIsProcessing(true); setError('');
@@ -77,9 +79,24 @@ export const PaymentModal: React.FC = () => {
       paymentModal.onSuccess({ reference, amountNgn: Number(result.amountNgn) });
       closePaymentModal();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not verify payment.');
+      if (browserClosed) {
+        setCancelled(true);
+        setError(gateway + ' checkout was closed before a successful payment was confirmed. Your payment was not marked as paid. You can start a new payment when ready.');
+      } else {
+        setError(e instanceof Error ? e.message : 'Could not verify payment.');
+      }
     } finally { setIsProcessing(false); }
   };
+
+  useEffect(() => {
+    if (!reference || !Capacitor.isNativePlatform()) return;
+    let active = true;
+    let listener: { remove: () => Promise<void> } | undefined;
+    void Browser.addListener('browserFinished', () => {
+      if (active) void verifyPayment(true);
+    }).then((handle) => { listener = handle; if (!active) void handle.remove(); });
+    return () => { active = false; void listener?.remove(); };
+  }, [reference]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
@@ -102,11 +119,19 @@ export const PaymentModal: React.FC = () => {
             <button onClick={initializePayment} disabled={isProcessing} className="w-full py-3.5 px-4 bg-[#0047FF] text-white font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-50">
               {isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : <><span>Continue to {gateway}</span><ArrowRight className="w-4 h-4"/></>}
             </button>
+          ) : cancelled ? (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-center">
+                <div className="font-bold text-amber-900">Payment cancelled</div>
+                <p className="mt-1 text-sm text-amber-800">No payment has been confirmed. Your order will not be marked as paid.</p>
+              </div>
+              <button onClick={() => { setCancelled(false); setError(''); setReference(''); setAuthorizationUrl(''); }} className="w-full py-3.5 bg-[#0047FF] text-white rounded-xl font-semibold">Try payment again</button>
+            </div>
           ) : (
             <div className="space-y-3">
               <button onClick={() => { if (Capacitor.isNativePlatform()) void Browser.open({ url: authorizationUrl }); else checkoutPopup.current = window.open(authorizationUrl, `visbuy-${gatewayPath}-checkout`, 'popup,width=520,height=760'); }} className="w-full py-3 bg-slate-100 text-slate-800 rounded-xl font-semibold flex justify-center items-center gap-2"><ExternalLink className="w-4 h-4"/>Open {gateway} Checkout</button>
-              <button onClick={verifyPayment} disabled={isProcessing} className="w-full py-3.5 bg-[#0047FF] text-white rounded-xl font-semibold flex justify-center items-center gap-2 disabled:opacity-60">{isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : 'I have paid — verify payment'}</button>
-              <p className="text-xs text-slate-500 text-center">Do not close this window. Return here after completing payment and tap verify.</p>
+              <button onClick={() => verifyPayment(false)} disabled={isProcessing} className="w-full py-3.5 bg-[#0047FF] text-white rounded-xl font-semibold flex justify-center items-center gap-2 disabled:opacity-60">{isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : 'I have paid — verify payment'}</button>
+              <p className="text-xs text-slate-500 text-center">Return here after completing payment. VISBUY checks the payment directly with {gateway} before confirming it.</p>
             </div>
           )}
           {currentCountry.code !== 'NG' && <p className="text-xs text-amber-700">Your card will be charged in Nigerian Naira. International card acceptance depends on the selected provider's account approval and supported payment methods.</p>}

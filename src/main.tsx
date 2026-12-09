@@ -5,6 +5,7 @@ import App from './App.tsx';
 import './index.css';
 
 // Keep Android system status icons above the WebView instead of overlaying the site header.
+// Native API traffic must always use the active Vercel production deployment.
 if (Capacitor.isNativePlatform()) {
   document.documentElement.classList.add('native-app');
   // Keep the Android status bar outside the WebView so it cannot cover the storefront header.

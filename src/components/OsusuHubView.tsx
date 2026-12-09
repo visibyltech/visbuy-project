@@ -19,6 +19,13 @@ import {
   Share2,
 } from 'lucide-react';
 
+const RESERVED_OSUSU_MEMBERS = [
+  { position: 1, name: 'Chinedu Okafor' },
+  { position: 2, name: 'Aisha Bello' },
+  { position: 3, name: 'Oluwaseun Adeyemi' },
+  { position: 4, name: 'Musa Ibrahim' },
+];
+
 export const OsusuHubView: React.FC = () => {
   const {
     osusuGroups,
@@ -229,7 +236,7 @@ export const OsusuHubView: React.FC = () => {
                                     : 'bg-slate-50 border-slate-200 text-slate-400'
                               }`}
                             >
-                              #{pos} {reserved ? 'occupied' : member ? '✓' : 'open'}
+                              #{pos} {reserved ? RESERVED_OSUSU_MEMBERS[pos - 1].name.split(' ')[0] : member ? '✓' : 'open'}
                             </div>
                           );
                         })}
@@ -259,7 +266,7 @@ export const OsusuHubView: React.FC = () => {
                 </div>
               );
             })}
-            {availableGroups.length === 0 && <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center"><Users2 className="w-9 h-9 mx-auto text-slate-400 mb-3"/><h3 className="font-bold text-slate-900">No open Osusu groups yet</h3><p className="text-sm text-slate-500 mt-1">New product and electronics circles will appear here as soon as they are published.</p><button onClick={() => setIsCreateModalOpen(true)} className="mt-4 px-4 py-2 rounded-xl bg-[#0047FF] text-white text-sm font-semibold">Create a group</button></div>}
+            {availableGroups.length === 0 && <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center"><Users2 className="w-9 h-9 mx-auto text-slate-400 mb-3"/><h3 className="font-bold text-slate-900">No open Osusu groups yet</h3><p className="text-sm text-slate-500 mt-1">New product and electronics circles will appear here as soon as they are published.</p><button onClick={() => setActiveTab('browse')} className="mt-4 px-4 py-2 rounded-xl bg-[#0047FF] text-white text-sm font-semibold">Browse available groups</button></div>}
           </div>
         </div>
       )}
@@ -326,6 +333,7 @@ export const OsusuHubView: React.FC = () => {
 
               {/* Members List Cards */}
               <div className="space-y-3">
+                {RESERVED_OSUSU_MEMBERS.map((reservedMember) => <div key={'reserved-' + reservedMember.position} className="p-3 rounded-xl border border-amber-200 bg-amber-50 flex items-center justify-between gap-3"><div><div className="text-sm font-bold text-slate-800">{reservedMember.name}</div><div className="text-[11px] text-amber-800">Position #{reservedMember.position} · VISBUY reserved sample position</div></div><span className="text-[10px] font-bold uppercase text-amber-800 bg-amber-100 px-2 py-1 rounded">Reserved</span></div>)}
                 {selectedGroup.members.map((member) => {
                   const isCurrentCycleWinner = member.allocationPosition === selectedGroup.currentCycle;
                   return (
@@ -396,7 +404,7 @@ export const OsusuHubView: React.FC = () => {
               </div>
 
               {/* Open spots notice */}
-              {selectedGroup.members.length < Math.max(0, selectedGroup.maxMembers - 3) && (
+              {selectedGroup.members.filter((member) => member.allocationPosition >= 5).length < Math.max(0, selectedGroup.maxMembers - 4) && (
                 <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-300 flex items-center justify-between">
                   <div className="text-xs text-slate-600">
                     <strong>{Math.max(0, selectedGroup.maxMembers - 4 - selectedGroup.members.filter((member) => member.allocationPosition >= 5).length)} participant slot(s) remaining</strong>. Slots #1–#4 are reserved.
@@ -560,7 +568,7 @@ export const OsusuHubView: React.FC = () => {
               </div>
 
               <div className="p-3 bg-blue-50 rounded-xl text-[11px] text-blue-900 space-y-1">
-                <div><strong>Slots #1, #2 and #3 are reserved.</strong> Participants can apply for available slots starting from <strong>#4</strong>.</div>
+                <div><strong>Slots #1–#4 are reserved for VISBUY sample positions.</strong> Participants can apply for available slots starting from <strong>#5</strong>.</div>
                 <div>The group creator is not automatically allocated a participant slot.</div>
                 <div>The group will be listed for verified participants in {currentCountry.name} and across Africa.</div>
               </div>

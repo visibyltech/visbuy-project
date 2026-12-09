@@ -878,25 +878,22 @@ function getVerifiedPaymentFirestore() {
   return getAdminFirestore(app);
 }
 
-function paystackReference(uid: string, amountKobo: number, nonce: string, paymentContext?: any) {
-  // Paystack limits transaction references to 255 characters. Compress the
-  // signed checkout payload before base64url encoding to keep cart metadata short.
-  const compressed = deflateRawSync(Buffer.from(JSON.stringify({ uid, amountKobo, nonce, paymentContext })));
-  const payload = compressed.toString('base64url');
+function paystackReference(uid: string, amountKobo: number, nonce: string) {
+  // Keep the provider reference compact. Full checkout metadata is stored
+  // server-side in pendingPaymentIntents and never packed into Paystack's ID.
+  const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce })).toString('base64url');
   const signature = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(payload).digest('hex');
-  const reference = `vb_${payload}_${signature}`;
-  if (reference.length > 255) throw new Error('Checkout details are too large for a Paystack transaction reference. Reduce the number of cart items and try again.');
-  return reference;
+  return `vb_${payload}_${signature}`;
 }
 function readPaystackReference(reference: string) {
   const parts = reference.match(/^vb_([A-Za-z0-9_-]+)_([a-f0-9]{64})$/i);
   if (!parts) throw new Error('Invalid payment reference');
   const expected = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(parts[1]).digest();
   const actual = Buffer.from(parts[2], 'hex');
-  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) throw new Error('Invalid payment reference signature');
-  const payload = JSON.parse(inflateRawSync(Buffer.from(parts[1], 'base64url')).toString('utf8'));
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(expected, actual)) throw new Error('Invalid payment reference signature');
+  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
   if (!payload.uid || !Number.isSafeInteger(payload.amountKobo) || payload.amountKobo <= 0) throw new Error('Invalid payment reference payload');
-  return payload as { uid: string; amountKobo: number; nonce: string; paymentContext?: any };
+  return payload as { uid: string; amountKobo: number; nonce: string };
 }
 
 // Paystack: initialize using server-calculated NGN amount and verify against a signed reference.
@@ -961,6 +958,10 @@ app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
   const reference = String(event.data.reference);
   try {
     const signed = readPaystackReference(reference);
+    const intentSnapshot = await getVerifiedPaymentFirestore().collection('pendingPaymentIntents').doc(reference).get();
+    const intent = intentSnapshot.data();
+    if (!intentSnapshot.exists || intent?.uid !== signed.uid || intent?.provider !== 'paystack' || Number(intent?.amountKobo) !== signed.amountKobo) throw new Error('Paystack checkout intent is missing or does not match this reference.');
+    const paymentContext = intent.paymentContext || {};
     const verifyResponse = await fetch('https://api.paystack.co/transaction/verify/' + encodeURIComponent(reference), { headers: { Authorization: 'Bearer ' + secret, Accept: 'application/json' } });
     const verified = await verifyResponse.json() as any;
     if (!verifyResponse.ok || !verified.status || verified.data?.status !== 'success'
@@ -972,8 +973,8 @@ app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
       uid: signed.uid, email: String(verified.data?.customer?.email || ''),
       amountKobo: signed.amountKobo, amountNgn: signed.amountKobo / 100, currency: 'NGN',
       status: 'success', provider: 'paystack', reference,
-      paymentMode: signed.paymentContext?.paymentMode || 'unknown',
-      paymentContext: signed.paymentContext || {},
+      paymentMode: paymentContext.paymentMode || 'unknown',
+      paymentContext,
       customerName: String(verified.data?.customer?.first_name || '') + ' ' + String(verified.data?.customer?.last_name || ''),
       transactionId: String(verified.data?.id || ''), paidAt: verified.data?.paid_at || null,
       verifiedAt: new Date().toISOString(), source: 'webhook'
@@ -1051,7 +1052,11 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || amountKobo > 100000000000 || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'A valid customer email and payment amount of at least ₦1 are required.' });
     }
-    const reference = paystackReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'), paymentContext);
+    const reference = paystackReference(req.auth!.uid, amountKobo, crypto.randomBytes(16).toString('hex'));
+    await adminDb.collection('pendingPaymentIntents').doc(reference).set({
+      uid: req.auth!.uid, amountKobo, provider: 'paystack', paymentContext,
+      createdAt: new Date().toISOString(), status: 'pending'
+    });
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
@@ -1072,6 +1077,10 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
   try {
     const signed = readPaystackReference(reference);
     if (signed.uid !== req.auth!.uid) return res.status(403).json({ error: 'This payment reference belongs to another account.' });
+    const intentSnapshot = await getVerifiedPaymentFirestore().collection('pendingPaymentIntents').doc(reference).get();
+    const intent = intentSnapshot.data();
+    if (!intentSnapshot.exists || intent?.uid !== signed.uid || intent?.provider !== 'paystack' || Number(intent?.amountKobo) !== signed.amountKobo) return res.status(404).json({ success: false, error: 'Paystack checkout session has expired. Please start checkout again.' });
+    const paymentContext = intent.paymentContext || {};
     const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
       headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
     });
@@ -1087,15 +1096,15 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
       const existing = await paymentDoc.get();
       if (!existing.exists || existing.data()?.uid !== req.auth!.uid || existing.data()?.amountKobo !== signed.amountKobo) throw writeError;
     }
-    if (signed.paymentContext?.paymentMode === 'osusu') {
-      const groupRef = getVerifiedPaymentFirestore().collection('osusuGroups').doc(String(signed.paymentContext.osusuGroupId));
+    if (paymentContext?.paymentMode === 'osusu') {
+      const groupRef = getVerifiedPaymentFirestore().collection('osusuGroups').doc(String(paymentContext.osusuGroupId));
       await getVerifiedPaymentFirestore().runTransaction(async (transaction) => {
         const snapshot = await transaction.get(groupRef);
         if (!snapshot.exists) throw new Error('The Osusu group was removed before membership could be confirmed.');
         const group = snapshot.data()!;
         const members = Array.isArray(group.members) ? group.members : [];
         if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
-        const position = Number(signed.paymentContext.osusuPosition);
+        const position = Number(paymentContext.osusuPosition);
         if (group.status !== 'RECRUITING' || members.length >= Number(group.maxMembers) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
           throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Paystack reference.');
         }

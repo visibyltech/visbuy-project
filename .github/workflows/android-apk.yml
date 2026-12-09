@@ -46,6 +46,8 @@ jobs:
               icon.save(f'{folder}/ic_launcher_round.png')
           fgdir = f'{res}/drawable'
           os.makedirs(fgdir, exist_ok=True)
+          default_fg = f'{fgdir}/ic_launcher_foreground.xml'
+          if os.path.exists(default_fg): os.remove(default_fg)
           fg = Image.new('RGBA',(432,432),(0,0,0,0))
           mark = logo.resize((360,360), Image.Resampling.LANCZOS).convert('RGBA')
           fg.alpha_composite(mark,(36,36))

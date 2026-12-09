@@ -859,6 +859,18 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       read: false,
     };
     setNotifications((prev) => [newNotif, ...prev]);
+    // Foreground phone/browser alert for user-triggered in-app events (cart, plans, status changes).
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(title, {
+          body: message,
+          icon: '/assets/aistudio/file_000000003fcc81f48a1417e03ba4b722_39cea0f0.png',
+          tag: newNotif.id,
+        });
+      } catch (error) {
+        console.warn('VISBUY foreground notification could not be displayed:', error);
+      }
+    }
   };
 
   // Payment Modal Helper

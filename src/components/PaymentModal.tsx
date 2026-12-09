@@ -88,6 +88,10 @@ export const PaymentModal: React.FC = () => {
   };
 
   useEffect(() => {
+    if (paymentModal.isOpen) { setAuthorizationUrl(''); setReference(''); setError(''); setCancelled(false); }
+  }, [paymentModal.isOpen]);
+
+  useEffect(() => {
     if (!reference || !Capacitor.isNativePlatform()) return;
     let active = true;
     let listener: { remove: () => Promise<void> } | undefined;

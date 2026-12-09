@@ -93,6 +93,7 @@ interface VisbuyContextType {
   placeOrder: (orderData: Partial<Order>) => Order;
   lastPlacedOrder: Order | null;
   updateOrderStatus: (orderId: string, status: Order['deliveryStatus']) => void;
+  cancelOrder: (orderId: string) => Promise<void>;
 
   // Notifications
   notifications: VisbuyNotification[];
@@ -842,6 +843,20 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
+  const cancelOrder = async (orderId: string): Promise<void> => {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Sign in to cancel an order.');
+    const token = await user.getIdToken();
+    const response = await fetch('/api/orders/cancel', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ orderId })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Order cancellation failed.');
+    setOrders((prev) => prev.map((order) => order.id === orderId ? { ...order, deliveryStatus: 'CANCELLED', timeline: result.timeline || [...order.timeline, { title: 'Order Cancelled', location: 'VISBUY', time: new Date().toISOString(), isDone: true }] } : order));
+    addNotification('Order cancelled', 'Your order was cancelled successfully.', 'order');
+  };
+
   // Notification Actions
   const markNotificationAsRead = (id: string) => {
     setNotifications((prev) =>
@@ -936,6 +951,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         placeOrder,
         lastPlacedOrder,
         updateOrderStatus,
+        cancelOrder,
         notifications,
         markNotificationAsRead,
         addNotification,

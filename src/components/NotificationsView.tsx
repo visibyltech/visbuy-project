@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Bell, CheckCheck, ChevronRight, Clock, MailOpen } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronRight, Clock, MailOpen } from 'lucide-react';
 import { useVisbuy } from '../context/VisbuyContext';
 
 export const NotificationsView: React.FC = () => {

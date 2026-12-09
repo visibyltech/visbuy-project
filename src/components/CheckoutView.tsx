@@ -70,6 +70,20 @@ export const CheckoutView: React.FC = () => {
   const safeSaveContributionNgn = Number.isFinite(requestedSaveContributionNgn) && requestedSaveContributionNgn > 0 ? requestedSaveContributionNgn : 0;
   const firstContributionUSD = Math.min(totalPayableUSD, safeSaveContributionNgn / nigeriaExchangeRate);
   const saveFrequency = selectedSaveFrequency;
+  const totalPayableNgn = Math.max(0, Math.round(totalPayableUSD * nigeriaExchangeRate));
+  const plannedContributionNgn = Math.max(0, Math.round(safeSaveContributionNgn));
+  const savePaymentCount = plannedContributionNgn > 0 ? Math.ceil(totalPayableNgn / plannedContributionNgn) : 0;
+  const finalContributionNgn = savePaymentCount > 0
+    ? totalPayableNgn - plannedContributionNgn * (savePaymentCount - 1)
+    : 0;
+  const estimatedDurationDays = savePaymentCount > 0
+    ? savePaymentCount * (saveFrequency === 'daily' ? 1 : saveFrequency === 'weekly' ? 7 : 30)
+    : 0;
+  const estimatedDurationLabel = saveFrequency === 'daily'
+    ? `${savePaymentCount} day${savePaymentCount === 1 ? '' : 's'}`
+    : saveFrequency === 'weekly'
+      ? `${savePaymentCount} week${savePaymentCount === 1 ? '' : 's'} (about ${estimatedDurationDays} days)`
+      : `${savePaymentCount} month${savePaymentCount === 1 ? '' : 's'} (about ${estimatedDurationDays} days)`;
 
   const handleCredablyApplication = async () => {
     if (currentCountry.code !== 'NG' || currentCountry.currencyCode !== 'NGN') {
@@ -364,7 +378,7 @@ export const CheckoutView: React.FC = () => {
               <h3 className="text-base font-bold text-slate-900 font-display">Delivery Option</h3>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-2 gap-2 text-xs">
               <label
                 onClick={() => setDeliveryMethod('DOORSTEP_EXPRESS')}
                 className={`p-4 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
@@ -403,12 +417,12 @@ export const CheckoutView: React.FC = () => {
               ] as {id: PaymentMode; title: string; desc: string; icon: string}[]).map(option => {
                 const eligible = option.id === 'bnpl' ? currentCountry.code === 'NG' && cart.length === 1 && cart[0].quantity === 1 : cart.length > 0 && cart.every(item => item.product.paymentOptions[option.id]);
                 const selected = selectedPaymentMode === option.id;
-                return <button key={option.id} type="button" disabled={!eligible} onClick={() => setSelectedPaymentMode(option.id)} className={`rounded-xl border p-4 text-left transition-all ${selected ? 'border-[#0757ee] bg-blue-50 ring-1 ring-[#0757ee]' : 'border-slate-200 bg-white'} ${!eligible ? 'opacity-40 cursor-not-allowed' : 'hover:border-blue-300'}`}>
-                  <div className="flex items-start gap-3">
-                    <span className="text-2xl">{option.icon}</span>
+                return <button key={option.id} type="button" disabled={!eligible} onClick={() => setSelectedPaymentMode(option.id)} className={`rounded-xl border p-3 text-left transition-all ${selected ? 'border-[#0757ee] bg-blue-50 ring-1 ring-[#0757ee]' : 'border-slate-200 bg-white'} ${!eligible ? 'opacity-40 cursor-not-allowed' : 'hover:border-blue-300'}`}>
+                  <div className="flex items-start gap-2">
+                    <span className="text-xl sm:text-2xl">{option.icon}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-bold text-slate-900">{option.title}</span>
-                      <span className="block text-xs text-slate-500 mt-1">{option.desc}</span>
+                      <span className="block text-[11px] leading-snug text-slate-500 mt-1">{option.desc}</span>
                       {!eligible && <span className="block text-[10px] text-slate-400 mt-1">Not available for every item in this cart</span>}
                     </span>
                     <span className={`w-4 h-4 rounded-full border-2 shrink-0 mt-0.5 ${selected ? 'border-[#0757ee] bg-[#0757ee] shadow-[inset_0_0_0_3px_white]' : 'border-slate-300'}`}/>
@@ -417,7 +431,7 @@ export const CheckoutView: React.FC = () => {
               })}
             </div>
             {selectedPaymentMode === 'bnpl' && <p className="rounded-xl bg-indigo-50 p-3 text-xs text-indigo-900">Credably will assess your application and show the repayment terms available to you. No down payment is collected by VISBUY for this application.</p>}
-            {selectedPaymentMode === 'saveToBuy' && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3"><div><h4 className="text-sm font-bold text-emerald-950">Choose your contribution amount</h4><p className="text-xs text-emerald-800 mt-1">Select a suggested amount or enter what you can afford. Minimum: ₦1,000.</p></div><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{(['1000','2000','5000','10000'] as const).map((amount) => <button key={amount} type="button" onClick={() => setSaveContributionChoice(amount)} aria-pressed={saveContributionChoice === amount} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (saveContributionChoice === amount ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>₦{Number(amount).toLocaleString('en-NG')}</button>)}<button type="button" onClick={() => setSaveContributionChoice('custom')} aria-pressed={saveContributionChoice === 'custom'} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (saveContributionChoice === 'custom' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>Custom amount</button></div>{saveContributionChoice === 'custom' && <label className="block text-xs font-semibold text-emerald-950">Enter your amount (₦)<input type="number" min="1000" step="100" inputMode="numeric" value={customSaveContributionNgn} onChange={(event) => setCustomSaveContributionNgn(event.target.value)} placeholder="e.g. 3500" className="mt-1 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-sm text-slate-900" /></label>}<div><h4 className="text-sm font-bold text-emerald-950 mb-2">How often would you like to pay?</h4><div className="grid grid-cols-3 gap-2">{(['daily','weekly','monthly'] as const).map((frequency) => <button key={frequency} type="button" onClick={() => setSelectedSaveFrequency(frequency)} aria-pressed={selectedSaveFrequency === frequency} className={'rounded-lg border px-2 py-2.5 text-xs font-semibold capitalize ' + (selectedSaveFrequency === frequency ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>{frequency}</button>)}</div></div><p className="text-xs text-emerald-900">First contribution: ₦{Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')} ({saveFrequency}). Continue at your chosen frequency until the product is fully paid.</p></div>}
+            {selectedPaymentMode === 'saveToBuy' && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3"><div><h4 className="text-sm font-bold text-emerald-950">Choose your contribution amount</h4><p className="text-xs text-emerald-800 mt-1">Select a suggested amount or enter what you can afford. Minimum: ₦1,000.</p></div><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{(['1000','2000','5000','10000'] as const).map((amount) => <button key={amount} type="button" onClick={() => setSaveContributionChoice(amount)} aria-pressed={saveContributionChoice === amount} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (saveContributionChoice === amount ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>₦{Number(amount).toLocaleString('en-NG')}</button>)}<button type="button" onClick={() => setSaveContributionChoice('custom')} aria-pressed={saveContributionChoice === 'custom'} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (saveContributionChoice === 'custom' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>Custom amount</button></div>{saveContributionChoice === 'custom' && <label className="block text-xs font-semibold text-emerald-950">Enter your amount (₦)<input type="number" min="1000" step="100" inputMode="numeric" value={customSaveContributionNgn} onChange={(event) => setCustomSaveContributionNgn(event.target.value)} placeholder="e.g. 3500" className="mt-1 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-sm text-slate-900" /></label>}<div><h4 className="text-sm font-bold text-emerald-950 mb-2">How often would you like to pay?</h4><div className="grid grid-cols-3 gap-2">{(['daily','weekly','monthly'] as const).map((frequency) => <button key={frequency} type="button" onClick={() => setSelectedSaveFrequency(frequency)} aria-pressed={selectedSaveFrequency === frequency} className={'rounded-lg border px-2 py-2.5 text-xs font-semibold capitalize ' + (selectedSaveFrequency === frequency ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>{frequency}</button>)}</div></div><div className="rounded-lg border border-emerald-200 bg-white/80 p-3 space-y-2"><h4 className="text-sm font-bold text-emerald-950">Your Pay Small Small breakdown</h4><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Total amount to pay</span><strong>₦{totalPayableNgn.toLocaleString('en-NG')}</strong></div><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Contribution each {saveFrequency === 'daily' ? 'day' : saveFrequency === 'weekly' ? 'week' : 'month'}</span><strong>₦{plannedContributionNgn.toLocaleString('en-NG')}</strong></div><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Number of payments</span><strong>{savePaymentCount || '—'}</strong></div><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Estimated time to complete</span><strong className="text-right">{savePaymentCount ? estimatedDurationLabel : 'Enter a valid amount'}</strong></div><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Final payment</span><strong>₦{finalContributionNgn.toLocaleString('en-NG')}</strong></div><p className="text-[11px] leading-relaxed text-emerald-800">Estimate based on the total including delivery and tax. Your final contribution is adjusted so you do not overpay. Monthly estimates use 30 days per month.</p></div><p className="text-xs text-emerald-900">First contribution: ₦{Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')} ({saveFrequency}).</p></div>}
             {selectedPaymentMode === 'osusu' && <p className="text-xs text-blue-800 bg-blue-50 rounded-lg p-3">Continue to Osusu to select an available group and contribution slot for your product.</p>}
           </div>
 

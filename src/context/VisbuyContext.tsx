@@ -266,7 +266,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             id: entry.id, title: String(data.title || 'VISBUY update'),
             message: String(data.message || ''),
             type: (['order', 'savings', 'osusu', 'rewards'].includes(data.type) ? data.type : 'order') as VisbuyNotification['type'],
-            timestamp: data.timestamp || 'Just now', read: Boolean(data.read),
+            timestamp: data.timestamp || 'Just now', read: Boolean(data.read), link: typeof data.link === 'string' ? data.link : undefined,
           } as VisbuyNotification;
         });
         setNotifications((current) => {
@@ -902,8 +902,14 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     setNotifications((prev) => [newNotif, ...prev]);
     const user = auth.currentUser;
-    if (user) void setDoc(doc(db, 'users', user.uid, 'notifications', newNotif.id), newNotif, { merge: true })
-      .catch((error) => console.error('VISBUY notification save failed:', error));
+    if (user) void user.getIdToken().then((token) => fetch('/api/notifications/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ ...newNotif, link: 'notifications' }),
+    })).then(async (response) => {
+      if (!response.ok) throw new Error('Notification API returned HTTP ' + response.status);
+      return response.json();
+    }).catch((error) => console.error('VISBUY notification push request failed:', error));
   };
 
   // Payment Modal Helper

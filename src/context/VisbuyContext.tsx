@@ -452,9 +452,9 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const snapshot = await transaction.get(groupRef);
         if (!snapshot.exists()) throw new Error('This Osusu group is no longer available.');
         const group = snapshot.data() as OsusuGroup;
-        const participantCapacity = Math.max(0, group.maxMembers - 3);
+        const participantCapacity = Math.max(0, group.maxMembers - 4);
         if (group.status !== 'RECRUITING' || group.members.length >= participantCapacity) throw new Error('This group is already full or has stopped accepting members.');
-        if (!Number.isInteger(position) || position < 4 || position > group.maxMembers) throw new Error('Osusu participant positions start from Slot #4. Slots #1–#3 are reserved.');
+        if (!Number.isInteger(position) || position < 5 || position > group.maxMembers) throw new Error('Osusu participant positions start from Slot #4. Slots #1–#4 are reserved.');
         if (group.members.some((member) => member.userId === user.uid)) throw new Error('You have already joined this group.');
         if (group.members.some((member) => member.allocationPosition === position)) throw new Error('That allocation position was just taken. Please select another open position.');
         const member: OsusuMember = {

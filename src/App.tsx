@@ -21,8 +21,6 @@ import { OrderSuccessView } from './components/OrderSuccessView';
 import { CustomerDashboardView } from './components/CustomerDashboardView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { SupportView } from './components/SupportView';
-import { InstallAppPrompt } from './components/InstallAppPrompt';
-import { PushNotificationManager } from './components/PushNotificationManager';
 
 const MainContent: React.FC = () => {
   const { activeView } = useVisbuy();
@@ -56,8 +54,6 @@ export default function App() {
         <MainContent />
         <CountryModal />
         <PaymentModal />
-        <InstallAppPrompt />
-        <PushNotificationManager />
       </div>
     </VisbuyProvider>
   );

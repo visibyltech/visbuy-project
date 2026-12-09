@@ -1,4 +1,5 @@
 name: VISBUY Android APK
+# Rebuild from the latest app source after native checkout transport updates.
 on:
   workflow_dispatch:
   push:

@@ -9,6 +9,7 @@ on:
       - 'android-assets/**'
       - 'package.json'
       - 'capacitor.config.json'
+      - 'server.ts'
       - '.github/workflows/android-apk.yml'
 jobs:
   build-android:

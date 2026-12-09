@@ -880,7 +880,6 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Order cancellation failed.');
     setOrders((prev) => prev.map((order) => order.id === orderId ? { ...order, deliveryStatus: 'CANCELLED', timeline: result.timeline || [...order.timeline, { title: 'Order Cancelled', location: 'VISBUY', time: new Date().toISOString(), isDone: true }] } : order));
-    addNotification('Order cancelled', 'Your order was cancelled successfully.', 'order');
   };
 
   // Notification Actions

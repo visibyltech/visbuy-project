@@ -176,7 +176,7 @@ export const CheckoutView: React.FC = () => {
         const receiptKey = uploadResult.key;
         placeOrder({
           id: orderId,
-          customer: { name: customerName, email: customerEmail, phone: `${currentCountry.phonePrefix} ${customerPhone}`, countryCode: currentCountry.code, stateOrRegion, city, streetAddress, nearestLandmark: landmark },
+          customer: { name: customerName, email: customerEmail, phone: `${currentCountry.phonePrefix} ${customerPhone}`, countryCode: currentCountry.code, stateOrRegion: stateRegion, city, streetAddress, nearestLandmark: landmark },
           items: cart.map((item) => ({ ...item, selectedPaymentMode })),
           subtotalUSD: cartTotalUSD, shippingCostUSD, taxUSD,
           totalUSD: totalPayableUSD,

@@ -1,66 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
-import { ArrowRight, Users2, PiggyBank, Clock, CreditCard, ShieldCheck, Truck, Sparkles } from 'lucide-react';
+import { Product } from '../data/products';
+import { ArrowRight, ChevronLeft, ChevronRight, ShieldCheck, Truck, Sparkles } from 'lucide-react';
 
-const productImage = (_id: string) => '';
-
-const slides = [
-  {
-    eyebrow: 'SHOP TOGETHER · WIN TOGETHER',
-    title: 'Big things are better together.',
-    description: 'Join an Osusu circle, contribute as a group and take home the electronics you want.',
-    cta: 'Explore Osusu',
-    image: productImage('prod-iphone-16-pro'),
-    imageTwo: productImage('prod-samsung-s25-ultra'),
-    tone: 'from-[#081c49] via-[#123b91] to-[#0757ee]',
-    action: 'osusu-hub' as const,
-    tag: 'OSUSU GROUP BUYING',
-  },
-  {
-    eyebrow: 'FLEXIBLE PAYMENTS · MORE POSSIBILITIES',
-    title: 'Get it now. Pay over time.',
-    description: 'Spread eligible purchases into manageable instalments with Buy Now, Pay Later.',
-    cta: 'Shop with BNPL',
-    image: productImage('prod-macbook-pro-m4'),
-    imageTwo: productImage('prod-sony-wh1000xm5'),
-    tone: 'from-[#101b38] via-[#34246e] to-[#7045c7]',
-    action: 'marketplace' as const,
-    tag: 'BUY NOW · PAY LATER',
-  },
-  {
-    eyebrow: 'START SMALL · OWN IT SOON',
-    title: 'Your next big buy starts with ₦1,000 daily.',
-    description: 'Start a Pay Small Small plan with a daily contribution from ₦1,000 and complete payment at your pace.',
-    cta: 'Start Pay Small Small',
-    image: productImage('prod-lg-inverter-refrigerator'),
-    imageTwo: productImage('prod-hisense-65-qled'),
-    tone: 'from-[#073d3a] via-[#087c73] to-[#16a394]',
-    action: 'save-to-buy' as const,
-    tag: 'PAY SMALL SMALL',
-  },
-  {
-    eyebrow: 'GREAT FINDS · SMART PRICES',
-    title: 'The tech you love. Prices you’ll love more.',
-    description: 'Discover phones, laptops, home electronics and limited-time deals in one place.',
-    cta: 'Shop all deals',
-    image: productImage('prod-samsung-s25-ultra'),
-    imageTwo: productImage('prod-starlink-standard-kit'),
-    tone: 'from-[#7b260d] via-[#d64a13] to-[#f28a24]',
-    action: 'marketplace' as const,
-    tag: 'PAY NOW · SAVE MORE',
-  },
-];
-
-export const HeroBanner: React.FC = () => {
-  const { setActiveView, currentCountry } = useVisbuy();
+export const HeroBanner: React.FC<{ products: Product[] }> = ({ products }) => {
+  const { setActiveView, currentCountry, formatPrice, openProductDetail } = useVisbuy();
+  const featured = useMemo(() => products
+    .filter(product => product.stockCount > 0 && product.images?.some(image => typeof image === 'string' && image.trim()))
+    .sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)) || Number(Boolean(b.isPopular)) - Number(Boolean(a.isPopular)) || b.rating - a.rating)
+    .slice(0, 8), [products]);
   const [activeSlide, setActiveSlide] = useState(0);
 
+  useEffect(() => { setActiveSlide(0); }, [featured.length]);
   useEffect(() => {
-    const timer = window.setInterval(() => setActiveSlide(current => (current + 1) % slides.length), 5200);
+    if (featured.length < 2) return;
+    const timer = window.setInterval(() => setActiveSlide(current => (current + 1) % featured.length), 4800);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [featured.length]);
 
-  const slide = slides[activeSlide];
+  const product = featured[activeSlide];
+  const image = product?.images.find(src => typeof src === 'string' && src.startsWith('http')) || product?.images[0];
   const benefits = [
     { label: 'Secure payments', icon: ShieldCheck },
     { label: 'Delivery across Africa', icon: Truck },
@@ -75,33 +34,36 @@ export const HeroBanner: React.FC = () => {
           <span className="font-bold text-[#0757ee]">{currentCountry.currencyCode} · Flexible payments available</span>
         </div>
 
-        <div className={'relative min-h-[190px] sm:min-h-[310px] lg:min-h-[360px] overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r ' + slide.tone + ' shadow-[0_12px_35px_rgba(8,32,78,0.16)] transition-colors duration-700'}>
-          <div className="absolute inset-0 opacity-15" style={{ backgroundImage: 'radial-gradient(circle at 75% 30%, white 0, transparent 35%)' }} />
-          <div className="absolute right-[-6%] top-[-18%] w-[58%] h-[135%] rounded-full border border-white/15" />
-          <div className="absolute right-[5%] top-[10%] w-[42%] h-[80%] rounded-full bg-white/10 blur-2xl" />
-          <div className="relative z-10 min-h-[190px] sm:min-h-[310px] lg:min-h-[360px] flex items-center px-5 py-5 sm:px-10 lg:px-14">
-            <div className="w-[62%] sm:w-[55%] max-w-[620px] text-white">
-              <span className="inline-flex items-center rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-[8px] sm:text-[10px] font-extrabold tracking-[0.13em]">{slide.tag}</span>
-              <p className="mt-3 text-[9px] sm:text-xs font-bold tracking-[0.16em] text-white/75 uppercase">{slide.eyebrow}</p>
-              <h1 className="mt-2 text-[22px] leading-[1.08] sm:text-4xl lg:text-5xl font-black tracking-tight">{slide.title}</h1>
-              <p className="mt-2 sm:mt-3 max-w-lg text-[10px] leading-relaxed sm:text-sm text-white/85">{slide.description}</p>
-              <button onClick={() => setActiveView(slide.action)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 sm:px-5 sm:py-3 text-[10px] sm:text-xs font-extrabold text-slate-900 shadow-lg hover:bg-blue-50">
-                {slide.cta}<ArrowRight className="w-3.5 h-3.5" />
+        {product ? (
+          <div className="relative min-h-[205px] sm:min-h-[310px] overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#071a36] via-[#0b347c] to-[#0757ee] shadow-[0_12px_35px_rgba(8,32,78,0.16)]">
+            <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'radial-gradient(circle at 78% 35%, white 0, transparent 38%)' }} />
+            <div className="relative z-10 min-h-[205px] sm:min-h-[310px] flex items-center px-5 py-5 sm:px-10">
+              <div className="w-[58%] sm:w-[55%] text-white">
+                <span className="inline-flex rounded-full border border-white/30 bg-white/10 px-2.5 py-1 text-[8px] sm:text-[10px] font-extrabold tracking-wider">FEATURED PRODUCT</span>
+                <p className="mt-3 text-[9px] sm:text-xs font-bold tracking-widest text-blue-100 uppercase">{product.brand || product.category}</p>
+                <h1 className="mt-2 text-[19px] leading-tight sm:text-3xl font-black tracking-tight line-clamp-3">{product.name}</h1>
+                <p className="mt-2 text-base sm:text-2xl font-extrabold">{formatPrice(product.basePriceUSD)}</p>
+                {product.discountPercent ? <p className="mt-1 text-[9px] sm:text-xs text-blue-100">Save {product.discountPercent}% while this offer lasts</p> : null}
+                <button onClick={() => openProductDetail(product)} className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 sm:px-5 sm:py-3 text-[10px] sm:text-xs font-extrabold text-slate-900 shadow-lg">
+                  View product <ArrowRight className="w-3.5 h-3.5"/>
+                </button>
+              </div>
+              <button onClick={() => openProductDetail(product)} aria-label={'View ' + product.name} className="absolute right-3 sm:right-8 top-3 bottom-3 w-[39%] sm:w-[40%] rounded-xl sm:rounded-2xl bg-white p-2 sm:p-4 shadow-2xl flex items-center justify-center">
+                <img key={product.id} src={image} alt={product.name} className="w-full h-full object-contain" />
               </button>
             </div>
-            {(slide.image || slide.imageTwo) && <div className="absolute right-0 top-0 bottom-0 w-[43%] sm:w-[45%] flex items-center justify-center">
-              <div className="relative w-full h-full">
-                {slide.image && <div className="absolute right-[26%] top-[15%] w-[48%] h-[68%] rounded-2xl sm:rounded-3xl bg-white p-2 sm:p-4 shadow-2xl rotate-[-8deg]"><img src={slide.image} alt="Featured product" className="w-full h-full object-contain" /></div>}
-                {slide.imageTwo && <div className="absolute right-[3%] bottom-[9%] w-[43%] h-[48%] rounded-xl sm:rounded-2xl bg-white p-1.5 sm:p-3 shadow-2xl rotate-[8deg]"><img src={slide.imageTwo} alt="More featured products" className="w-full h-full object-contain" /></div>}
-                <div className="absolute right-[10%] top-[7%] w-8 h-8 sm:w-14 sm:h-14 rounded-full bg-white/15 border border-white/30 flex items-center justify-center text-white"><Sparkles className="w-4 h-4 sm:w-7 sm:h-7"/></div>
-              </div>
-            </div>}
           </div>
-        </div>
+        ) : (
+          <div className="rounded-2xl bg-[#071a36] text-white p-7 min-h-[205px] flex items-center">
+            <div><p className="text-xs font-bold tracking-widest text-blue-200">VISBUY MARKETPLACE</p><h1 className="mt-2 text-2xl font-black">Shop smart. Pay your way.</h1><p className="mt-2 text-sm text-blue-100">Explore products from our store.</p></div>
+          </div>
+        )}
 
-        <div className="flex justify-center items-center gap-2 mt-3" aria-label="Promotional slides">
-          {slides.map((item, index) => <button key={item.tag} aria-label={'Show ' + item.tag} onClick={() => setActiveSlide(index)} className={'h-2 rounded-full transition-all ' + (index === activeSlide ? 'w-7 bg-[#0757ee]' : 'w-2 bg-slate-300 hover:bg-slate-500')} />)}
-        </div>
+        {featured.length > 1 && (
+          <div className="flex justify-center items-center gap-2 mt-3" aria-label="Featured product slides">
+            {featured.map((item, index) => <button key={item.id} aria-label={'Show ' + item.name} onClick={() => setActiveSlide(index)} className={'h-2 rounded-full transition-all ' + (index === activeSlide ? 'w-7 bg-[#0757ee]' : 'w-2 bg-slate-300 hover:bg-slate-500')} />)}
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-3 sm:mt-5">
           {benefits.map(({label, icon: Icon}) => <div key={label} className="flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-slate-200 bg-white px-1.5 py-2.5 sm:py-3 text-center text-[9px] sm:text-xs font-bold text-slate-700"><Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#0757ee] shrink-0"/>{label}</div>)}

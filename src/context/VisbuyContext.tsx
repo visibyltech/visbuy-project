@@ -781,7 +781,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       newOrder.paymentStatus === 'PENDING' ? 'Order received · payment pending' : 'Order Confirmed! 📦',
       newOrder.paymentStatus === 'PENDING'
         ? `Order #${orderNumber} was received. Your bank transfer receipt is awaiting manual verification.`
-        : `Order #${orderNumber} placed successfully. Tracking number ${newOrder.trackingNumber} issued. You earned ${formatPrice(rewardsEarnedUSD)} in VISBUY Rewards!`,
+        : `Order #${orderNumber} placed successfully. Tracking number ${newOrder.trackingNumber} issued.`,
       'order'
     );
 

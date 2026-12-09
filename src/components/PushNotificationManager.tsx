@@ -16,7 +16,7 @@ export const PushNotificationManager: React.FC = () => {
 
   useEffect(() => onAuthStateChanged(auth, user => {
     setUid(user?.uid || '');
-    setVisible(Boolean(user) && Notification.permission !== 'granted');
+    setVisible(Boolean(user) && (typeof Notification === 'undefined' || Notification.permission !== 'granted'));
   }), []);
 
   useEffect(() => {

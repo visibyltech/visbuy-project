@@ -22,6 +22,7 @@ import { CustomerDashboardView } from './components/CustomerDashboardView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { SupportView } from './components/SupportView';
 import { NativePushNotifications } from './components/NativePushNotifications';
+import { NotificationsView } from './components/NotificationsView';
 
 const MainContent: React.FC = () => {
   const { activeView } = useVisbuy();
@@ -41,6 +42,7 @@ const MainContent: React.FC = () => {
         {activeView === 'customer-dashboard' && <CustomerDashboardView />}
         {activeView === 'admin-dashboard' && <AdminDashboardView />}
         {activeView === 'support' && <SupportView />}
+        {activeView === 'notifications' && <NotificationsView />}
       </div>
       {activeView !== 'categories' && <Footer />}
     </main>

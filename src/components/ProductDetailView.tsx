@@ -25,7 +25,6 @@ export const ProductDetailView: React.FC = () => {
     currentCountry,
     addToCart,
     osusuGroups,
-    createOsusuGroup,
     openPaymentModal,
   } = useVisbuy();
 
@@ -314,7 +313,7 @@ export const ProductDetailView: React.FC = () => {
                   if (amount > maxAmount) { window.alert('Your contribution cannot exceed the product balance.'); return; }
                   addToCart(selectedProduct, 'saveToBuy', { saveContributionNgn: amount, saveFrequency });
                   setActiveView('cart');
-                }} className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-emerald-700">Start Pay Small Small</button>
+                }} className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-emerald-700">Continue with Pay Small Small</button>
               </div>
             )}
 
@@ -401,13 +400,10 @@ export const ProductDetailView: React.FC = () => {
                   <div className="p-4 bg-white rounded-xl border border-dashed border-slate-300 text-center space-y-2">
                     <p className="text-xs text-slate-600">No active group currently open for this product.</p>
                     <button
-                      onClick={() => {
-                        createOsusuGroup({ productId: selectedProduct.id, title: `${selectedProduct.name} Circle` });
-                        setActiveView('osusu-hub');
-                      }}
+                      onClick={() => setActiveView('osusu-hub')}
                       className="px-4 py-2 bg-[#0047FF] text-white text-xs font-semibold rounded-xl hover:bg-[#0036cc] transition-colors"
                     >
-                      Start a New Osusu Circle
+                      Browse & Join Available Groups
                     </button>
                   </div>
                 )}

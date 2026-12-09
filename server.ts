@@ -951,6 +951,7 @@ async function notifyVerifiedPayment(input: {
         const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin')!;
         await getMessaging(app).sendEachForMulticast({
           tokens, notification: { title, body: message },
+          android: { notification: { channelId: 'visbuy_updates' } },
           data: { type: isSave ? 'savings' : 'payment', link: notification.link, reference: input.reference }
         });
       }

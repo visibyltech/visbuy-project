@@ -40,7 +40,7 @@ async function adminEmail(req: any): Promise<string> {
 function send(res:any,status:number,data:any){return res.status(status).json(data);}
 
 function attr(tag:string,key:string){return tag.match(new RegExp('\\b'+key+'=["\']([^"\']*)["\']','i'))?.[1]?.replace(/&amp;/g,'&') || '';}
-const categories=['televisions','home-theatre-systems','phones-tablets','computing','laptops','kitchen-dining','generators','electronics','home-appliances','small-appliances','home-office','home-decor'];
+const categories=['televisions','home-theatre','phones-tablets','laptops','computers-tablets','cooking-appliances-gas-cookers','kitchen-utensils-gadgets','home-kitchen-dining','generators-portable-power','home-improvement-appliances','electronics','home-decor'];
 export async function discover(req:any,res:any){
   if (req.method === 'GET' && req.query?.probe === '1') {
     try {
@@ -60,9 +60,11 @@ export async function discover(req:any,res:any){
     const page=Math.max(1,Math.min(50,Number(req.body?.page)||1));
     const limit=Math.max(1,Math.min(25,Number(req.body?.limit)||25));
     const url='https://www.jumia.com.ng/'+categories[ci]+'/?page='+page;
-    const r=await fetch(url,{headers:JUMIA_HEADERS,redirect:'error',signal:AbortSignal.timeout(20000)});
+    const r=await fetch(url,{headers:JUMIA_HEADERS,redirect:'follow',signal:AbortSignal.timeout(20000)});
     if(r.status===403||r.status===429)return send(res,502,{error:'Jumia refused the public catalogue request (HTTP '+r.status+'). Import stopped without bypassing the restriction.'});
     if(!r.ok)return send(res,502,{error:'Jumia category returned HTTP '+r.status});
+    const finalCategoryUrl=new URL(r.url);
+    if(!['jumia.com.ng','www.jumia.com.ng'].includes(finalCategoryUrl.hostname))return send(res,502,{error:'Jumia category redirected outside the approved Jumia Nigeria domain.'});
     const html=await r.text(), urls=new Set<string>();
     for(const m of html.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)){
       try{const u=new URL(m[1].replace(/&amp;/g,'&'),'https://www.jumia.com.ng');if(!['jumia.com.ng','www.jumia.com.ng'].includes(u.hostname)||!u.pathname.toLowerCase().endsWith('.html')||!/-[a-z0-9-]*\d{5,}\.html$/i.test(u.pathname))continue;u.search='';urls.add(u.toString());if(urls.size>=limit)break;}catch{}

@@ -1,6 +1,4 @@
-import app from './server';
+import app from './server.js';
 
-// Static import is required so Vercel bundles the Express app and all route code
-// into the serverless function. A runtime dynamic import of server.ts can fail
-// with FUNCTION_INVOCATION_FAILED because the TypeScript source is not bundled.
+// Static import ensures Vercel bundles the Express app and its route code.
 export default app;

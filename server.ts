@@ -857,6 +857,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
 // The unauthenticated Firestore REST endpoint is blocked by the store's security rules,
 // which caused the Android WebView's initial catalog request to return no products.
 app.get('/api/products', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store, max-age=0, must-revalidate');
   try {
     const db = getVerifiedPaymentFirestore();
     const snapshot = await db.collection('products').get();

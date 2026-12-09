@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase';
+import React, { useMemo, useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCT_CATEGORIES, Product } from '../data/products';
+import { useLiveCatalog } from '../lib/liveCatalog';
 import { ProductCard } from './ProductCard';
 import { HeroBanner } from './HeroBanner';
 import { ArrowRight, ChevronRight, Clock3, PiggyBank, Users2, Search, SlidersHorizontal, Zap } from 'lucide-react';
@@ -28,52 +27,7 @@ const ProductRail: React.FC<{ title: string; products: Product[]; subtitle?: str
 export const MarketplaceView: React.FC = () => {
   const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, sortBy, setSortBy, setActiveView } = useVisbuy();
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'bnpl' | 'saveToBuy' | 'osusu'>('all');
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    // Load through the same live-catalog API used by the production server first.
-    // This is a reliable initial path inside Android WebView; Firestore realtime
-    // snapshots then keep the catalogue fresh when the SDK connection is ready.
-    fetch('/api/products', { headers: { Accept: 'application/json' } })
-      .then(async response => {
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error || 'The product catalogue could not be loaded.');
-        const products = Array.isArray(payload.products) ? payload.products as Product[] : [];
-        if (active && products.length) {
-          setCatalogProducts(products);
-          setCatalogError('');
-        } else if (active && !products.length) {
-          setCatalogError('The live catalogue returned no products. Please try again shortly.');
-        }
-      })
-      .catch(error => {
-        if (active) setCatalogError(error instanceof Error ? error.message : 'Could not connect to the product catalogue.');
-      })
-      .finally(() => { if (active) setCatalogLoading(false); });
-
-    const unsubscribe = onSnapshot(collection(db, 'products'), snapshot => {
-      if (!active) return;
-      const saved = snapshot.docs.map(entry => ({ ...entry.data(), id: entry.id } as Product));
-      // Never erase a successfully loaded API catalogue with an empty snapshot.
-      if (saved.length) {
-        setCatalogProducts(saved);
-        setCatalogError('');
-      }
-      setCatalogLoading(false);
-    }, error => {
-      console.error('VISBUY marketplace catalog sync failed:', error);
-      if (active) {
-        setCatalogError(error.message || 'The live catalogue connection failed.');
-        setCatalogLoading(false);
-      }
-    });
-
-    return () => { active = false; unsubscribe(); };
-  // This listener is mounted once for the marketplace screen.
-  }, []);
+  const { products: catalogProducts, loading: catalogLoading, error: catalogError } = useLiveCatalog();
 
   const filteredProducts = useMemo(() => catalogProducts.filter((p) => {
     const matchesSearch = searchQuery === '' || p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.brand.toLowerCase().includes(searchQuery.toLowerCase()) || p.category.toLowerCase().includes(searchQuery.toLowerCase());

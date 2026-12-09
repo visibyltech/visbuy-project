@@ -6,6 +6,7 @@ import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc,
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { Product } from '../data/products';
+import { useLiveCatalog } from '../lib/liveCatalog';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {
   Shield,
@@ -123,14 +124,13 @@ export const AdminDashboardView: React.FC = () => {
     finally { setDeliveryFeeSaving(false); }
   };
   const [productList, setProductList] = useState<Product[]>([]);
+  const { products: liveProductList } = useLiveCatalog();
+  useEffect(() => { if (liveProductList.length) setProductList(liveProductList); }, [liveProductList]);
   const [isImportingJumia, setIsImportingJumia] = useState(false);
   const [isRepricingProducts, setIsRepricingProducts] = useState(false);
   const [jumiaImportProgress, setJumiaImportProgress] = useState({ imported: 0, skipped: 0, failed: 0 });
   const [isCleaningDemoProducts, setIsCleaningDemoProducts] = useState(false);
-  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
-    const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
-    setProductList(saved);
-  }, (error) => console.error('VISBUY product catalog sync failed:', error)), []);
+
   const repriceExistingJumiaProducts = async () => {
     const user = auth.currentUser;
     if (!isSuperAdmin || !user) { window.alert('Sign in as the VISBUY super administrator to reprice imported products.'); return; }

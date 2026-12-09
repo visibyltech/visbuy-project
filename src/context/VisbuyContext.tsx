@@ -126,7 +126,8 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return AFRICAN_COUNTRIES_BY_CODE.get('NG') || ALL_54_AFRICAN_COUNTRIES[0];
   });
 
-  const [activeView, setActiveViewState] = useState<VisbuyContextType['activeView']>('marketplace');
+  const initialView = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('returnTo') === 'checkout' ? 'checkout' : 'marketplace';
+  const [activeView, setActiveViewState] = useState<VisbuyContextType['activeView']>(initialView);
 
   // Record in-app screens in browser history so Android/browser Back stays inside VISBUY.
   const setActiveView = (view: VisbuyContextType['activeView']) => {
@@ -143,7 +144,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     window.history.replaceState(
-      { ...(window.history.state || {}), visbuyView: 'marketplace' },
+      { ...(window.history.state || {}), visbuyView: initialView },
       '',
       window.location.href
     );
@@ -162,6 +163,40 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'rating'>('featured');
 
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
+
+  // Keep the signed-in customer's cart across reloads and provider redirects.
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setCartHydrated(false);
+      if (!user) {
+        setCart([]);
+        setCartHydrated(true);
+        return;
+      }
+      try {
+        const saved = localStorage.getItem('visbuy-cart-v1:' + user.uid);
+        const parsed = saved ? JSON.parse(saved) : [];
+        setCart(Array.isArray(parsed) ? parsed : []);
+      } catch (error) {
+        console.error('VISBUY saved cart could not be restored:', error);
+        setCart([]);
+      } finally {
+        setCartHydrated(true);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const user = auth.currentUser;
+    if (!cartHydrated || !user) return;
+    try {
+      localStorage.setItem('visbuy-cart-v1:' + user.uid, JSON.stringify(cart));
+    } catch (error) {
+      console.error('VISBUY cart could not be saved locally:', error);
+    }
+  }, [cart, cartHydrated]);
   const [wishlist, setWishlist] = useState<string[]>([]);
 
   const [isCountryModalOpen, setIsCountryModalOpen] = useState(false);

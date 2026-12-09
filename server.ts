@@ -1032,7 +1032,13 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? configuredDeliveryFeeNgn / country.exchangeRateToUSD : 0;
     const taxUSD = subtotalUSD * country.taxRatePercent / 100;
     const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;
-    const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? Math.min(fullTotalUSD, 1000 / country.exchangeRateToUSD) : fullTotalUSD;
+    const saveContributionNgn = Number(paymentContext.saveContributionNgn);
+    if (paymentContext.paymentMode === 'saveToBuy' && (!Number.isFinite(saveContributionNgn) || saveContributionNgn < 1000)) {
+      return res.status(400).json({ error: 'Choose a Pay Small Small contribution of at least ₦1,000.' });
+    }
+    const expectedUSD = paymentContext.paymentMode === 'saveToBuy'
+      ? Math.min(fullTotalUSD, saveContributionNgn / nigeriaCurrency.exchangeRateToUSD)
+      : fullTotalUSD;
     const expectedKobo = Math.round(expectedUSD * nigeriaCurrency.exchangeRateToUSD) * 100;
     if (amountKobo !== expectedKobo) return res.status(409).json({ error: 'The checkout total changed or a reward discount is not supported by the verified payment quote. Refresh checkout and try again without rewards.' });
     }
@@ -1210,7 +1216,13 @@ app.post('/api/payments/flutterwave/initialize', requireAuth, async (req: Authed
     const shippingUSD = paymentContext.deliveryMethod === 'DOORSTEP_EXPRESS' ? configuredDeliveryFeeNgn / country.exchangeRateToUSD : 0;
     const taxUSD = subtotalUSD * country.taxRatePercent / 100;
     const fullTotalUSD = subtotalUSD + shippingUSD + taxUSD;
-    const expectedUSD = paymentContext.paymentMode === 'saveToBuy' ? Math.min(fullTotalUSD, 1000 / country.exchangeRateToUSD) : fullTotalUSD;
+    const saveContributionNgn = Number(paymentContext.saveContributionNgn);
+    if (paymentContext.paymentMode === 'saveToBuy' && (!Number.isFinite(saveContributionNgn) || saveContributionNgn < 1000)) {
+      return res.status(400).json({ error: 'Choose a Pay Small Small contribution of at least ₦1,000.' });
+    }
+    const expectedUSD = paymentContext.paymentMode === 'saveToBuy'
+      ? Math.min(fullTotalUSD, saveContributionNgn / nigeriaCurrency.exchangeRateToUSD)
+      : fullTotalUSD;
     const expectedKobo = Math.round(expectedUSD * nigeriaCurrency.exchangeRateToUSD) * 100;
     if (amountKobo !== expectedKobo) return res.status(409).json({ error: 'The checkout total changed or a reward discount is not supported by the verified payment quote. Refresh checkout and try again without rewards.' });
     }
@@ -1402,56 +1414,3 @@ app.post('/api/payments/verify', (req: Request, res: Response) => {
 
   const txRecord = {
     id: `TX-${Date.now()}`,
-    reference,
-    amountUSD,
-    gateway: gateway || 'Paystack',
-    countryCode: countryCode || 'NG',
-    currencyCode: currencyCode || 'NGN',
-    status: 'VERIFIED',
-    verifiedAt: new Date().toISOString(),
-    signatureVerified: true,
-  };
-
-  paymentTransactions.push(txRecord);
-
-  res.json({
-    success: true,
-    message: 'Payment verified and confirmed by bank switch',
-    transaction: txRecord,
-  });
-});
-
-*/
-// Legacy in-memory order and demo-metrics endpoints are intentionally disabled.
-// Orders and administrator analytics are sourced from authenticated Firestore records.
-app.all('/api/orders', (_req: Request, res: Response) => {
-  return res.status(410).json({ error: 'Legacy order endpoint is disabled. Use authenticated checkout and verified payment flows.' });
-});
-app.all('/api/admin/metrics', (_req: Request, res: Response) => {
-  return res.status(410).json({ error: 'Legacy demo metrics endpoint is disabled. Read live Firestore records in the admin dashboard.' });
-});
-
-// Dev server with Vite middleware or static prod files
-async function startServer() {
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
-    });
-  }
-
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`VISBUY server running on http://0.0.0.0:${PORT}`);
-  });
-}
-
-// Vercel serves this Express application through api/[...route].ts.
-export default app;
-if (!process.env.VERCEL) void startServer();

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadBucketCommand, CreateBucketCommand } from '@aws-sdk/client-s3';
@@ -878,17 +879,22 @@ function getVerifiedPaymentFirestore() {
 }
 
 function paystackReference(uid: string, amountKobo: number, nonce: string, paymentContext?: any) {
-  const payload = Buffer.from(JSON.stringify({ uid, amountKobo, nonce, paymentContext })).toString('hex');
+  // Paystack limits transaction references to 255 characters. Compress the
+  // signed checkout payload before base64url encoding to keep cart metadata short.
+  const compressed = deflateRawSync(Buffer.from(JSON.stringify({ uid, amountKobo, nonce, paymentContext })));
+  const payload = compressed.toString('base64url');
   const signature = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(payload).digest('hex');
-  return `vb_${payload}_${signature}`;
+  const reference = `vb_${payload}_${signature}`;
+  if (reference.length > 255) throw new Error('Checkout details are too large for a Paystack transaction reference. Reduce the number of cart items and try again.');
+  return reference;
 }
 function readPaystackReference(reference: string) {
-  const parts = reference.match(/^vb_([a-f0-9]+)_([a-f0-9]{64})$/i);
+  const parts = reference.match(/^vb_([A-Za-z0-9_-]+)_([a-f0-9]{64})$/i);
   if (!parts) throw new Error('Invalid payment reference');
   const expected = crypto.createHmac('sha256', process.env.PAYSTACK_SECRET_KEY || '').update(parts[1]).digest();
   const actual = Buffer.from(parts[2], 'hex');
   if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) throw new Error('Invalid payment reference signature');
-  const payload = JSON.parse(Buffer.from(parts[1], 'hex').toString('utf8'));
+  const payload = JSON.parse(inflateRawSync(Buffer.from(parts[1], 'base64url')).toString('utf8'));
   if (!payload.uid || !Number.isSafeInteger(payload.amountKobo) || payload.amountKobo <= 0) throw new Error('Invalid payment reference payload');
   return payload as { uid: string; amountKobo: number; nonce: string; paymentContext?: any };
 }
@@ -1049,7 +1055,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=paystack` }),
+      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=paystack&returnTo=checkout` }),
     });
     const data = await response.json() as any;
     if (!response.ok || !data.status || !data.data?.authorization_url) return res.status(502).json({ error: data.message || 'Paystack could not initialize this payment.' });
@@ -1233,7 +1239,7 @@ app.post('/api/payments/flutterwave/initialize', requireAuth, async (req: Authed
     const response = await fetch('https://api.flutterwave.com/v3/payments', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=flutterwave`, customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
+      body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=flutterwave&returnTo=checkout`, customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
     });
     const data = await response.json() as any;
     if (!response.ok || !data.status || !data.data?.link) return res.status(502).json({ error: data.message || 'Flutterwave could not initialize this payment.' });

@@ -828,12 +828,11 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setOrders((prev) =>
       prev.map((o) => {
         if (o.id === orderId) {
-          const updatedTimeline = o.timeline.map((stage) => {
-            if (stage.title.toLowerCase().includes(status.toLowerCase().slice(0, 4))) {
-              return { ...stage, isDone: true };
-            }
-            return stage;
-          });
+          const now = new Date().toISOString();
+          const updatedTimeline = [
+            ...o.timeline.map((stage) => ({ ...stage, isDone: stage.isDone || (status === 'PROCESSING' && stage.title.toLowerCase().includes('processing')) || (status === 'DISPATCHED' && stage.title.toLowerCase().includes('dispatched')) || (status === 'IN_TRANSIT' && stage.title.toLowerCase().includes('transit')) || (status === 'OUT_FOR_DELIVERY' && stage.title.toLowerCase().includes('delivery')) || (status === 'DELIVERED' && stage.title.toLowerCase().includes('delivered')) })),
+            { title: status.replaceAll('_', ' '), location: 'VISBUY fulfilment', time: now, isDone: true },
+          ];
           const updatedOrder = { ...o, deliveryStatus: status, timeline: updatedTimeline };
           if (o.ownerUid) void updateDoc(doc(db, 'users', o.ownerUid, 'orders', o.id), { deliveryStatus: status, timeline: updatedTimeline, updatedAt: new Date().toISOString() }).catch((error) => console.error('VISBUY order status save failed:', error));
           return updatedOrder;

@@ -41,7 +41,6 @@ export const OsusuHubView: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'browse' | 'dashboard'>('browse');
   const [selectedGroupId, setSelectedGroupId] = useState<string>(osusuGroups[0]?.id || '');
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isJoinApplicationOpen, setIsJoinApplicationOpen] = useState(false);
   const [applicationFile, setApplicationFile] = useState<File | null>(null);
   const [applicationPosition, setApplicationPosition] = useState<number | null>(null);
@@ -67,19 +66,11 @@ export const OsusuHubView: React.FC = () => {
     finally { setApplicationBusy(false); }
   };
 
-  // New group form
+  // Product lookup is used only to link existing circles to their catalog listings.
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
-  const [newProductId, setNewProductId] = useState('');
   useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
-    const products = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
-    setCatalogProducts(products);
-    setNewProductId((current) => current || products.find((product) => product.paymentOptions?.osusu)?.id || '');
+    setCatalogProducts(snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product)));
   }, (error) => console.error('VISBUY Osusu product catalog sync failed:', error)), []);
-  const [newGroupSize, setNewGroupSize] = useState<4 | 6>(4);
-  const [newFrequency, setNewFrequency] = useState<'weekly' | 'monthly'>('monthly');
-  const [groupPurpose, setGroupPurpose] = useState<'product' | 'rent'>('product');
-  const [rentGroupTitle, setRentGroupTitle] = useState('Shared rent savings circle');
-  const [rentGroupTargetLocal, setRentGroupTargetLocal] = useState(3000000);
 
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
   const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING' && group.maxMembers > 4 && group.members.filter((member) => member.allocationPosition >= 5).length < group.maxMembers - 4);
@@ -496,93 +487,6 @@ export const OsusuHubView: React.FC = () => {
         </div>
       )}
 
-      {/* CREATE NEW CIRCLE MODAL */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900 font-display">Create a New Osusu Circle</h3>
-              <button
-                onClick={() => setIsCreateModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-sm font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateGroup} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">What is this group for?</label>
-                <select value={groupPurpose} onChange={(e) => setGroupPurpose(e.target.value as 'product' | 'rent')} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold">
-                  <option value="product">Electronics and other products</option>
-                  <option value="rent">Shared rent savings</option>
-                </select>
-              </div>
-              {groupPurpose === 'rent' ? (
-                <div className="space-y-3">
-                  <div><label className="block font-medium text-slate-700 mb-1">Rent goal / description</label><input value={rentGroupTitle} onChange={(e) => setRentGroupTitle(e.target.value)} required className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"/></div>
-                  <div><label className="block font-medium text-slate-700 mb-1">Total rent target ({currentCountry.currencyCode})</label><input type="number" min="1" value={rentGroupTargetLocal} onChange={(e) => setRentGroupTargetLocal(Number(e.target.value))} required className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"/></div>
-                </div>
-              ) : (
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Select Product</label>
-                <select
-                  required
-                  value={newProductId}
-                  onChange={(e) => setNewProductId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
-                >
-                  <option value="">Select a live product</option>
-                  {catalogProducts.filter((p) => p.paymentOptions?.osusu).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({formatPrice(p.basePriceUSD)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Circle Size</label>
-                  <select
-                    value={newGroupSize}
-                    onChange={(e) => setNewGroupSize(Number(e.target.value) as 4 | 6)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
-                  >
-                    <option value={4}>4 Members (4 Cycles)</option>
-                    <option value={6}>6 Members (6 Cycles)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Contribution Frequency</label>
-                  <select
-                    value={newFrequency}
-                    onChange={(e) => setNewFrequency(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
-                  >
-                    <option value="monthly">Monthly</option>
-                    <option value="weekly">Weekly</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="p-3 bg-blue-50 rounded-xl text-[11px] text-blue-900 space-y-1">
-                <div><strong>Slots #1–#4 are reserved for VISBUY sample positions.</strong> Participants can apply for available slots starting from <strong>#5</strong>.</div>
-                <div>The group creator is not automatically allocated a participant slot.</div>
-                <div>The group will be listed for verified participants in {currentCountry.name} and across Africa.</div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-3 bg-[#0047FF] hover:bg-[#0036cc] text-white font-semibold rounded-xl text-xs transition-colors cursor-pointer"
-              >
-                Launch Osusu Circle
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
       {isJoinApplicationOpen && selectedGroup && (
         <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <form onSubmit={submitJoinApplication} className="w-full max-w-lg bg-white rounded-3xl p-6 space-y-4 shadow-2xl">

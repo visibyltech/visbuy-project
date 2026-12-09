@@ -6,7 +6,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, ShieldCheck, Truck, Sparkles } f
 export const HeroBanner: React.FC<{ products: Product[] }> = ({ products }) => {
   const { setActiveView, currentCountry, formatPrice, openProductDetail } = useVisbuy();
   const featured = useMemo(() => products
-    .filter(product => product.stockCount > 0 && product.images?.some(image => typeof image === 'string' && image.trim()))
+    .filter(product => Number(product.stockCount ?? 1) > 0 && product.images?.some(image => typeof image === 'string' && image.trim()))
     .sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)) || Number(Boolean(b.isPopular)) - Number(Boolean(a.isPopular)) || b.rating - a.rating)
     .slice(0, 8), [products]);
   const [activeSlide, setActiveSlide] = useState(0);

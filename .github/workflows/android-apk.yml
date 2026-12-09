@@ -47,7 +47,7 @@ jobs:
               folder = f'{res}/mipmap-{density}'
               os.makedirs(folder, exist_ok=True)
               icon = Image.new('RGB', (size, size), background)
-              artwork = logo.resize((int(size * 0.78), int(size * 0.78)), Image.Resampling.LANCZOS)
+              artwork = logo.resize((int(size * 0.58), int(size * 0.58)), Image.Resampling.LANCZOS)
               icon.paste(artwork, ((size - artwork.width) // 2, (size - artwork.height) // 2))
               icon.save(f'{folder}/ic_launcher.png')
               icon.save(f'{folder}/ic_launcher_round.png')

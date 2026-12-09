@@ -1,0 +1,60 @@
+import { useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { PushNotifications } from '@capacitor/push-notifications';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../firebase';
+import { useVisbuy } from '../context/VisbuyContext';
+
+const API_ORIGIN = 'https://visbuy.com';
+
+export const NativePushNotifications: React.FC = () => {
+  const { setActiveView } = useVisbuy();
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+    let disposed = false;
+    let stopAuth: (() => void) | undefined;
+    let registrationListener: { remove: () => Promise<void> } | undefined;
+    let actionListener: { remove: () => Promise<void> } | undefined;
+    let errorListener: { remove: () => Promise<void> } | undefined;
+
+    const registerToken = async (token: string) => {
+      const user = auth.currentUser;
+      if (!user || disposed || !token) return;
+      const idToken = await user.getIdToken();
+      const response = await fetch(API_ORIGIN + '/api/notifications/register-device', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + idToken },
+        body: JSON.stringify({ token, platform: 'android' }),
+      });
+      if (!response.ok) throw new Error('Device registration failed (' + response.status + ')');
+    };
+
+    const start = async () => {
+      registrationListener = await PushNotifications.addListener('registration', ({ value }) => {
+        void registerToken(value).catch(error => console.error('VISBUY FCM token registration failed:', error));
+      });
+      actionListener = await PushNotifications.addListener('pushNotificationActionPerformed', action => {
+        const link = String(action.notification.data?.link || '');
+        const allowed = ['marketplace', 'customer-dashboard', 'save-to-buy', 'osusu-hub', 'rent-savings', 'cart'];
+        setActiveView(allowed.includes(link) ? link : 'customer-dashboard');
+      });
+      errorListener = await PushNotifications.addListener('registrationError', error => {
+        console.error('VISBUY Firebase Cloud Messaging registration error:', error);
+      });
+      stopAuth = onAuthStateChanged(auth, async user => {
+        if (!user || disposed) return;
+        try {
+          let permission = await PushNotifications.checkPermissions();
+          if (permission.receive === 'prompt') permission = await PushNotifications.requestPermissions();
+          if (permission.receive === 'granted') await PushNotifications.register();
+        } catch (error) { console.error('VISBUY native notification setup failed:', error); }
+      });
+    };
+    void start().catch(error => console.error('VISBUY push initialization failed:', error));
+    return () => {
+      disposed = true; stopAuth?.();
+      void registrationListener?.remove(); void actionListener?.remove(); void errorListener?.remove();
+    };
+  }, [setActiveView]);
+  return null;
+};

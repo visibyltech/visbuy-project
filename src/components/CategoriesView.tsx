@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
-import { Product } from '../data/products';
 import { useLiveCatalog } from '../lib/liveCatalog';
 import { ChevronRight } from 'lucide-react';
 
@@ -32,12 +31,20 @@ export const CategoriesView: React.FC = () => {
   const [showAllGroups, setShowAllGroups] = useState(true);
   const { products: catalogProducts } = useLiveCatalog();
 
-  const availableGroups = useMemo(() => GROUPS.map(group => ({
-    ...group,
-    categories: group.categories.filter(category =>
-      catalogProducts.some(product => product.category === category)
-    ),
-  })).filter(group => group.categories.length > 0), [catalogProducts]);
+  const availableGroups = useMemo(() => {
+    const groups = GROUPS.map(group => ({
+      ...group,
+      categories: group.categories.filter(category =>
+        catalogProducts.some(product => product.category === category)
+      ),
+    })).filter(group => group.categories.length > 0);
+    const known = new Set(GROUPS.flatMap(group => group.categories));
+    const additional = Array.from(new Set(catalogProducts
+      .map(product => String(product.category || '').trim())
+      .filter(category => category && !known.has(category))));
+    if (additional.length) groups.push({ label: 'More categories', categories: additional });
+    return groups;
+  }, [catalogProducts]);
 
   const visibleGroups = showAllGroups
     ? availableGroups
@@ -51,7 +58,7 @@ export const CategoriesView: React.FC = () => {
   };
 
   const getCategoryImage = (category: string) => {
-    const product = catalogProducts.find(item => item.category === category && item.images.length);
+    const product = catalogProducts.find(item => item.category === category && Array.isArray(item.images) && item.images.length);
     return product?.images.find(src => src.startsWith('http')) || product?.images[0] || '';
   };
 

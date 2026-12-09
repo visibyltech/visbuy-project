@@ -1,4 +1,6 @@
 import React, { useRef, useState } from 'react';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { useVisbuy } from '../context/VisbuyContext';
 import { auth } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
@@ -13,6 +15,15 @@ export const PaymentModal: React.FC = () => {
   const [authorizationUrl, setAuthorizationUrl] = useState('');
   const [reference, setReference] = useState('');
   const [error, setError] = useState('');
+  const postApi = async (path: string, body: Record<string, unknown>, token: string) => {
+    const url = (Capacitor.isNativePlatform() ? 'https://visbuy.com' : '') + path;
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    if (Capacitor.isNativePlatform()) {
+      const response = await CapacitorHttp.post({ url, headers, data: body, responseType: 'json' });
+      return { ok: response.status >= 200 && response.status < 300, status: response.status, text: async () => typeof response.data === 'string' ? response.data : JSON.stringify(response.data ?? {}) };
+    }
+    return fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  };
 
   if (!paymentModal.isOpen) return null;
   const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
@@ -24,16 +35,12 @@ export const PaymentModal: React.FC = () => {
     const email = user.email;
     if (!email) { setError(`Your account needs an email address for ${gateway} checkout.`); return; }
     // Open a blank tab synchronously from the user's tap so mobile popup blockers allow the later payment-provider redirect.
-    const popup = window.open('about:blank', `visbuy-${gatewayPath}-checkout`, 'popup,width=520,height=760');
+    const popup = Capacitor.isNativePlatform() ? null : window.open('about:blank', `visbuy-${gatewayPath}-checkout`, 'popup,width=520,height=760');
     checkoutPopup.current = popup;
     setIsProcessing(true);
     try {
       const token = await user.getIdToken();
-      const response = await fetch(`/api/payments/${gatewayPath}/initialize`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ amountNgn: Math.round(paymentModal.amountUSD * nigeriaExchangeRate), email, paymentContext: paymentModal.paymentContext }),
-      });
+      const response = await postApi(`/api/payments/${gatewayPath}/initialize`, { amountNgn: Math.round(paymentModal.amountUSD * nigeriaExchangeRate), email, paymentContext: paymentModal.paymentContext }, token);
       const responseText = await response.text();
       let result: any;
       try { result = JSON.parse(responseText); } catch {
@@ -42,7 +49,9 @@ export const PaymentModal: React.FC = () => {
       if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || `${gateway} could not start this payment.`);
       setAuthorizationUrl(result.authorizationUrl);
       setReference(result.reference);
-      if (popup) popup.location.href = result.authorizationUrl;
+      if (Capacitor.isNativePlatform()) {
+        await Browser.open({ url: result.authorizationUrl });
+      } else if (popup) popup.location.href = result.authorizationUrl;
       else setError('Your browser blocked the payment tab. Tap Open checkout below to continue.');
     } catch (e) {
       if (popup && !popup.closed) popup.close();
@@ -58,11 +67,7 @@ export const PaymentModal: React.FC = () => {
     setIsProcessing(true); setError('');
     try {
       const token = await user.getIdToken();
-      const response = await fetch(`/api/payments/${gatewayPath}/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ reference }),
-      });
+      const response = await postApi(`/api/payments/${gatewayPath}/verify`, { reference }, token);
       const responseText = await response.text();
       let result: any;
       try { result = JSON.parse(responseText); } catch {
@@ -99,7 +104,7 @@ export const PaymentModal: React.FC = () => {
             </button>
           ) : (
             <div className="space-y-3">
-              <button onClick={() => (checkoutPopup.current = window.open(authorizationUrl, `visbuy-${gatewayPath}-checkout`, 'popup,width=520,height=760'))} className="w-full py-3 bg-slate-100 text-slate-800 rounded-xl font-semibold flex justify-center items-center gap-2"><ExternalLink className="w-4 h-4"/>Open {gateway} Checkout</button>
+              <button onClick={() => { if (Capacitor.isNativePlatform()) void Browser.open({ url: authorizationUrl }); else checkoutPopup.current = window.open(authorizationUrl, `visbuy-${gatewayPath}-checkout`, 'popup,width=520,height=760'); }} className="w-full py-3 bg-slate-100 text-slate-800 rounded-xl font-semibold flex justify-center items-center gap-2"><ExternalLink className="w-4 h-4"/>Open {gateway} Checkout</button>
               <button onClick={verifyPayment} disabled={isProcessing} className="w-full py-3.5 bg-[#0047FF] text-white rounded-xl font-semibold flex justify-center items-center gap-2 disabled:opacity-60">{isProcessing ? <Loader2 className="w-5 h-5 animate-spin"/> : 'I have paid — verify payment'}</button>
               <p className="text-xs text-slate-500 text-center">Do not close this window. Return here after completing payment and tap verify.</p>
             </div>

@@ -16,7 +16,7 @@ export const PaymentModal: React.FC = () => {
   const [reference, setReference] = useState('');
   const [error, setError] = useState('');
   const postApi = async (path: string, body: Record<string, unknown>, token: string) => {
-    const url = (Capacitor.isNativePlatform() ? 'https://visbuy.com' : '') + path;
+    const url = (Capacitor.isNativePlatform() ? 'https://visbuy-project.vercel.app' : '') + path;
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
     if (Capacitor.isNativePlatform()) {
       const response = await CapacitorHttp.post({ url, headers, data: body, responseType: 'json' });

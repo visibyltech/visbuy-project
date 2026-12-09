@@ -29,7 +29,7 @@ jobs:
         run: npx cap add android
       - name: Configure Firebase for Android
         env:
-          GOOGLE_SERVICES_JSON: \${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
         run: |
           if [ -z "$GOOGLE_SERVICES_JSON" ]; then
             echo "Missing FIREBASE_ANDROID_GOOGLE_SERVICES_JSON. Register com.visbuy.app in Firebase and add its google-services.json as this repository secret."

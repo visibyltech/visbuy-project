@@ -41,6 +41,7 @@ export const NativePushNotifications: React.FC = () => {
       errorListener = await PushNotifications.addListener('registrationError', error => {
         console.error('VISBUY Firebase Cloud Messaging registration error:', error);
       });
+      await PushNotifications.createChannel({ id: 'visbuy_updates', name: 'VISBUY Updates', description: 'Payment confirmations and order updates', importance: 5 });
       stopAuth = onAuthStateChanged(auth, async user => {
         if (!user || disposed) return;
         try {

@@ -28,6 +28,11 @@ service cloud.firestore {
         && !('role' in request.resource.data)
         && !('isAdmin' in request.resource.data);
       allow delete: if isSuperAdmin();
+      // Device tokens are written only by the authenticated server endpoint using Admin SDK.
+      match /pushTokens/{tokenId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create, update, delete: if false;
+      }
       match /saveToBuyPlans/{planId} {
         allow read, create, update: if signedIn() && request.auth.uid == uid;
         allow delete: if signedIn() && request.auth.uid == uid;

@@ -5,7 +5,7 @@ import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCT_CATEGORIES, Product } from '../data/products';
 import { ProductCard } from './ProductCard';
 import { HeroBanner } from './HeroBanner';
-import { ArrowRight, ChevronRight, Clock3, PiggyBank, Users2, Search, SlidersHorizontal, Zap, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowRight, ChevronRight, Clock3, PiggyBank, Users2, Search, SlidersHorizontal, Zap } from 'lucide-react';
 
 const ProductRail: React.FC<{ title: string; products: Product[]; subtitle?: string; dark?: boolean; badge?: string; onViewAll?: () => void }> = ({ title, products, subtitle, dark = false, badge, onViewAll }) => {
   if (!products.length) return null;
@@ -29,10 +29,51 @@ export const MarketplaceView: React.FC = () => {
   const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, sortBy, setSortBy, setActiveView } = useVisbuy();
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'bnpl' | 'saveToBuy' | 'osusu'>('all');
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
-  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
-    const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
-    setCatalogProducts(saved);
-  }, (error) => console.error('VISBUY marketplace catalog sync failed:', error)), []);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    // Load through the same live-catalog API used by the production server first.
+    // This is a reliable initial path inside Android WebView; Firestore realtime
+    // snapshots then keep the catalogue fresh when the SDK connection is ready.
+    fetch('/api/products', { headers: { Accept: 'application/json' } })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'The product catalogue could not be loaded.');
+        const products = Array.isArray(payload.products) ? payload.products as Product[] : [];
+        if (active && products.length) {
+          setCatalogProducts(products);
+          setCatalogError('');
+        } else if (active && !products.length) {
+          setCatalogError('The live catalogue returned no products. Please try again shortly.');
+        }
+      })
+      .catch(error => {
+        if (active) setCatalogError(error instanceof Error ? error.message : 'Could not connect to the product catalogue.');
+      })
+      .finally(() => { if (active) setCatalogLoading(false); });
+
+    const unsubscribe = onSnapshot(collection(db, 'products'), snapshot => {
+      if (!active) return;
+      const saved = snapshot.docs.map(entry => ({ ...entry.data(), id: entry.id } as Product));
+      // Never erase a successfully loaded API catalogue with an empty snapshot.
+      if (saved.length) {
+        setCatalogProducts(saved);
+        setCatalogError('');
+      }
+      setCatalogLoading(false);
+    }, error => {
+      console.error('VISBUY marketplace catalog sync failed:', error);
+      if (active) {
+        setCatalogError(error.message || 'The live catalogue connection failed.');
+        setCatalogLoading(false);
+      }
+    });
+
+    return () => { active = false; unsubscribe(); };
+  // This listener is mounted once for the marketplace screen.
+  }, []);
 
   const filteredProducts = useMemo(() => catalogProducts.filter((p) => {
     const matchesSearch = searchQuery === '' || p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.brand.toLowerCase().includes(searchQuery.toLowerCase()) || p.category.toLowerCase().includes(searchQuery.toLowerCase());
@@ -58,7 +99,7 @@ export const MarketplaceView: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f3f5f9] pb-20 md:pb-0">
-      {!isBrowsing && <HeroBanner />}
+      {!isBrowsing && <HeroBanner products={catalogProducts} />}
 
       {!isBrowsing && <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-2 sm:pt-4 space-y-3 sm:space-y-5">
         <section id="shop-categories" className="rounded-2xl bg-white border border-slate-200 p-3 sm:p-5">
@@ -83,10 +124,6 @@ export const MarketplaceView: React.FC = () => {
 
         {['Phones & Tablets','Computers & Laptops','Home Appliances','Electronics & Audio','Furniture','Fashion & Shoes','Beauty & Care'].map(category => <ProductRail key={category} title={category} products={catalogProducts.filter(p => p.category === category)} subtitle={'Explore our ' + category.toLowerCase() + ' collection'} onViewAll={() => showCategory(category)}/>)}
 
-        <section className="rounded-2xl bg-gradient-to-r from-[#09285c] to-[#0757ee] p-4 sm:p-7 text-white flex items-center justify-between gap-4">
-          <div><span className="text-[9px] sm:text-xs font-bold tracking-[0.15em] text-blue-200">THE VISBUY PROMISE</span><h2 className="mt-1 text-base sm:text-2xl font-black">Shop confidently. Pay comfortably.</h2><p className="mt-1 text-[10px] sm:text-sm text-blue-100">Secure checkout, flexible payment options and convenient delivery.</p></div>
-          <div className="hidden sm:flex gap-3"><ShieldCheck className="w-8 h-8"/><Truck className="w-8 h-8"/></div>
-        </section>
       </div>}
 
       <section id="all-products" className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-3">
@@ -97,7 +134,7 @@ export const MarketplaceView: React.FC = () => {
           </div>
           <div className="flex items-center justify-between pt-3 gap-2"><span className="text-[10px] sm:text-xs text-slate-500">{selectedCategory === 'All Categories' ? 'All categories' : selectedCategory}</span><label className="flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-500"><SlidersHorizontal className="w-3.5 h-3.5"/>Sort<select value={sortBy} onChange={e => setSortBy(e.target.value as any)} className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-slate-800 font-semibold"><option value="featured">Featured</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="rating">Top Rated</option></select></label></div>
         </div>
-        {filteredProducts.length ? <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-4">{filteredProducts.map(product => <ProductCard key={product.id} product={product}/>)}</div> : <div className="rounded-2xl bg-white p-10 text-center space-y-3"><Search className="w-9 h-9 text-slate-300 mx-auto"/><h3 className="font-bold text-slate-900">No matching products</h3><p className="text-xs text-slate-500">Try another search or category.</p><button onClick={() => {setSearchQuery('');setSelectedCategory('All Categories');setPaymentFilter('all');}} className="px-4 py-2 rounded-lg bg-[#0757ee] text-white text-xs font-bold">Clear filters</button></div>}
+        {filteredProducts.length ? <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-4">{filteredProducts.map(product => <ProductCard key={product.id} product={product}/>)}</div> : <div className="rounded-2xl bg-white p-10 text-center space-y-3"><Search className="w-9 h-9 text-slate-300 mx-auto"/><h3 className="font-bold text-slate-900">{catalogLoading ? 'Loading products…' : catalogError ? 'Unable to load products' : 'No matching products'}</h3><p className="text-xs text-slate-500">{catalogLoading ? 'Connecting to the VISBUY catalogue.' : catalogError || 'Try another search or category.'}</p><button onClick={() => {setSearchQuery('');setSelectedCategory('All Categories');setPaymentFilter('all');window.location.reload();}} className="px-4 py-2 rounded-lg bg-[#0757ee] text-white text-xs font-bold">Reload catalogue</button></div>}
       </section>
     </div>
   );

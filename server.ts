@@ -16,6 +16,20 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
+// Allow the native Capacitor WebView and the official storefront to call the same API.
+const allowedOrigins = new Set(['capacitor://localhost', 'https://localhost', 'http://localhost', 'https://visbuy.com', 'https://www.visbuy.com']);
+app.use((req, res, next) => {
+  const origin = String(req.headers.origin || '');
+  if (allowedOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  }
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+  next();
+});
+
 // Firebase project identity used when validating Firebase ID tokens.
 const firebaseConfig = {
   projectId: process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || 'visbuy-3d76d',
@@ -839,32 +853,33 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
   }
 });
 
-// API: live Firestore product catalog only. Never expose the bundled starter/demo catalog as live inventory.
-function decodeFirestoreValue(value: any): any {
-  if ('stringValue' in value) return value.stringValue;
-  if ('integerValue' in value) return Number(value.integerValue);
-  if ('doubleValue' in value) return Number(value.doubleValue);
-  if ('booleanValue' in value) return value.booleanValue;
-  if ('nullValue' in value) return null;
-  if ('arrayValue' in value) return (value.arrayValue.values || []).map(decodeFirestoreValue);
-  if ('mapValue' in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([key, entry]) => [key, decodeFirestoreValue(entry)]));
-  return null;
-}
+// API: read the live public product catalog through Firebase Admin.
+// The unauthenticated Firestore REST endpoint is blocked by the store's security rules,
+// which caused the Android WebView's initial catalog request to return no products.
 app.get('/api/products', async (req: Request, res: Response) => {
   try {
-    const url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(firebaseConfig.projectId) + '/databases/(default)/documents/products?pageSize=1000';
-    const response = await fetch(url);
-    if (!response.ok) return res.status(502).json({ error: 'The live product catalog could not be loaded.' });
-    const payload = await response.json() as { documents?: Array<{ name: string; fields?: Record<string, any> }>; nextPageToken?: string };
-    let result = (payload.documents || []).map(document => ({ ...Object.fromEntries(Object.entries(document.fields || {}).map(([key, value]) => [key, decodeFirestoreValue(value)])), id: document.name.split('/').pop() }));
+    const db = getVerifiedPaymentFirestore();
+    const snapshot = await db.collection('products').get();
+    let result = snapshot.docs.map((document: any) => ({ ...document.data(), id: document.id }));
     const { category, search, paymentMode } = req.query;
     if (category && category !== 'All Categories') result = result.filter((p: any) => p.category === category);
-    if (search) { const q = String(search).toLowerCase(); result = result.filter((p: any) => String(p.name || '').toLowerCase().includes(q) || String(p.brand || '').toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q)); }
-    if (paymentMode && ['payNow', 'bnpl', 'saveToBuy', 'osusu'].includes(String(paymentMode))) result = result.filter((p: any) => Boolean(p.paymentOptions?.[String(paymentMode)]));
+    if (search) {
+      const q = String(search).toLowerCase();
+      result = result.filter((p: any) =>
+        String(p.name || '').toLowerCase().includes(q) ||
+        String(p.brand || '').toLowerCase().includes(q) ||
+        String(p.category || '').toLowerCase().includes(q)
+      );
+    }
+    if (paymentMode && ['payNow', 'bnpl', 'saveToBuy', 'osusu'].includes(String(paymentMode))) {
+      result = result.filter((p: any) => Boolean(p.paymentOptions?.[String(paymentMode)]));
+    }
     return res.json({ count: result.length, products: result });
-  } catch (error) { return res.status(502).json({ error: error instanceof Error ? error.message : 'The live product catalog could not be loaded.' }); }
+  } catch (error) {
+    console.error('VISBUY live product catalog API failed:', error);
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'The live product catalog could not be loaded.' });
+  }
 });
-
 
 
 function getVerifiedPaymentFirestore() {
@@ -877,6 +892,32 @@ function getVerifiedPaymentFirestore() {
     || initializeAdminApp({ credential: cert({ projectId: serviceAccount.project_id, clientEmail: serviceAccount.client_email, privateKey: String(serviceAccount.private_key).replace(/\\n/g, '\n') }) }, 'visbuy-admin');
   return getAdminFirestore(app);
 }
+
+app.post('/api/notifications/register-device', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  const platform = req.body?.platform === 'android' ? 'android' : '';
+  if (!platform || token.length < 20 || token.length > 4096 || /\\s/.test(token)) {
+    res.status(400).json({ error: 'A valid Android Firebase Cloud Messaging token is required.' });
+    return;
+  }
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const tokenId = crypto.createHash('sha256').update(token).digest('hex');
+    // A physical device token must belong to only the currently authenticated account.
+    const existing = await db.collectionGroup('pushTokens').where('tokenId', '==', tokenId).get();
+    const batch = db.batch();
+    existing.docs.forEach((entry) => {
+      if (entry.ref.path !== 'users/' + req.auth!.uid + '/pushTokens/' + tokenId) batch.delete(entry.ref);
+    });
+    const tokenRef = db.collection('users').doc(req.auth!.uid).collection('pushTokens').doc(tokenId);
+    batch.set(tokenRef, { tokenId, token, platform, updatedAt: new Date().toISOString() }, { merge: true });
+    await batch.commit();
+    res.json({ registered: true, platform });
+  } catch (error) {
+    console.error('VISBUY Android device registration failed:', error);
+    res.status(500).json({ error: 'Could not register this device for VISBUY notifications.' });
+  }
+});
 
 async function notifyVerifiedPayment(input: {
   uid: string; email: string; amountNgn: number; reference: string;
@@ -911,6 +952,7 @@ async function notifyVerifiedPayment(input: {
         const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin')!;
         await getMessaging(app).sendEachForMulticast({
           tokens, notification: { title, body: message },
+          android: { notification: { channelId: 'visbuy_updates' } },
           data: { type: isSave ? 'savings' : 'payment', link: notification.link, reference: input.reference }
         });
       }
@@ -1138,7 +1180,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=paystack&returnTo=checkout` }),
+      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: 'https://visbuy.com/?payment=paystack&returnTo=checkout' }),
     });
     const data = await response.json() as any;
     if (!response.ok || !data.status || !data.data?.authorization_url) return res.status(502).json({ error: data.message || 'Paystack could not initialize this payment.' });
@@ -1328,7 +1370,7 @@ app.post('/api/payments/flutterwave/initialize', requireAuth, async (req: Authed
     const response = await fetch('https://api.flutterwave.com/v3/payments', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: `${req.headers.origin || 'https://visbuy-project.vercel.app'}/?payment=flutterwave&returnTo=checkout`, customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
+      body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: 'https://visbuy.com/?payment=flutterwave&returnTo=checkout', customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
     });
     const data = await response.json() as any;
     if (!response.ok || !data.status || !data.data?.link) return res.status(502).json({ error: data.message || 'Flutterwave could not initialize this payment.' });
@@ -1342,12 +1384,17 @@ app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequ
   const secret = process.env.FLW_SECRET_KEY;
   const reference = String(req.body?.reference || '');
   const transactionId = String(req.body?.transactionId || '');
-  if (!/^\d+$/.test(transactionId)) return res.status(400).json({ success: false, error: 'A valid Flutterwave transaction ID is required.' });
+  if (transactionId && !/^\d+$/.test(transactionId)) return res.status(400).json({ success: false, error: 'Invalid Flutterwave transaction ID.' });
   if (!secret) return res.status(503).json({ error: 'Flutterwave secret key is not configured on the server.' });
   try {
     const signed = readFlutterwaveReference(reference);
     if (signed.uid !== req.auth!.uid) return res.status(403).json({ error: 'This payment reference belongs to another account.' });
-    const response = await fetch(`https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`, {
+    // The Android app cannot inspect the external browser's return URL. Verify the
+    // signed merchant reference directly with Flutterwave when no transaction ID is supplied.
+    const verifyUrl = transactionId
+      ? `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`
+      : `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(reference)}`;
+    const response = await fetch(verifyUrl, {
       headers: { Authorization: `Bearer ${secret}`, Accept: 'application/json' },
     });
     const result = await response.json() as any;

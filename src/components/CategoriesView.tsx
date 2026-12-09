@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase';
+import React, { useMemo, useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { Product } from '../data/products';
+import { useLiveCatalog } from '../lib/liveCatalog';
 import { ChevronRight } from 'lucide-react';
 
 type Group = { label: string; categories: string[] };
@@ -31,11 +30,7 @@ export const CategoriesView: React.FC = () => {
   const { setActiveView, setSelectedCategory, setSearchQuery } = useVisbuy();
   const [activeSide, setActiveSide] = useState('Home & Office');
   const [showAllGroups, setShowAllGroups] = useState(true);
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
-  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
-    const saved = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
-    setCatalogProducts(saved);
-  }, (error) => console.error('VISBUY categories catalog sync failed:', error)), []);
+  const { products: catalogProducts } = useLiveCatalog();
 
   const availableGroups = useMemo(() => GROUPS.map(group => ({
     ...group,

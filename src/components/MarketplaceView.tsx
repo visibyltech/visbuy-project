@@ -5,7 +5,7 @@ import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCT_CATEGORIES, Product } from '../data/products';
 import { ProductCard } from './ProductCard';
 import { HeroBanner } from './HeroBanner';
-import { ArrowRight, ChevronRight, Clock3, PiggyBank, Users2, Search, SlidersHorizontal, Zap, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowRight, ChevronRight, Clock3, PiggyBank, Users2, Search, SlidersHorizontal, Zap } from 'lucide-react';
 
 const ProductRail: React.FC<{ title: string; products: Product[]; subtitle?: string; dark?: boolean; badge?: string; onViewAll?: () => void }> = ({ title, products, subtitle, dark = false, badge, onViewAll }) => {
   if (!products.length) return null;
@@ -124,10 +124,6 @@ export const MarketplaceView: React.FC = () => {
 
         {['Phones & Tablets','Computers & Laptops','Home Appliances','Electronics & Audio','Furniture','Fashion & Shoes','Beauty & Care'].map(category => <ProductRail key={category} title={category} products={catalogProducts.filter(p => p.category === category)} subtitle={'Explore our ' + category.toLowerCase() + ' collection'} onViewAll={() => showCategory(category)}/>)}
 
-        <section className="rounded-2xl bg-gradient-to-r from-[#09285c] to-[#0757ee] p-4 sm:p-7 text-white flex items-center justify-between gap-4">
-          <div><span className="text-[9px] sm:text-xs font-bold tracking-[0.15em] text-blue-200">THE VISBUY PROMISE</span><h2 className="mt-1 text-base sm:text-2xl font-black">Shop confidently. Pay comfortably.</h2><p className="mt-1 text-[10px] sm:text-sm text-blue-100">Secure checkout, flexible payment options and convenient delivery.</p></div>
-          <div className="hidden sm:flex gap-3"><ShieldCheck className="w-8 h-8"/><Truck className="w-8 h-8"/></div>
-        </section>
       </div>}
 
       <section id="all-products" className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-3">

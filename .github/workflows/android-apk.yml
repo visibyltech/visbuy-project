@@ -12,6 +12,16 @@ on:
       - 'capacitor.config.json'
       - 'server.ts'
       - '.github/workflows/android-apk.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'android-assets/**'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - 'server.ts'
+      - '.github/workflows/android-apk.yml'
 jobs:
   build-android:
     runs-on: ubuntu-latest

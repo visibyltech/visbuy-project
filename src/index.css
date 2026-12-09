@@ -40,4 +40,4 @@ body {
 }
 
 /* Keep Android system status icons clear of the storefront header. */
-.native-app body { padding-top: max(env(safe-area-inset-top), 32px) !important; }
+.native-app body { padding-top: 0 !important; }

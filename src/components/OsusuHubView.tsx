@@ -75,21 +75,6 @@ export const OsusuHubView: React.FC = () => {
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
   const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING' && group.maxMembers > 4 && group.members.filter((member) => member.allocationPosition >= 5).length < group.maxMembers - 4);
 
-  const handleCreateGroup = (e: React.FormEvent) => {
-    e.preventDefault();
-    const product = catalogProducts.find((item) => item.id === newProductId && item.paymentOptions?.osusu);
-    if (groupPurpose === 'product' && !product) { window.alert('There are no live products available for Osusu yet. Import or publish products first.'); return; }
-    let created;
-    try {
-      created = groupPurpose === 'rent'
-        ? createOsusuGroup({ purposeType: 'rent', title: rentGroupTitle.trim(), targetDescription: rentGroupTitle.trim(), productName: rentGroupTitle.trim(), productImage: '/src/assets/images/rent_savings_home_1793992278571.jpg', totalPriceUSD: rentGroupTargetLocal / currentCountry.exchangeRateToUSD, maxMembers: newGroupSize, frequency: newFrequency, countryCode: currentCountry.code })
-        : createOsusuGroup({ purposeType: 'product', productId: product!.id, productName: product!.name, productImage: product!.images?.[0] || '', totalPriceUSD: product!.basePriceUSD, title: `${product!.brand} ${product!.name.slice(0, 22)} Circle`, maxMembers: newGroupSize, frequency: newFrequency });
-    } catch (error) { window.alert(error instanceof Error ? error.message : 'Please sign in to create a group.'); return; }
-    setIsCreateModalOpen(false);
-    setSelectedGroupId(created.id);
-    setActiveTab('dashboard');
-  };
-
   const handleSimulateAlerts = (group: OsusuGroup) => {
     addNotification(
       'WhatsApp & Email Reminders Dispatched',

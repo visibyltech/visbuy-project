@@ -40,6 +40,8 @@ jobs:
         run: npm install
       - name: Build web application
         run: npm run build
+      - name: Type-check application
+        run: npm run lint
       - name: Generate Android project
         run: npx cap add android
       - name: Apply the complete official VISBUY logo as launcher icon

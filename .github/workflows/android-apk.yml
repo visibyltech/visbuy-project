@@ -117,7 +117,7 @@ jobs:
           text = path.read_text()
           signing = """signingConfigs {\n        release {\n            storeFile file('visbuy-release.jks')\n            storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('ANDROID_KEY_ALIAS')\n            keyPassword System.getenv('ANDROID_KEY_PASSWORD')\n        }\n    }\n    """
           if 'signingConfigs {' not in text:
-              match = re.search(r'buildTypes\\s*\\{\\s*release\\s*\\{', text)
+              match = re.search(r'buildTypes\s*\{\s*release\s*\{', text)
               if not match:
                   raise SystemExit('Could not find generated Android release build type.')
               text = text[:match.start()] + signing + text[match.start():]

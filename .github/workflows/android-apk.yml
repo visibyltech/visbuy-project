@@ -87,8 +87,8 @@ jobs:
           version, code = sys.argv[1], sys.argv[2]
           path = Path('android/app/build.gradle')
           text = path.read_text()
-          text = re.sub(r'versionCode\\s+\\d+', 'versionCode ' + code, text)
-          text = re.sub(r"versionName\\s+['\\\"][^'\\\"]+['\\\"]", "versionName '" + version + "'", text)
+          text = re.sub(r'versionCode\s+\d+', 'versionCode ' + code, text)
+          text = re.sub(r"versionName\s+['\"][^'\"]+['\"]", "versionName '" + version + "'", text)
           path.write_text(text)
           print('Android version:', version, 'code:', code)
           PY

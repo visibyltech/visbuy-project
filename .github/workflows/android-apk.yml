@@ -110,6 +110,8 @@ jobs:
             if [ -z "${!name}" ]; then echo "Missing required GitHub Actions secret: $name"; exit 1; fi
           done
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/visbuy-release.jks
+          keytool -list -keystore android/app/visbuy-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Permanent VISBUY signing keystore and alias verified."
           python - <<'PY'
           import re
           from pathlib import Path
@@ -128,6 +130,10 @@ jobs:
         run: npx cap sync android
       - name: Build permanently signed release APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleRelease
       - name: Publish APK release for in-app updates
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

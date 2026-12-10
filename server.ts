@@ -1075,6 +1075,9 @@ app.get('/api/notifications/process-reminders', async (req: Request, res: Respon
         continue;
       }
       if (dueAt.getTime() > now.getTime()) continue;
+      const lastReminderAt = Date.parse(String(plan.lastReminderSentAt || ''));
+      const reminderCooldownMs = frequency === 'daily' ? 20 * 60 * 60 * 1000 : frequency === 'weekly' ? 72 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
+      if (Number.isFinite(lastReminderAt) && now.getTime() - lastReminderAt < reminderCooldownMs) continue;
       duePlansReady += 1;
       if (dryRun) continue;
 

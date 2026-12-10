@@ -4,6 +4,7 @@ import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { OsusuGroup } from '../types/visbuy';
 import { Product } from '../data/products';
+import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {
   Users2,
   Calendar,
@@ -66,7 +67,8 @@ export const OsusuHubView: React.FC = () => {
   }, (error) => console.error('VISBUY Osusu product catalog sync failed:', error)), []);
 
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
-  const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING' && group.members.length < group.maxMembers);
+  const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
+  const availableGroups = osusuGroups.filter((group) => group.purposeType === 'rent' || (group.totalPriceUSD * nigeriaExchangeRate >= 50000 && [8, 10].includes(Number(group.maxMembers))) ).filter((group) => group.status === 'RECRUITING' && group.members.length < group.maxMembers - 3);
 
   const handleSimulateAlerts = (group: OsusuGroup) => {
     addNotification(
@@ -140,7 +142,7 @@ export const OsusuHubView: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {availableGroups.map((group) => {
-              const spacesLeft = Math.max(0, group.maxMembers - group.members.length);
+              const spacesLeft = Math.max(0, group.maxMembers - 3 - group.members.length);
               const product = catalogProducts.find((item) => item.id === group.productId);
               return (
                 <div
@@ -193,7 +195,7 @@ export const OsusuHubView: React.FC = () => {
                         {Array.from({ length: group.maxMembers }).map((_, idx) => {
                           const pos = idx + 1;
                           const member = group.members.find((m) => m.allocationPosition === pos);
-                          const reserved = false;
+                          const reserved = pos <= 3;
                           return (
                             <div
                               key={pos}
@@ -205,7 +207,7 @@ export const OsusuHubView: React.FC = () => {
                                     : 'bg-slate-50 border-slate-200 text-slate-400'
                               }`}
                             >
-                              #{pos} {member ? '✓' : 'open'}
+                              #{pos} {reserved ? 'reserved' : member ? '✓' : 'open'}
                             </div>
                           );
                         })}
@@ -374,11 +376,11 @@ export const OsusuHubView: React.FC = () => {
               {selectedGroup.members.length < selectedGroup.maxMembers && (
                 <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-300 flex items-center justify-between">
                   <div className="text-xs text-slate-600">
-                    <strong>{Math.max(0, selectedGroup.maxMembers - selectedGroup.members.length)} participant slot(s) remaining</strong>. Choose any open allocation position.
+                    <strong>{Math.max(0, selectedGroup.maxMembers - 3 - selectedGroup.members.length)} participant slot(s) remaining</strong>. Choose any open allocation position.
                   </div>
                   <button
                     onClick={() => {
-                      const nextPos = Array.from({ length: selectedGroup.maxMembers }, (_, index) => index + 1).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
+                      const nextPos = Array.from({ length: selectedGroup.maxMembers - 3 }, (_, index) => index + 4).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
                       if (!nextPos) { window.alert('This group is full.'); return; }
                       const user = auth.currentUser;
                       if (!user) { window.alert('Please sign in or create a VISBUY account before applying to join an Osusu circle.'); setActiveView('customer-dashboard'); return; }

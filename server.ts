@@ -1512,7 +1512,7 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
           throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Paystack reference.');
         }
         const nextMembers = [...members, { userId: req.auth!.uid, name: req.auth!.email, avatar: '', countryCode: 'NG', allocationPosition: position, paymentStatus: 'PAID', deliveryStatus: 'AWAITING_CYCLE', joinedAt: new Date().toISOString(), paymentReference: reference }];
-        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= Number(group.maxMembers) ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
+        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= Number(group.maxMembers) - 3 ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
       });
     }
     await notifyVerifiedPayment({ uid: signed.uid, email: req.auth!.email, amountNgn: signed.amountKobo / 100, reference, provider: 'paystack', paymentMode: paymentContext.paymentMode || 'unknown', paymentContext });
@@ -1706,7 +1706,7 @@ app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequ
           throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Flutterwave reference.');
         }
         const nextMembers = [...members, { userId: req.auth!.uid, name: req.auth!.email, avatar: '', countryCode: 'NG', allocationPosition: position, paymentStatus: 'PAID', deliveryStatus: 'AWAITING_CYCLE', joinedAt: new Date().toISOString(), paymentReference: reference }];
-        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= Number(group.maxMembers) ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
+        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= Number(group.maxMembers) - 3 ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
       });
     }
     await notifyVerifiedPayment({ uid: signed.uid, email: req.auth!.email, amountNgn: signed.amountKobo / 100, reference, provider: 'flutterwave', paymentMode: signed.paymentContext?.paymentMode || 'unknown', paymentContext: signed.paymentContext || {} });

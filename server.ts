@@ -10,6 +10,9 @@ import { fileURLToPath } from 'url';
 import { ALL_54_AFRICAN_COUNTRIES } from './src/data/africanCountries.js';
 import { PRODUCTS } from './src/data/products.js';
 
+// Shared Nigeria FX configuration used by payment initialization and webhook finalization.
+const nigeriaCurrency = ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === 'NG')!;
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 

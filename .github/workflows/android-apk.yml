@@ -14,16 +14,6 @@ on:
       - 'capacitor.config.json'
       - 'server.ts'
       - '.github/workflows/android-apk.yml'
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'android-assets/**'
-      - 'package.json'
-      - 'capacitor.config.json'
-      - 'server.ts'
-      - '.github/workflows/android-apk.yml'
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -108,11 +98,37 @@ jobs:
           printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           sed -i "/dependencies {/a\\        classpath 'com.google.gms:google-services:4.4.2'" android/build.gradle
           printf "\\napply plugin: 'com.google.gms.google-services'\\n" >> android/app/build.gradle
+      - name: Configure permanent Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "Missing required GitHub Actions secret: $name"; exit 1; fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/visbuy-release.jks
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          path = Path('android/app/build.gradle')
+          text = path.read_text()
+          signing = """signingConfigs {\n        release {\n            storeFile file('visbuy-release.jks')\n            storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')\n            keyAlias System.getenv('ANDROID_KEY_ALIAS')\n            keyPassword System.getenv('ANDROID_KEY_PASSWORD')\n        }\n    }\n    """
+          if 'signingConfigs {' not in text:
+              match = re.search(r'buildTypes\s*\{\s*release\s*\{', text)
+              if not match:
+                  raise SystemExit('Could not find generated Android release build type.')
+              text = text[:match.start()] + signing + text[match.start():]
+              text = re.sub(r'(buildTypes\s*\{\s*release\s*\{)', r"\1\n            signingConfig signingConfigs.release", text, count=1)
+          path.write_text(text)
+          PY
       - name: Sync Capacitor plugins
         run: npx cap sync android
-      - name: Build installable debug APK
+      - name: Build permanently signed release APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleRelease
       - name: Publish APK release for in-app updates
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -120,7 +136,7 @@ jobs:
         run: |
           APP_VERSION=$(node -p "require('./package.json').version")
           APK_NAME="VISBUY-${APP_VERSION}.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
           if gh release view "v${APP_VERSION}" >/dev/null 2>&1; then
             gh release upload "v${APP_VERSION}" "$APK_NAME" --clobber
           else
@@ -163,6 +179,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: visbuy-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

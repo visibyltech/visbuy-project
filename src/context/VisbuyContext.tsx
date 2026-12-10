@@ -480,9 +480,10 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const snapshot = await transaction.get(groupRef);
         if (!snapshot.exists()) throw new Error('This Osusu group is no longer available.');
         const group = snapshot.data() as OsusuGroup;
-        const participantCapacity = Math.max(0, group.maxMembers - 4);
+        const participantCapacity = Math.max(0, group.maxMembers - 3);
+        if (![8, 10].includes(Number(group.maxMembers))) throw new Error('This Osusu circle has an unsupported group size.');
         if (group.status !== 'RECRUITING' || group.members.length >= participantCapacity) throw new Error('This group is already full or has stopped accepting members.');
-        if (!Number.isInteger(position) || position < 5 || position > group.maxMembers) throw new Error('Osusu participant positions start from Slot #4. Slots #1–#4 are reserved.');
+        if (!Number.isInteger(position) || position < 4 || position > group.maxMembers) throw new Error('Slots #1–#3 are reserved. Choose an available slot from #4 onward.');
         if (group.members.some((member) => member.userId === user.uid)) throw new Error('You have already joined this group.');
         if (group.members.some((member) => member.allocationPosition === position)) throw new Error('That allocation position was just taken. Please select another open position.');
         const member: OsusuMember = {
@@ -513,11 +514,13 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const productName = String(data.productName || '').trim();
     const productId = String(data.productId || '').trim();
     const productImage = String(data.productImage || '');
-    const maxMembers = data.maxMembers || 4;
+    const maxMembers = Number(data.maxMembers || 8);
     const totalPriceUSD = Number(data.totalPriceUSD || 0);
+    if (![8, 10].includes(maxMembers)) throw new Error('Osusu circles must have either 8 or 10 positions.');
+    if (!isRent && totalPriceUSD * (ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500) < 50000) throw new Error('Osusu is available only for products priced at ₦50,000 or above.');
     if (!isRent && (!productId || !productName)) throw new Error('Select a currently published product for this Osusu circle.');
     if (!Number.isFinite(totalPriceUSD) || totalPriceUSD <= 0) throw new Error('Enter a valid group target amount.');
-    const contribution = Number((totalPriceUSD / maxMembers).toFixed(2));
+    const contribution = Number((totalPriceUSD / (maxMembers - 3)).toFixed(2));
     const newGroup: OsusuGroup = {
       id: `osusu-${crypto.randomUUID()}`,
       purposeType: isRent ? 'rent' : 'product',
@@ -528,12 +531,13 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       productImage: data.productImage || (isRent ? '/src/assets/images/rent_savings_home_1793992278571.jpg' : productImage),
       totalPriceUSD,
       maxMembers,
+      reservedSlots: [1, 2, 3],
       contributionPerCycleUSD: contribution,
       frequency: data.frequency || 'monthly',
       commencementDate: new Date(Date.now() + 7 * 86400000).toLocaleDateString(),
       status: 'RECRUITING',
-      currentCycle: 1,
-      totalCycles: maxMembers,
+      currentCycle: 4,
+      totalCycles: maxMembers - 3,
       countryCode: currentCountry.code,
       disputeOpen: false,
       members: [],

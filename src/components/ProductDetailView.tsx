@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
+import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {
   ArrowLeft,
   Star,
@@ -49,8 +50,11 @@ export const ProductDetailView: React.FC = () => {
 
 
   // Osusu states
-  const productOsusuGroups = osusuGroups.filter((g) => g.productId === selectedProduct.id);
+  const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
+  const isOsusuEligible = selectedProduct.basePriceUSD * nigeriaExchangeRate >= 50000;
+  const productOsusuGroups = osusuGroups.filter((g) => g.productId === selectedProduct.id && [8, 10].includes(Number(g.maxMembers)) && g.status === 'RECRUITING' && g.members.length < g.maxMembers - 3);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [selectedSlotGroupId, setSelectedSlotGroupId] = useState<string | null>(null);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 md:py-8 space-y-8">
@@ -230,12 +234,12 @@ export const ProductDetailView: React.FC = () => {
 
               <button
                 type="button"
-                disabled={!selectedProduct.paymentOptions.osusu}
+                disabled={!isOsusuEligible}
                 onClick={() => setSelectedPaymentTab('osusu')}
                 className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
                   selectedPaymentTab === 'osusu'
                     ? 'bg-white text-blue-900 shadow-xs'
-                    : selectedProduct.paymentOptions.osusu
+                    : isOsusuEligible
                     ? 'text-slate-600 hover:text-slate-900'
                     : 'text-slate-400 opacity-50 cursor-not-allowed'
                 }`}
@@ -324,15 +328,17 @@ export const ProductDetailView: React.FC = () => {
                   Join a verified circle of buyers. Members take turns receiving the product brand-new each cycle!
                 </div>
 
-                {productOsusuGroups.length > 0 ? (
+                {!isOsusuEligible ? (
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">Osusu is available only on eligible products priced at ₦50,000 or above.</div>
+                ) : productOsusuGroups.length > 0 ? (
                   <div className="space-y-2">
                     <div className="text-xs font-bold text-slate-800">Available Circles:</div>
                     {productOsusuGroups.map((group) => {
-                      const spacesLeft = group.maxMembers - group.members.length;
+                      const spacesLeft = Math.max(0, group.maxMembers - 3 - group.members.length);
                       return (
                         <div key={group.id} className="p-3 bg-white rounded-xl border border-slate-200 space-y-2">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-slate-900">{group.title}</span>
+                            <span className="font-semibold text-slate-900">{group.title} · {group.maxMembers} positions</span>
                             <span className="text-blue-700 font-bold font-mono">
                               {formatPrice(group.contributionPerCycleUSD)}/cycle
                             </span>
@@ -348,22 +354,25 @@ export const ProductDetailView: React.FC = () => {
                             <div className="flex items-center gap-2">
                               {Array.from({ length: group.maxMembers }).map((_, idx) => {
                                 const pos = idx + 1;
-                                const isTaken = group.members.some((m) => m.allocationPosition === pos);
-                                const isSelected = selectedSlot === pos;
+                                const isReserved = pos <= 3;
+                                const isTaken = isReserved || group.members.some((m) => m.allocationPosition === pos);
+                                const isSelected = selectedSlotGroupId === group.id && selectedSlot === pos;
                                 return (
                                   <button
                                     key={pos}
                                     disabled={isTaken}
-                                    onClick={() => setSelectedSlot(pos)}
+                                    onClick={() => { setSelectedSlot(pos); setSelectedSlotGroupId(group.id); }}
                                     className={`flex-1 py-1.5 rounded-lg text-xs font-semibold font-mono transition-all ${
-                                      isTaken
+                                      isReserved
+                                        ? 'bg-amber-50 text-amber-700 border border-amber-200 cursor-not-allowed'
+                                        : isTaken
                                         ? 'bg-slate-100 text-slate-400 cursor-not-allowed line-through'
                                         : isSelected
                                         ? 'bg-[#0047FF] text-white shadow-xs'
                                         : 'bg-blue-50 text-[#0047FF] hover:bg-blue-100'
                                     }`}
                                   >
-                                    #{pos}
+                                    {isReserved ? `#${pos} Reserved` : `#${pos}`}
                                   </button>
                                 );
                               })}
@@ -371,9 +380,9 @@ export const ProductDetailView: React.FC = () => {
                           </div>
 
                           <button
-                            disabled={!selectedSlot}
+                            disabled={!selectedSlot || selectedSlotGroupId !== group.id}
                             onClick={() => {
-                              if (selectedSlot) {
+                              if (selectedSlot && selectedSlotGroupId === group.id) {
                                 openPaymentModal(
                                   `Osusu Initial Contribution: ${group.title}`,
                                   group.contributionPerCycleUSD,
@@ -398,7 +407,7 @@ export const ProductDetailView: React.FC = () => {
                   </div>
                 ) : (
                   <div className="p-4 bg-white rounded-xl border border-dashed border-slate-300 text-center space-y-2">
-                    <p className="text-xs text-slate-600">No active group currently open for this product.</p>
+                    <p className="text-xs text-slate-600">The eligible 8- and 10-position circles for this product are being prepared. Please check again shortly.</p>
                     <button
                       onClick={() => setActiveView('osusu-hub')}
                       className="px-4 py-2 bg-[#0047FF] text-white text-xs font-semibold rounded-xl hover:bg-[#0036cc] transition-colors"

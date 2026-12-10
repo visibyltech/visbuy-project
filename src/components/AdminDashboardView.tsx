@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 let jumiaImportRunnerActive = false;
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { Product } from '../data/products';
@@ -129,6 +129,44 @@ export const AdminDashboardView: React.FC = () => {
     // Sync an authoritative empty result too, but do not clear the last good list on a transient error.
     if (liveProductList.length > 0 || (!liveCatalogLoading && !liveCatalogError)) setProductList(liveProductList);
   }, [liveProductList, liveCatalogLoading, liveCatalogError]);
+
+  // Provision one 8-position and one 10-position public Osusu circle for every eligible live product.
+  // Deterministic IDs make this safe to rerun without creating duplicate circles.
+  useEffect(() => {
+    if (adminAccess !== 'granted' || !auth.currentUser || liveCatalogLoading || liveCatalogError || productList.length === 0) return;
+    let cancelled = false;
+    const provisionProductCircles = async () => {
+      const ngnPerUsd = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
+      const eligibleProducts = productList.filter((product) => Number(product.basePriceUSD) * ngnPerUsd >= 50000 && Number(product.stockCount ?? 0) > 0);
+      for (const product of eligibleProducts) {
+        if (cancelled) return;
+        const safeId = product.id.replace(/[^a-zA-Z0-9_-]/g, '-');
+        for (const size of [8, 10]) {
+          if (cancelled) return;
+          const groupId = `product-${safeId}-osusu-${size}`;
+          const groupRef = doc(db, 'osusuGroups', groupId);
+          const totalPriceUSD = Number(product.basePriceUSD);
+          const now = new Date();
+          await runTransaction(db, async (transaction) => {
+            const existing = await transaction.get(groupRef);
+            if (existing.exists()) return;
+            transaction.set(groupRef, {
+              id: groupId, purposeType: 'product', targetDescription: product.name,
+              title: `${product.name.slice(0, 32)} · ${size}-Person Circle`,
+              productId: product.id, productName: product.name, productImage: product.images?.[0] || '',
+              totalPriceUSD, maxMembers: size, reservedSlots: [1, 2, 3],
+              contributionPerCycleUSD: Number((totalPriceUSD / (size - 3)).toFixed(2)),
+              frequency: 'monthly', commencementDate: new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10),
+              status: 'RECRUITING', currentCycle: 4, totalCycles: size - 3, countryCode: 'NG',
+              disputeOpen: false, members: [], creatorUid: auth.currentUser!.uid, createdAt: now.toISOString(),
+            });
+          });
+        }
+      }
+    };
+    void provisionProductCircles().catch((error) => console.error('VISBUY product Osusu circle provisioning failed:', error));
+    return () => { cancelled = true; };
+  }, [adminAccess, productList, liveCatalogLoading, liveCatalogError]);
   const [isImportingJumia, setIsImportingJumia] = useState(false);
   const [isRepricingProducts, setIsRepricingProducts] = useState(false);
   const [jumiaImportProgress, setJumiaImportProgress] = useState({ imported: 0, skipped: 0, failed: 0 });

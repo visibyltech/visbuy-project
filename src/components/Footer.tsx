@@ -1,6 +1,6 @@
 import React from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
-import { ShieldCheck, Globe, Lock, HelpCircle, Heart } from 'lucide-react';
+import { ShieldCheck, Globe, Lock, HelpCircle, Heart, Download } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   const { currentCountry, setIsCountryModalOpen, setActiveView } = useVisbuy();
@@ -119,6 +119,15 @@ export const Footer: React.FC = () => {
                 </button>
               </li>
             </ul>
+          </div>
+
+          {/* Android app download */}
+          <div className="space-y-3">
+            <h4 className="text-sm font-bold text-white uppercase tracking-wider font-display">Get the VISBUY App</h4>
+            <p className="text-xs leading-relaxed text-slate-400">Download the official Android app and install it on your phone.</p>
+            <a href="/api/app-download" className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-500 transition-colors">
+              <Download className="h-4 w-4" /> Download Android App
+            </a>
           </div>
 
           {/* Customer Contact */}

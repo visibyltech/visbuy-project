@@ -121,7 +121,7 @@ jobs:
               if not match:
                   raise SystemExit('Could not find generated Android release build type.')
               text = text[:match.start()] + signing + text[match.start():]
-              text = re.sub(r'(buildTypes\\s*\\{\\s*release\\s*\\{)', r"\\1\\n            signingConfig signingConfigs.release", text, count=1)
+              text = re.sub(r'(buildTypes\s*\{\s*release\s*\{)', r"\1\n            signingConfig signingConfigs.release", text, count=1)
           path.write_text(text)
           PY
       - name: Sync Capacitor plugins

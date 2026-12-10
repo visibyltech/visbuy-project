@@ -257,7 +257,7 @@ export const OsusuHubView: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <h2 className="text-lg font-bold text-slate-900 font-display">{selectedGroup.title}</h2>
                   <span className="text-xs bg-blue-100 text-[#0047FF] font-semibold px-2 py-0.5 rounded font-mono">
-                    Cycle {selectedGroup.currentCycle}/{selectedGroup.totalCycles}
+                    Round {Math.max(1, selectedGroup.currentCycle - 3)}/{selectedGroup.totalCycles}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500">{selectedGroup.productName}</p>
@@ -454,7 +454,7 @@ export const OsusuHubView: React.FC = () => {
                   <span>VISBUY Osusu Guarantee & Rules</span>
                 </div>
                 <ul className="space-y-1.5 text-[11px] leading-relaxed list-disc pl-4 text-slate-600">
-                  <li><strong>Rotating Allocation:</strong> Slot #1 receives delivery in Month 1, Slot #2 in Month 2, etc.</li>
+                  <li><strong>Rotating Allocation:</strong> Slots #1–#3 are reserved. The first participating member in Slot #4 receives the first product allocation, followed by Slots #5 onward.</li>
                   <li><strong>Missed Payments:</strong> 3-day grace period before automatic replacement from waitlist.</li>
                   <li><strong>Escrow Guarantee:</strong> Products are pre-reserved in VISBUY inventory before cycle 1 starts.</li>
                   <li><strong>Dispute Resolution:</strong> Visibyl Technologies acts as licensed escrow arbiter.</li>

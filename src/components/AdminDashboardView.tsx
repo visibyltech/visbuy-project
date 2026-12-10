@@ -154,9 +154,9 @@ export const AdminDashboardView: React.FC = () => {
             title: `${product.name.slice(0, 32)} · ${size}-Person Circle`,
             productId: product.id, productName: product.name, productImage: product.images?.[0] || '',
             totalPriceUSD, maxMembers: size, reservedSlots: [1, 2, 3],
-            contributionPerCycleUSD: Number((totalPriceUSD / size).toFixed(2)),
+            contributionPerCycleUSD: Number((totalPriceUSD / (size - 3)).toFixed(2)),
             frequency: 'monthly', commencementDate: new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10),
-            status: 'RECRUITING', currentCycle: 1, totalCycles: size, countryCode: 'NG',
+            status: 'RECRUITING', currentCycle: 4, totalCycles: size - 3, countryCode: 'NG',
             disputeOpen: false, members: [], creatorUid: auth.currentUser.uid, createdAt: now.toISOString(),
           });
         }

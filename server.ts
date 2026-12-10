@@ -1039,6 +1039,7 @@ app.get('/api/notifications/process-reminders', async (req: Request, res: Respon
   }
 
   try {
+    const dryRun = req.query.dryRun === '1';
     const db = getVerifiedPaymentFirestore();
     const now = new Date();
     const dayKey = new Intl.DateTimeFormat('en-CA', {
@@ -1050,6 +1051,7 @@ app.get('/api/notifications/process-reminders', async (req: Request, res: Respon
     let pushFailed = 0;
     let noRegisteredDevice = 0;
     let legacyPlansInitialized = 0;
+    let duePlansReady = 0;
 
     for (const planDoc of plans.docs) {
       const plan = planDoc.data();
@@ -1064,6 +1066,7 @@ app.get('/api/notifications/process-reminders', async (req: Request, res: Respon
       // due timestamp from today, then start reminders on the next scheduler run.
       if (!rawDue || Number.isNaN(dueAt.getTime())) {
         dueAt = nextReminderDate(now, frequency);
+        if (dryRun) { legacyPlansInitialized += 1; continue; }
         await planDoc.ref.set({
           nextDepositDueAt: dueAt.toISOString(),
           reminderScheduleVersion: 1,
@@ -1072,6 +1075,8 @@ app.get('/api/notifications/process-reminders', async (req: Request, res: Respon
         continue;
       }
       if (dueAt.getTime() > now.getTime()) continue;
+      duePlansReady += 1;
+      if (dryRun) continue;
 
       const notificationId = 'notif-reminder-' + crypto.createHash('sha256')
         .update(uid + ':' + planDoc.id + ':' + dayKey).digest('hex').slice(0, 32);
@@ -1159,6 +1164,8 @@ app.get('/api/notifications/process-reminders', async (req: Request, res: Respon
       pushFailed,
       noRegisteredDevice,
       legacyPlansInitialized,
+      duePlansReady,
+      dryRun,
       scheduleTimezone: 'Africa/Lagos',
     });
   } catch (error) {

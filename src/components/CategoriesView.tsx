@@ -4,14 +4,6 @@ import { useLiveCatalog } from '../lib/liveCatalog';
 import { ChevronRight } from 'lucide-react';
 
 type Group = { label: string; categories: string[] };
-const GROUPS: Group[] = [
-  { label: 'Appliances & Home', categories: ['Home Appliances', 'Furniture'] },
-  { label: 'Phones & Tablets', categories: ['Phones & Tablets'] },
-  { label: 'Electronics & Audio', categories: ['Electronics & Audio'] },
-  { label: 'Computing', categories: ['Computers & Laptops'] },
-  { label: 'Fashion & Lifestyle', categories: ['Fashion & Shoes', 'Beauty & Care', 'Baby Products'] },
-  { label: 'Everyday Essentials', categories: ['Groceries', 'Sports & Fitness'] },
-];
 const SIDE_ITEMS = [
   { label: 'Home & Office', group: 'Appliances & Home' },
   { label: 'Phones & Tablets', group: 'Phones & Tablets' },
@@ -25,30 +17,41 @@ const SIDE_ITEMS = [
   { label: 'Sports & Fitness', group: 'Everyday Essentials' },
 ];
 
+function groupForCategory(raw: string): string {
+  const value = raw.toLowerCase();
+  if (/phone|tablet|mobile|smartphone/.test(value)) return 'Phones & Tablets';
+  if (/computer|laptop|desktop|printer|computing/.test(value)) return 'Computing';
+  if (/electronic|audio|television|\btv\b|speaker|home theatre/.test(value)) return 'Electronics & Audio';
+  if (/home|office|appliance|kitchen|cookware|furniture|mattress/.test(value)) return 'Appliances & Home';
+  if (/fashion|shoe|footwear|clothing|beauty|health|care|baby/.test(value)) return 'Fashion & Lifestyle';
+  if (/grocer|food|sport|fitness|outdoor/.test(value)) return 'Everyday Essentials';
+  return 'More categories';
+}
+
 export const CategoriesView: React.FC = () => {
   const { setActiveView, setSelectedCategory, setSearchQuery } = useVisbuy();
   const [activeSide, setActiveSide] = useState('Home & Office');
   const [showAllGroups, setShowAllGroups] = useState(true);
-  const { products: catalogProducts } = useLiveCatalog();
+  const { products: catalogProducts, loading, error, refresh } = useLiveCatalog();
 
   const availableGroups = useMemo(() => {
-    const groups = GROUPS.map(group => ({
-      ...group,
-      categories: group.categories.filter(category =>
-        catalogProducts.some(product => product.category === category)
-      ),
-    })).filter(group => group.categories.length > 0);
-    const known = new Set(GROUPS.flatMap(group => group.categories));
-    const additional = Array.from(new Set(catalogProducts
-      .map(product => String(product.category || '').trim())
-      .filter(category => category && !known.has(category))));
-    if (additional.length) groups.push({ label: 'More categories', categories: additional });
-    return groups;
+    const grouped = new Map<string, Set<string>>();
+    for (const product of catalogProducts) {
+      const category = String(product.category || '').trim();
+      if (!category) continue;
+      const group = groupForCategory(category);
+      if (!grouped.has(group)) grouped.set(group, new Set());
+      grouped.get(group)!.add(category);
+    }
+    return Array.from(grouped.entries()).map(([label, categories]) => ({
+      label,
+      categories: Array.from(categories).sort((a, b) => a.localeCompare(b)),
+    }));
   }, [catalogProducts]);
 
   const visibleGroups = showAllGroups
     ? availableGroups
-    : availableGroups.filter(group => group.label === activeSide || SIDE_ITEMS.find(item => item.label === activeSide)?.group === group.label);
+    : availableGroups.filter(group => group.label === SIDE_ITEMS.find(item => item.label === activeSide)?.group);
 
   const openCategory = (category: string) => {
     setSelectedCategory(category);
@@ -91,7 +94,7 @@ export const CategoriesView: React.FC = () => {
                 {group.categories.map(category => (
                   <button key={category} onClick={() => openCategory(category)} className="min-w-0 flex flex-col items-center text-center group">
                     <span className="w-full max-w-[118px] aspect-square rounded-md bg-[#f2f2f2] flex items-center justify-center overflow-hidden p-2 group-hover:ring-2 group-hover:ring-orange-200">
-                      <img src={getCategoryImage(category)} alt={category} loading="lazy" className="w-full h-full object-contain"/>
+                      {getCategoryImage(category) ? <img src={getCategoryImage(category)} alt={category} loading="lazy" className="w-full h-full object-contain"/> : <span className="text-xs text-slate-400">{category}</span>}
                     </span>
                     <span className="mt-2 text-[10px] sm:text-xs text-slate-600 leading-tight">{category}</span>
                   </button>
@@ -100,7 +103,10 @@ export const CategoriesView: React.FC = () => {
             </section>
           ))}
 
-          {!visibleGroups.length && <div className="rounded-lg bg-white p-6 text-center text-sm text-slate-500">No categories are available in this section yet.</div>}
+          {!visibleGroups.length && <div className="rounded-lg bg-white p-6 text-center text-sm text-slate-500">
+            <p>{loading ? 'Loading your product categories…' : error || 'No products have been published to the catalogue yet.'}</p>
+            <button onClick={() => void refresh()} className="mt-3 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white">Refresh categories</button>
+          </div>}
         </section>
       </div>
     </main>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { Browser } from '@capacitor/browser';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
@@ -36,7 +37,12 @@ export const NativePushNotifications: React.FC = () => {
         void registerToken(value).catch(error => console.error('VISBUY FCM token registration failed:', error));
       });
       actionListener = await PushNotifications.addListener('pushNotificationActionPerformed', action => {
-        const link = String(action.notification.data?.link || 'notifications');
+        const data = action.notification.data || {};
+        if (data.action === 'app_update' && String(data.downloadUrl || '').startsWith('https://')) {
+          void Browser.open({ url: String(data.downloadUrl) });
+          return;
+        }
+        const link = String(data.link || 'notifications');
         const allowed = ['marketplace', 'customer-dashboard', 'save-to-buy', 'osusu-hub', 'rent-savings', 'cart', 'notifications'];
         setActiveView(allowed.includes(link) ? link : 'notifications');
       });

@@ -883,6 +883,37 @@ app.get('/api/products', async (req: Request, res: Response) => {
 });
 
 
+// Public release metadata used by the Android app to prompt users when a newer APK is available.
+app.get('/api/app-update', async (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store, max-age=0, must-revalidate');
+  try {
+    const response = await fetch('https://api.github.com/repos/visibyltech/visbuy-project/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'VISBUY-Android-Updater' },
+    });
+    if (!response.ok) return res.status(503).json({ error: 'The latest VISBUY release is not available yet.' });
+    const release = await response.json() as {
+      tag_name?: string;
+      body?: string;
+      published_at?: string;
+      assets?: Array<{ name?: string; browser_download_url?: string }>;
+    };
+    const apk = (release.assets || []).find(asset => asset.name?.toLowerCase().endsWith('.apk'));
+    if (!release.tag_name || !apk?.browser_download_url) {
+      return res.status(404).json({ error: 'No installable VISBUY APK release is published yet.' });
+    }
+    return res.json({
+      version: release.tag_name.replace(/^v/i, ''),
+      downloadUrl: apk.browser_download_url,
+      notes: release.body || '',
+      publishedAt: release.published_at || '',
+    });
+  } catch (error) {
+    console.error('VISBUY app update check failed:', error);
+    return res.status(503).json({ error: 'Could not check for a VISBUY update.' });
+  }
+});
+
+
 function getVerifiedPaymentFirestore() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is required to securely record verified payments.');

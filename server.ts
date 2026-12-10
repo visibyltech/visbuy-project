@@ -883,6 +883,23 @@ app.get('/api/products', async (req: Request, res: Response) => {
 });
 
 
+// Public APK download endpoint for the website. Always redirects to the latest published release asset.
+app.get('/api/app-download', async (_req: Request, res: Response) => {
+  try {
+    const response = await fetch('https://api.github.com/repos/visibyltech/visbuy-project/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'VISBUY-Web-App-Download' },
+    });
+    if (!response.ok) return res.status(503).send('The VISBUY Android app download is temporarily unavailable. Please try again shortly.');
+    const release = await response.json() as { assets?: Array<{ name?: string; browser_download_url?: string }> };
+    const apk = (release.assets || []).find(asset => asset.name?.toLowerCase().endsWith('.apk'));
+    if (!apk?.browser_download_url) return res.status(404).send('No official VISBUY Android APK has been published yet.');
+    return res.redirect(302, apk.browser_download_url);
+  } catch (error) {
+    console.error('VISBUY website APK download failed:', error);
+    return res.status(503).send('The VISBUY Android app download is temporarily unavailable.');
+  }
+});
+
 // Public release metadata used by the Android app to prompt users when a newer APK is available.
 app.get('/api/app-update', async (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store, max-age=0, must-revalidate');
@@ -1236,10 +1253,9 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
       const groupDoc = await adminDb.collection('osusuGroups').doc(String(paymentContext.osusuGroupId)).get();
       if (!groupDoc.exists) return res.status(404).json({ error: 'This Osusu group is no longer available.' });
       const group = groupDoc.data()!;
-      if (group.status !== 'RECRUITING' || !Array.isArray(group.members) || group.members.filter((member: any) => Number(member.allocationPosition) >= 5).length >= Math.max(0, Number(group.maxMembers) - 4)) return res.status(409).json({ error: 'This Osusu group is full or closed.' });
+      if (group.status !== 'RECRUITING' || !Array.isArray(group.members) || group.members.length >= Number(group.maxMembers)) return res.status(409).json({ error: 'This Osusu group is full or closed.' });
       if (group.members.some((member: any) => member.userId === req.auth!.uid)) return res.status(409).json({ error: 'You have already joined this Osusu group.' });
-      if (Number(paymentContext.osusuPosition) < 5) return res.status(400).json({ error: 'Osusu positions one through four are reserved. Select an available position from five onward.' });
-      if (Number(paymentContext.osusuPosition) < 5) return res.status(400).json({ error: 'Osusu positions one through four are reserved. Select a position from five onward.' });
+      if (Number(paymentContext.osusuPosition) < 1 || Number(paymentContext.osusuPosition) > Number(group.maxMembers)) return res.status(400).json({ error: 'Select a valid open Osusu position.' });
       if (group.members.some((member: any) => Number(member.allocationPosition) === Number(paymentContext.osusuPosition))) return res.status(409).json({ error: 'That Osusu position has just been taken.' });
       const expectedKobo = Math.round(Number(group.contributionPerCycleUSD) * nigeriaCurrency.exchangeRateToUSD) * 100;
       if (!Number.isSafeInteger(amountKobo) || amountKobo !== expectedKobo) return res.status(409).json({ error: 'The Osusu contribution amount changed. Refresh the group and try again.' });
@@ -1433,7 +1449,7 @@ app.post('/api/payments/flutterwave/initialize', requireAuth, async (req: Authed
       const group = groupDoc.data()!;
       if (group.status !== 'RECRUITING' || !Array.isArray(group.members) || group.members.length >= Number(group.maxMembers)) return res.status(409).json({ error: 'This Osusu group is full or closed.' });
       if (group.members.some((member: any) => member.userId === req.auth!.uid)) return res.status(409).json({ error: 'You have already joined this Osusu group.' });
-      if (Number(paymentContext.osusuPosition) < 5) return res.status(400).json({ error: 'Osusu positions one through four are reserved. Select a position from five onward.' });
+      if (Number(paymentContext.osusuPosition) < 1 || Number(paymentContext.osusuPosition) > Number(group.maxMembers)) return res.status(400).json({ error: 'Select a valid open Osusu position.' });
       if (group.members.some((member: any) => Number(member.allocationPosition) === Number(paymentContext.osusuPosition))) return res.status(409).json({ error: 'That Osusu position has just been taken.' });
       const expectedKobo = Math.round(Number(group.contributionPerCycleUSD) * nigeriaCurrency.exchangeRateToUSD) * 100;
       if (!Number.isSafeInteger(amountKobo) || amountKobo !== expectedKobo) return res.status(409).json({ error: 'The Osusu contribution amount changed. Refresh the group and try again.' });

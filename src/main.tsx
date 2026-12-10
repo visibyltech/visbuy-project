@@ -4,14 +4,17 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import App from './App.tsx';
 import './index.css';
 
-// Keep Android system status icons above the WebView instead of overlaying the site header.
+// Apply Android system-bar layout before mounting the storefront to avoid the status bar covering the header.
 // Native API traffic must always use the active Vercel production deployment.
 if (Capacitor.isNativePlatform()) {
   document.documentElement.classList.add('native-app');
-  // Keep the Android status bar outside the WebView so it cannot cover the storefront header.
-  void StatusBar.setOverlaysWebView({ overlay: false });
-  void StatusBar.setBackgroundColor({ color: '#071a36' });
-  void StatusBar.setStyle({ style: Style.Light });
+  try {
+    await StatusBar.setOverlaysWebView({ overlay: false });
+    await StatusBar.setBackgroundColor({ color: '#071a36' });
+    await StatusBar.setStyle({ style: Style.Light });
+  } catch (error) {
+    console.error('VISBUY Android status bar configuration failed:', error);
+  }
 }
 
 // Capacitor's bundled WebView has a local origin; route existing API calls to production.

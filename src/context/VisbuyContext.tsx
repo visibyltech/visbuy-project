@@ -562,6 +562,22 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     addNotification('Osusu Contribution Paid', 'Your cycle contribution was verified and recorded in the group ledger.', 'osusu');
   };
 
+  const nextSaveToBuyDueAt = (frequency: 'daily' | 'weekly' | 'monthly', from = new Date()) => {
+    const due = new Date(from);
+    if (frequency === 'daily') due.setUTCDate(due.getUTCDate() + 1);
+    else if (frequency === 'weekly') due.setUTCDate(due.getUTCDate() + 7);
+    else {
+      const originalDay = due.getUTCDate();
+      due.setUTCDate(1);
+      due.setUTCMonth(due.getUTCMonth() + 1);
+      const lastDay = new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() + 1, 0)).getUTCDate();
+      due.setUTCDate(Math.min(originalDay, lastDay));
+    }
+    // Match the daily server check: 08:00 Africa/Lagos (07:00 UTC).
+    due.setUTCHours(7, 0, 0, 0);
+    return due;
+  };
+
   // Save to Buy Actions
   const createSaveToBuyPlan = (product: Product, initialDepositUSD: number, frequency: 'daily' | 'weekly' | 'monthly') => {
     const newPlan: SaveToBuyPlan = {
@@ -575,7 +591,8 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       initialDepositUSD,
       totalDepositedUSD: initialDepositUSD,
       frequency,
-      nextDepositDue: frequency === 'daily' ? 'Tomorrow' : frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
+      nextDepositDue: initialDepositUSD >= product.basePriceUSD ? 'Completed' : frequency === 'daily' ? 'Tomorrow' : frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
+      nextDepositDueAt: initialDepositUSD >= product.basePriceUSD ? null : nextSaveToBuyDueAt(frequency).toISOString(),
       status: initialDepositUSD >= product.basePriceUSD ? 'COMPLETED' : 'SAVING',
       deposits: [
         {
@@ -606,6 +623,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ...plan,
             totalDepositedUSD: newTotal,
             nextDepositDue: isComplete ? 'Completed' : plan.frequency === 'daily' ? 'Tomorrow' : plan.frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
+            nextDepositDueAt: isComplete ? null : nextSaveToBuyDueAt(plan.frequency).toISOString(),
             status: newStatus,
             deposits: [
               ...plan.deposits,

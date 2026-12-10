@@ -1015,6 +1015,168 @@ app.post('/api/notifications/create', requireAuth, async (req: AuthedRequest, re
   }
 });
 
+
+function nextReminderDate(from: Date, frequency: string): Date {
+  const next = new Date(from);
+  if (frequency === 'weekly') next.setUTCDate(next.getUTCDate() + 7);
+  else if (frequency === 'monthly') {
+    const originalDay = next.getUTCDate();
+    next.setUTCDate(1);
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+    next.setUTCDate(Math.min(originalDay, lastDay));
+  } else next.setUTCDate(next.getUTCDate() + 1);
+  // Vercel Cron runs at 07:00 UTC, which is 08:00 in Nigeria.
+  next.setUTCHours(7, 0, 0, 0);
+  return next;
+}
+
+app.get('/api/notifications/process-reminders', async (req: Request, res: Response) => {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) return res.status(503).json({ error: 'Scheduled reminders are not configured.' });
+  if (req.headers.authorization !== 'Bearer ' + cronSecret) {
+    return res.status(401).json({ error: 'Unauthorized scheduled reminder request.' });
+  }
+
+  try {
+    const dryRun = req.query.dryRun === '1';
+    const db = getVerifiedPaymentFirestore();
+    const now = new Date();
+    const dayKey = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(now);
+    const plans = await db.collectionGroup('saveToBuyPlans').where('status', '==', 'SAVING').get();
+    let notificationsCreated = 0;
+    let pushSent = 0;
+    let pushFailed = 0;
+    let noRegisteredDevice = 0;
+    let legacyPlansInitialized = 0;
+    let duePlansReady = 0;
+
+    for (const planDoc of plans.docs) {
+      const plan = planDoc.data();
+      const pathParts = planDoc.ref.path.split('/');
+      if (pathParts.length !== 4 || pathParts[0] !== 'users' || pathParts[2] !== 'saveToBuyPlans') continue;
+      const uid = pathParts[1];
+      const frequency = ['daily', 'weekly', 'monthly'].includes(String(plan.frequency)) ? String(plan.frequency) : 'daily';
+      const rawDue = plan.nextDepositDueAt;
+      let dueAt = rawDue && typeof rawDue.toDate === 'function' ? rawDue.toDate() : new Date(String(rawDue || ''));
+
+      // Older plans only stored labels such as "Tomorrow". Initialize a real
+      // due timestamp from today, then start reminders on the next scheduler run.
+      if (!rawDue || Number.isNaN(dueAt.getTime())) {
+        dueAt = nextReminderDate(now, frequency);
+        if (dryRun) { legacyPlansInitialized += 1; continue; }
+        await planDoc.ref.set({
+          nextDepositDueAt: dueAt.toISOString(),
+          reminderScheduleVersion: 1,
+        }, { merge: true });
+        legacyPlansInitialized += 1;
+        continue;
+      }
+      if (dueAt.getTime() > now.getTime()) continue;
+      const lastReminderAt = Date.parse(String(plan.lastReminderSentAt || ''));
+      const reminderCooldownMs = frequency === 'daily' ? 20 * 60 * 60 * 1000 : frequency === 'weekly' ? 72 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
+      if (Number.isFinite(lastReminderAt) && now.getTime() - lastReminderAt < reminderCooldownMs) continue;
+      duePlansReady += 1;
+      if (dryRun) continue;
+
+      const notificationId = 'notif-reminder-' + crypto.createHash('sha256')
+        .update(uid + ':' + planDoc.id + ':' + dayKey).digest('hex').slice(0, 32);
+      const title = dueAt.toDateString() === now.toDateString()
+        ? 'Pay Small Small contribution due today'
+        : 'Pay Small Small contribution overdue';
+      const message = 'Your ' + String(plan.productName || 'Pay Small Small') +
+        ' contribution is due. Please make your scheduled payment to keep your plan on track.';
+      const notification = {
+        id: notificationId,
+        title,
+        message,
+        type: 'savings',
+        timestamp: now.toISOString(),
+        read: false,
+        link: 'save-to-buy',
+        planId: planDoc.id,
+        scheduled: true,
+        dueAt: dueAt.toISOString(),
+      };
+      const notificationRef = db.collection('users').doc(uid).collection('notifications').doc(notificationId);
+      const created = await db.runTransaction(async (transaction) => {
+        const existing = await transaction.get(notificationRef);
+        if (existing.exists) return false;
+        transaction.create(notificationRef, notification);
+        transaction.set(planDoc.ref, {
+          lastReminderDate: dayKey,
+          lastReminderSentAt: now.toISOString(),
+        }, { merge: true });
+        return true;
+      });
+      if (!created) continue;
+      notificationsCreated += 1;
+
+      try {
+        const tokenSnapshot = await db.collection('users').doc(uid).collection('pushTokens').get();
+        const tokens = [...new Set(tokenSnapshot.docs
+          .map((entry) => String(entry.data().token || ''))
+          .filter((token) => token.length > 20))];
+        if (!tokens.length) {
+          noRegisteredDevice += 1;
+          continue;
+        }
+        const adminApp = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
+        if (!adminApp) throw new Error('Firebase Admin app is not initialized for scheduled reminders.');
+        for (let index = 0; index < tokens.length; index += 500) {
+          const batchTokens = tokens.slice(index, index + 500);
+          const result = await getMessaging(adminApp).sendEachForMulticast({
+            tokens: batchTokens,
+            notification: { title, body: message },
+            android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default' } },
+            data: { type: 'savings', link: 'save-to-buy', notificationId, action: 'open_notifications' },
+          });
+          pushSent += result.successCount;
+          pushFailed += result.failureCount;
+          const stale = result.responses
+            .map((response, tokenIndex) => ({ response, token: batchTokens[tokenIndex] }))
+            .filter(({ response }) => !response.success && [
+              'messaging/registration-token-not-registered',
+              'messaging/invalid-registration-token',
+            ].includes(String(response.error?.code || '')));
+          if (stale.length) {
+            const cleanup = db.batch();
+            for (const item of stale) {
+              const tokenId = crypto.createHash('sha256').update(item.token).digest('hex');
+              cleanup.delete(db.collection('users').doc(uid).collection('pushTokens').doc(tokenId));
+            }
+            await cleanup.commit();
+          }
+        }
+      } catch (pushError) {
+        pushFailed += 1;
+        console.error('VISBUY scheduled reminder push failed:', {
+          uid, planId: planDoc.id,
+          error: pushError instanceof Error ? pushError.message : String(pushError),
+        });
+      }
+    }
+
+    return res.json({
+      ok: true,
+      scannedPlans: plans.size,
+      notificationsCreated,
+      pushSent,
+      pushFailed,
+      noRegisteredDevice,
+      legacyPlansInitialized,
+      duePlansReady,
+      dryRun,
+      scheduleTimezone: 'Africa/Lagos',
+    });
+  } catch (error) {
+    console.error('VISBUY scheduled reminder processing failed:', error);
+    return res.status(500).json({ error: 'Could not process scheduled Pay Small Small reminders.' });
+  }
+});
+
 async function notifyVerifiedPayment(input: {
   uid: string; email: string; amountNgn: number; reference: string;
   provider: 'paystack' | 'flutterwave'; paymentMode: string; paymentContext: any;

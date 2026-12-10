@@ -58,6 +58,9 @@ export interface SaveToBuyPlan {
   totalDepositedUSD: number;
   frequency: 'daily' | 'weekly' | 'monthly';
   nextDepositDue: string;
+  nextDepositDueAt?: string | null;
+  lastReminderDate?: string;
+  lastReminderSentAt?: string;
   status: 'SAVING' | 'COMPLETED' | 'DELIVERED';
   deposits: {
     id: string;

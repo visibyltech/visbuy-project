@@ -920,6 +920,53 @@ app.post('/api/notifications/register-device', requireAuth, async (req: AuthedRe
   }
 });
 
+app.post('/api/notifications/create', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const title = String(req.body?.title || '').trim().slice(0, 120);
+  const message = String(req.body?.message || '').trim().slice(0, 1200);
+  const type = ['order', 'osusu', 'savings', 'rewards', 'security'].includes(String(req.body?.type)) ? String(req.body.type) : 'order';
+  const id = String(req.body?.id || '');
+  const link = ['marketplace', 'customer-dashboard', 'save-to-buy', 'osusu-hub', 'rent-savings', 'cart', 'notifications'].includes(String(req.body?.link)) ? String(req.body.link) : 'notifications';
+  if (!title || !message || !/^notif-[a-zA-Z0-9-]{6,80}$/.test(id)) return res.status(400).json({ error: 'A valid notification title, message and ID are required.' });
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const notification = { id, title, message, type, timestamp: new Date().toISOString(), read: false, link };
+    const notificationRef = db.collection('users').doc(req.auth!.uid).collection('notifications').doc(id);
+    await notificationRef.set(notification, { merge: true });
+    let pushDelivered = false;
+    let pushReason = '';
+    const tokenSnapshot = await db.collection('users').doc(req.auth!.uid).collection('pushTokens').get();
+    const tokens = tokenSnapshot.docs.map((entry) => String(entry.data().token || '')).filter(Boolean);
+    if (!tokens.length) {
+      pushReason = 'no_registered_device';
+    } else {
+      const adminApp = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
+      if (!adminApp) throw new Error('Firebase Admin app is not initialized for push delivery.');
+      const delivery = await getMessaging(adminApp).sendEachForMulticast({
+        tokens, notification: { title, body: message },
+        android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default' } },
+        data: { type, link: 'notifications', notificationId: id }
+      });
+      pushDelivered = delivery.successCount > 0;
+      const stale = delivery.responses.map((result, index) => ({ result, token: tokens[index] }))
+        .filter(({ result }) => !result.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(String(result.error?.code || '')));
+      if (stale.length) {
+        const batch = db.batch();
+        for (const item of stale) {
+          const tokenId = crypto.createHash('sha256').update(item.token).digest('hex');
+          batch.delete(db.collection('users').doc(req.auth!.uid).collection('pushTokens').doc(tokenId));
+        }
+        await batch.commit();
+      }
+      if (!pushDelivered) pushReason = 'fcm_delivery_failed';
+      console.info('VISBUY notification push delivery:', { uid: req.auth!.uid, successCount: delivery.successCount, failureCount: delivery.failureCount, staleTokenCount: stale.length });
+    }
+    return res.status(201).json({ created: true, pushDelivered, pushReason });
+  } catch (error) {
+    console.error('VISBUY notification creation failed:', error);
+    return res.status(500).json({ error: 'Could not create or deliver this notification.' });
+  }
+});
+
 async function notifyVerifiedPayment(input: {
   uid: string; email: string; amountNgn: number; reference: string;
   provider: 'paystack' | 'flutterwave'; paymentMode: string; paymentContext: any;
@@ -950,12 +997,27 @@ async function notifyVerifiedPayment(input: {
       const tokenSnapshot = await db.collection('users').doc(input.uid).collection('pushTokens').get();
       const tokens = tokenSnapshot.docs.map((entry) => String(entry.data().token || '')).filter(Boolean);
       if (tokens.length) {
-        const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin')!;
-        await getMessaging(app).sendEachForMulticast({
+        const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
+        if (!app) throw new Error('Firebase Admin app is not initialized for push delivery.');
+        const delivery = await getMessaging(app).sendEachForMulticast({
           tokens, notification: { title, body: message },
-          android: { notification: { channelId: 'visbuy_updates' } },
-          data: { type: isSave ? 'savings' : 'payment', link: notification.link, reference: input.reference }
+          android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default' } },
+          data: { type: isSave ? 'savings' : 'payment', link: 'notifications', reference: input.reference }
         });
+        const stale = delivery.responses
+          .map((result, index) => ({ result, token: tokens[index] }))
+          .filter(({ result }) => !result.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(String(result.error?.code || '')));
+        if (stale.length) {
+          const batch = db.batch();
+          for (const item of stale) {
+            const tokenId = crypto.createHash('sha256').update(item.token).digest('hex');
+            batch.delete(db.collection('users').doc(input.uid).collection('pushTokens').doc(tokenId));
+          }
+          await batch.commit();
+        }
+        console.info('VISBUY FCM delivery:', { uid: input.uid, successCount: delivery.successCount, failureCount: delivery.failureCount, staleTokenCount: stale.length });
+      } else {
+        console.warn('VISBUY push notification not sent: no registered Android device token for user', input.uid);
       }
     } catch (error) { console.error('VISBUY push notification delivery failed:', error); }
   }
@@ -986,10 +1048,21 @@ app.post('/api/orders/cancel', requireAuth, async (req: AuthedRequest, res: Resp
       return { orderNumber: order.orderNumber || orderId, now, updatedTimeline };
     });
     const notificationId = 'order-cancel-' + crypto.createHash('sha256').update(req.auth!.uid + ':' + orderId).digest('hex').slice(0, 32);
+    const cancellationMessage = 'Your order ' + result.orderNumber + ' has been cancelled successfully.';
     await db.collection('users').doc(req.auth!.uid).collection('notifications').doc(notificationId).set({
-      id: notificationId, title: 'Order cancelled', message: 'Your order ' + result.orderNumber + ' has been cancelled successfully.',
-      type: 'order', timestamp: result.now, read: false, link: 'customer-dashboard'
+      id: notificationId, title: 'Order cancelled', message: cancellationMessage,
+      type: 'order', timestamp: result.now, read: false, link: 'notifications'
     }, { merge: true });
+    try {
+      const tokenSnapshot = await db.collection('users').doc(req.auth!.uid).collection('pushTokens').get();
+      const tokens = tokenSnapshot.docs.map((entry) => String(entry.data().token || '')).filter(Boolean);
+      const adminApp = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
+      if (tokens.length && adminApp) await getMessaging(adminApp).sendEachForMulticast({
+        tokens, notification: { title: 'Order cancelled', body: cancellationMessage },
+        android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default' } },
+        data: { type: 'order', link: 'notifications', notificationId }
+      });
+    } catch (pushError) { console.error('VISBUY order cancellation push delivery failed:', pushError); }
     return res.json({ success: true, orderId, deliveryStatus: 'CANCELLED', timeline: result.updatedTimeline });
   } catch (error) {
     const status = Number((error as any)?.status) || 500;

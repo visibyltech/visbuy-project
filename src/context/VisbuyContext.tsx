@@ -37,7 +37,8 @@ interface VisbuyContextType {
     | 'order-success'
     | 'customer-dashboard'
     | 'admin-dashboard'
-    | 'support';
+    | 'support'
+    | 'notifications';
   setActiveView: (view: any) => void;
   selectedProduct: Product | null;
   openProductDetail: (product: Product) => void;
@@ -265,7 +266,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             id: entry.id, title: String(data.title || 'VISBUY update'),
             message: String(data.message || ''),
             type: (['order', 'savings', 'osusu', 'rewards'].includes(data.type) ? data.type : 'order') as VisbuyNotification['type'],
-            timestamp: data.timestamp || 'Just now', read: Boolean(data.read),
+            timestamp: data.timestamp || 'Just now', read: Boolean(data.read), link: typeof data.link === 'string' ? data.link : undefined,
           } as VisbuyNotification;
         });
         setNotifications((current) => {
@@ -879,14 +880,14 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Order cancellation failed.');
     setOrders((prev) => prev.map((order) => order.id === orderId ? { ...order, deliveryStatus: 'CANCELLED', timeline: result.timeline || [...order.timeline, { title: 'Order Cancelled', location: 'VISBUY', time: new Date().toISOString(), isDone: true }] } : order));
-    addNotification('Order cancelled', 'Your order was cancelled successfully.', 'order');
   };
 
   // Notification Actions
   const markNotificationAsRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    const user = auth.currentUser;
+    if (user) void updateDoc(doc(db, 'users', user.uid, 'notifications', id), { read: true })
+      .catch((error) => console.error('VISBUY notification read state could not be saved:', error));
   };
 
   const addNotification = (title: string, message: string, type: VisbuyNotification['type']) => {
@@ -900,8 +901,14 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     setNotifications((prev) => [newNotif, ...prev]);
     const user = auth.currentUser;
-    if (user) void setDoc(doc(db, 'users', user.uid, 'notifications', newNotif.id), newNotif, { merge: true })
-      .catch((error) => console.error('VISBUY notification save failed:', error));
+    if (user) void user.getIdToken().then((token) => fetch('/api/notifications/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ ...newNotif, link: 'notifications' }),
+    })).then(async (response) => {
+      if (!response.ok) throw new Error('Notification API returned HTTP ' + response.status);
+      return response.json();
+    }).catch((error) => console.error('VISBUY notification push request failed:', error));
   };
 
   // Payment Modal Helper

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCT_CATEGORIES } from '../data/products';
 import { Search, ShoppingCart, Heart, Bell, Globe, UserRound, Shield, Menu, X, HelpCircle, Users2, PiggyBank, Home, House, LayoutGrid, Headphones, UsersRound } from 'lucide-react';
@@ -6,10 +6,9 @@ import { Search, ShoppingCart, Heart, Bell, Globe, UserRound, Shield, Menu, X, H
 export const Navbar: React.FC = () => {
   const {
     currentCountry, setIsCountryModalOpen, activeView, setActiveView, cart, wishlist,
-    notifications, markNotificationAsRead, searchQuery, setSearchQuery,
+    notifications, searchQuery, setSearchQuery,
     selectedCategory, setSelectedCategory, formatPrice, isMobileMenuOpen, setIsMobileMenuOpen,
   } = useVisbuy();
-  const [isNotifOpen, setIsNotifOpen] = useState(false);
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -64,10 +63,7 @@ export const Navbar: React.FC = () => {
 
           <div className="ml-auto flex items-center gap-1 sm:gap-2 shrink-0">
             <button onClick={() => setActiveView('customer-dashboard')} className="hidden sm:flex items-center gap-1.5 px-2 py-2 text-slate-600 hover:text-blue-700 text-xs font-semibold"><Heart className="w-5 h-5" /><span className="hidden lg:inline">Wishlist</span></button>
-            <div className="relative">
-              <button onClick={() => setIsNotifOpen(!isNotifOpen)} className="relative p-2 text-slate-600 hover:text-blue-700"><Bell className="w-5 h-5" />{unreadNotifs > 0 && <span className="absolute top-0 right-0 min-w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center">{unreadNotifs}</span>}</button>
-              {isNotifOpen && <div className="absolute right-0 mt-2 w-80 max-w-[90vw] bg-white rounded-xl shadow-xl border border-slate-200 p-3 z-50"><div className="flex justify-between border-b pb-2 mb-2 text-sm font-bold"><span>Notifications</span><span className="text-xs text-slate-500">{unreadNotifs} new</span></div><div className="max-h-72 overflow-y-auto space-y-2">{notifications.map(n => <button key={n.id} onClick={() => markNotificationAsRead(n.id)} className={'block w-full text-left rounded-lg p-2 border ' + (n.read ? 'bg-slate-50 border-transparent' : 'bg-blue-50 border-blue-100')}><span className="block text-xs font-bold">{n.title}</span><span className="block text-[11px] text-slate-600 mt-1">{n.message}</span></button>)}</div></div>}
-            </div>
+            <button onClick={() => setActiveView('notifications')} className="relative p-2 text-slate-600 hover:text-blue-700" aria-label="Open notifications"><Bell className="w-5 h-5" /></button>
             <button onClick={() => setActiveView('cart')} className="relative p-2 text-slate-700 hover:text-blue-700"><ShoppingCart className="w-5 h-5" />{cartItemCount > 0 && <span className="absolute top-0 right-0 min-w-4 h-4 px-1 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center">{cartItemCount}</span>}</button>
             <button onClick={() => setActiveView('customer-dashboard')} className="hidden sm:flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700"><UserRound className="w-4 h-4" /><span>Account</span></button>
             <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="lg:hidden p-2 text-slate-600"><Menu className="w-5 h-5" /></button>

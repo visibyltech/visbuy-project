@@ -13,6 +13,7 @@ export const NativePushNotifications: React.FC = () => {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
     let disposed = false;
     let stopAuth: (() => void) | undefined;
+    let latestToken = '';
     let registrationListener: { remove: () => Promise<void> } | undefined;
     let actionListener: { remove: () => Promise<void> } | undefined;
     let errorListener: { remove: () => Promise<void> } | undefined;
@@ -31,12 +32,13 @@ export const NativePushNotifications: React.FC = () => {
 
     const start = async () => {
       registrationListener = await PushNotifications.addListener('registration', ({ value }) => {
+        latestToken = value;
         void registerToken(value).catch(error => console.error('VISBUY FCM token registration failed:', error));
       });
       actionListener = await PushNotifications.addListener('pushNotificationActionPerformed', action => {
-        const link = String(action.notification.data?.link || '');
-        const allowed = ['marketplace', 'customer-dashboard', 'save-to-buy', 'osusu-hub', 'rent-savings', 'cart'];
-        setActiveView(allowed.includes(link) ? link : 'customer-dashboard');
+        const link = String(action.notification.data?.link || 'notifications');
+        const allowed = ['marketplace', 'customer-dashboard', 'save-to-buy', 'osusu-hub', 'rent-savings', 'cart', 'notifications'];
+        setActiveView(allowed.includes(link) ? link : 'notifications');
       });
       errorListener = await PushNotifications.addListener('registrationError', error => {
         console.error('VISBUY Firebase Cloud Messaging registration error:', error);
@@ -47,7 +49,10 @@ export const NativePushNotifications: React.FC = () => {
         try {
           let permission = await PushNotifications.checkPermissions();
           if (permission.receive === 'prompt') permission = await PushNotifications.requestPermissions();
-          if (permission.receive === 'granted') await PushNotifications.register();
+          if (permission.receive === 'granted') {
+            if (latestToken) await registerToken(latestToken);
+            await PushNotifications.register();
+          }
         } catch (error) { console.error('VISBUY native notification setup failed:', error); }
       });
     };

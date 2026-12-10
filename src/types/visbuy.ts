@@ -35,6 +35,7 @@ export interface OsusuGroup {
   productImage: string;
   totalPriceUSD: number;
   maxMembers: number;
+  reservedSlots?: number[];
   contributionPerCycleUSD: number;
   frequency: 'weekly' | 'biweekly' | 'monthly';
   commencementDate: string;

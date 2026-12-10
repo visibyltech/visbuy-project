@@ -19,13 +19,6 @@ import {
   Share2,
 } from 'lucide-react';
 
-const RESERVED_OSUSU_MEMBERS = [
-  { position: 1, name: 'Chinedu Okafor' },
-  { position: 2, name: 'Aisha Bello' },
-  { position: 3, name: 'Oluwaseun Adeyemi' },
-  { position: 4, name: 'Musa Ibrahim' },
-];
-
 export const OsusuHubView: React.FC = () => {
   const {
     osusuGroups,
@@ -73,7 +66,7 @@ export const OsusuHubView: React.FC = () => {
   }, (error) => console.error('VISBUY Osusu product catalog sync failed:', error)), []);
 
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
-  const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING' && group.maxMembers > 4 && group.members.filter((member) => member.allocationPosition >= 5).length < group.maxMembers - 4);
+  const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING' && group.members.length < group.maxMembers);
 
   const handleSimulateAlerts = (group: OsusuGroup) => {
     addNotification(
@@ -147,7 +140,7 @@ export const OsusuHubView: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {availableGroups.map((group) => {
-              const spacesLeft = Math.max(0, group.maxMembers - 4 - group.members.filter((member) => member.allocationPosition >= 5).length);
+              const spacesLeft = Math.max(0, group.maxMembers - group.members.length);
               const product = catalogProducts.find((item) => item.id === group.productId);
               return (
                 <div
@@ -185,7 +178,7 @@ export const OsusuHubView: React.FC = () => {
                       </div>
                       <div>
                         <div className="text-slate-400 text-[11px]">Total Members</div>
-                        <div className="font-semibold text-slate-700">{group.maxMembers} participants</div>
+                        <div className="font-semibold text-slate-700">{group.members.length}/{group.maxMembers} participants</div>
                       </div>
                       <div>
                         <div className="text-slate-400 text-[11px]">Commences</div>
@@ -200,7 +193,7 @@ export const OsusuHubView: React.FC = () => {
                         {Array.from({ length: group.maxMembers }).map((_, idx) => {
                           const pos = idx + 1;
                           const member = group.members.find((m) => m.allocationPosition === pos);
-                          const reserved = pos <= 4;
+                          const reserved = false;
                           return (
                             <div
                               key={pos}
@@ -212,7 +205,7 @@ export const OsusuHubView: React.FC = () => {
                                     : 'bg-slate-50 border-slate-200 text-slate-400'
                               }`}
                             >
-                              #{pos} {reserved ? RESERVED_OSUSU_MEMBERS[pos - 1].name.split(' ')[0] : member ? '✓' : 'open'}
+                              #{pos} {member ? '✓' : 'open'}
                             </div>
                           );
                         })}
@@ -303,14 +296,12 @@ export const OsusuHubView: React.FC = () => {
                   <p className="text-xs text-slate-500">Each member receives product delivery during their designated cycle.</p>
                 </div>
                 <span className="text-xs font-bold text-[#0047FF] font-mono">
-                  {4 + selectedGroup.members.filter((member) => member.allocationPosition >= 5).length} / {selectedGroup.maxMembers} Positions Filled
+                  {selectedGroup.members.length} / {selectedGroup.maxMembers} Positions Filled
                 </span>
               </div>
 
               {/* Members List Cards */}
-              <div className="space-y-3">
-                {RESERVED_OSUSU_MEMBERS.map((reservedMember) => <div key={'reserved-' + reservedMember.position} className="p-3 rounded-xl border border-amber-200 bg-amber-50 flex items-center justify-between gap-3"><div><div className="text-sm font-bold text-slate-800">{reservedMember.name}</div><div className="text-[11px] text-amber-800">Position #{reservedMember.position} · VISBUY reserved sample position</div></div><span className="text-[10px] font-bold uppercase text-amber-800 bg-amber-100 px-2 py-1 rounded">Reserved</span></div>)}
-                {selectedGroup.members.map((member) => {
+              <div className="space-y-3">                {selectedGroup.members.map((member) => {
                   const isCurrentCycleWinner = member.allocationPosition === selectedGroup.currentCycle;
                   return (
                     <div
@@ -380,14 +371,14 @@ export const OsusuHubView: React.FC = () => {
               </div>
 
               {/* Open spots notice */}
-              {selectedGroup.members.filter((member) => member.allocationPosition >= 5).length < Math.max(0, selectedGroup.maxMembers - 4) && (
+              {selectedGroup.members.length < selectedGroup.maxMembers && (
                 <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-300 flex items-center justify-between">
                   <div className="text-xs text-slate-600">
-                    <strong>{Math.max(0, selectedGroup.maxMembers - 4 - selectedGroup.members.filter((member) => member.allocationPosition >= 5).length)} participant slot(s) remaining</strong>. Slots #1–#4 are reserved.
+                    <strong>{Math.max(0, selectedGroup.maxMembers - selectedGroup.members.length)} participant slot(s) remaining</strong>. Choose any open allocation position.
                   </div>
                   <button
                     onClick={() => {
-                      const nextPos = Array.from({ length: Math.max(0, selectedGroup.maxMembers - 4) }, (_, index) => index + 5).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
+                      const nextPos = Array.from({ length: selectedGroup.maxMembers }, (_, index) => index + 1).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
                       if (!nextPos) { window.alert('This group is full.'); return; }
                       const user = auth.currentUser;
                       if (!user) { window.alert('Please sign in or create a VISBUY account before applying to join an Osusu circle.'); setActiveView('customer-dashboard'); return; }

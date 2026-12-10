@@ -298,7 +298,7 @@ export const OsusuHubView: React.FC = () => {
                   <p className="text-xs text-slate-500">Each member receives product delivery during their designated cycle.</p>
                 </div>
                 <span className="text-xs font-bold text-[#0047FF] font-mono">
-                  {selectedGroup.members.length} / {selectedGroup.maxMembers} Positions Filled
+                  {selectedGroup.members.length} / {selectedGroup.maxMembers - 3} Participant Slots Filled
                 </span>
               </div>
 

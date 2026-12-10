@@ -564,9 +564,17 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const nextSaveToBuyDueAt = (frequency: 'daily' | 'weekly' | 'monthly', from = new Date()) => {
     const due = new Date(from);
-    if (frequency === 'daily') due.setDate(due.getDate() + 1);
-    else if (frequency === 'weekly') due.setDate(due.getDate() + 7);
-    else due.setMonth(due.getMonth() + 1);
+    if (frequency === 'daily') due.setUTCDate(due.getUTCDate() + 1);
+    else if (frequency === 'weekly') due.setUTCDate(due.getUTCDate() + 7);
+    else {
+      const originalDay = due.getUTCDate();
+      due.setUTCDate(1);
+      due.setUTCMonth(due.getUTCMonth() + 1);
+      const lastDay = new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() + 1, 0)).getUTCDate();
+      due.setUTCDate(Math.min(originalDay, lastDay));
+    }
+    // Match the daily server check: 08:00 Africa/Lagos (07:00 UTC).
+    due.setUTCHours(7, 0, 0, 0);
     return due;
   };
 

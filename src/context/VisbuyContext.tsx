@@ -562,6 +562,14 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     addNotification('Osusu Contribution Paid', 'Your cycle contribution was verified and recorded in the group ledger.', 'osusu');
   };
 
+  const nextSaveToBuyDueAt = (frequency: 'daily' | 'weekly' | 'monthly', from = new Date()) => {
+    const due = new Date(from);
+    if (frequency === 'daily') due.setDate(due.getDate() + 1);
+    else if (frequency === 'weekly') due.setDate(due.getDate() + 7);
+    else due.setMonth(due.getMonth() + 1);
+    return due;
+  };
+
   // Save to Buy Actions
   const createSaveToBuyPlan = (product: Product, initialDepositUSD: number, frequency: 'daily' | 'weekly' | 'monthly') => {
     const newPlan: SaveToBuyPlan = {
@@ -575,7 +583,8 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       initialDepositUSD,
       totalDepositedUSD: initialDepositUSD,
       frequency,
-      nextDepositDue: frequency === 'daily' ? 'Tomorrow' : frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
+      nextDepositDue: initialDepositUSD >= product.basePriceUSD ? 'Completed' : frequency === 'daily' ? 'Tomorrow' : frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
+      nextDepositDueAt: initialDepositUSD >= product.basePriceUSD ? null : nextSaveToBuyDueAt(frequency).toISOString(),
       status: initialDepositUSD >= product.basePriceUSD ? 'COMPLETED' : 'SAVING',
       deposits: [
         {
@@ -606,6 +615,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ...plan,
             totalDepositedUSD: newTotal,
             nextDepositDue: isComplete ? 'Completed' : plan.frequency === 'daily' ? 'Tomorrow' : plan.frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
+            nextDepositDueAt: isComplete ? null : nextSaveToBuyDueAt(plan.frequency).toISOString(),
             status: newStatus,
             deposits: [
               ...plan.deposits,

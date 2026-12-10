@@ -80,8 +80,10 @@ jobs:
               icon.save(f'{folder}/ic_launcher_round.png')
           PY
       - name: Set Android app version from package.json
+        id: app-version
         run: |
           APP_VERSION=$(node -p "require('./package.json').version")
+          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           VERSION_CODE=$(node -e "const [a,b,c]=require('./package.json').version.split('.').map(Number); console.log(a*1000000+b*1000+c)")
           python - "$APP_VERSION" "$VERSION_CODE" <<'PY'
           import re, sys
@@ -124,6 +126,39 @@ jobs:
           else
             gh release create "v${APP_VERSION}" "$APK_NAME" --title "VISBUY ${APP_VERSION}" --notes "Android app update for VISBUY. Download the APK and approve installation on your Android device."
           fi
+      - name: Notify registered Android devices about the update
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          APP_VERSION: ${{ steps.app-version.outputs.version }}
+          APK_URL: https://github.com/visibyltech/visbuy-project/releases/download/v${{ steps.app-version.outputs.version }}/VISBUY-${{ steps.app-version.outputs.version }}.apk
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT_JSON is not configured; skipping broadcast. In-app update checks remain enabled."
+            exit 0
+          fi
+          node --input-type=module <<'JS'
+          import { cert, initializeApp } from 'firebase-admin/app';
+          import { getFirestore } from 'firebase-admin/firestore';
+          import { getMessaging } from 'firebase-admin/messaging';
+          const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+          initializeApp({ credential: cert(serviceAccount), projectId: 'visbuy-3d76d' });
+          const db = getFirestore();
+          const snapshot = await db.collectionGroup('pushTokens').get();
+          const tokens = [...new Set(snapshot.docs.map(doc => doc.data().token).filter(token => typeof token === 'string' && token.length > 20))];
+          let sent = 0;
+          for (let index = 0; index < tokens.length; index += 500) {
+            const batch = tokens.slice(index, index + 500);
+            const result = await getMessaging().sendEachForMulticast({
+              tokens: batch,
+              notification: { title: 'VISBUY update available', body: 'Version ' + process.env.APP_VERSION + ' is ready. Tap to download and install.' },
+              data: { action: 'app_update', downloadUrl: process.env.APK_URL, version: process.env.APP_VERSION },
+              android: { priority: 'high', notification: { channelId: 'visbuy_updates' } },
+            });
+            sent += result.successCount;
+          }
+          console.log('VISBUY update notification sent to ' + sent + ' registered device token(s).');
+          JS
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

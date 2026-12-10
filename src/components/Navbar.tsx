@@ -1,4 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCT_CATEGORIES } from '../data/products';
 import { Search, ShoppingCart, Heart, Bell, Globe, UserRound, Shield, Menu, X, HelpCircle, Users2, PiggyBank, Home, House, LayoutGrid, Headphones, UsersRound } from 'lucide-react';
@@ -10,6 +13,26 @@ export const Navbar: React.FC = () => {
     selectedCategory, setSelectedCategory, formatPrice, isMobileMenuOpen, setIsMobileMenuOpen,
   } = useVisbuy();
   const unreadNotifs = notifications.filter((n) => !n.read).length;
+  const [canSeeAdminDashboard, setCanSeeAdminDashboard] = useState(false);
+
+  useEffect(() => {
+    let unsubscribeRole: (() => void) | undefined;
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      if (unsubscribeRole) { unsubscribeRole(); unsubscribeRole = undefined; }
+      setCanSeeAdminDashboard(false);
+      if (!user) return;
+      const email = user.email?.trim().toLowerCase() || '';
+      const isSuperAdmin = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(email);
+      if (isSuperAdmin) { setCanSeeAdminDashboard(true); return; }
+      unsubscribeRole = onSnapshot(doc(db, 'adminUsers', user.uid), (snapshot) => {
+        setCanSeeAdminDashboard(snapshot.exists());
+      }, (error) => {
+        console.error('VISBUY admin menu permission check failed:', error);
+        setCanSeeAdminDashboard(false);
+      });
+    });
+    return () => { unsubscribeAuth(); if (unsubscribeRole) unsubscribeRole(); };
+  }, []);
   const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const goHome = () => {
@@ -36,7 +59,7 @@ export const Navbar: React.FC = () => {
             <span className="font-semibold tracking-wide">VISBUY <span className="text-blue-300 font-normal">· Shop smart. Pay your way.</span></span>
             <div className="flex items-center gap-3">
               <button onClick={() => setIsCountryModalOpen(true)} className="flex items-center gap-1.5 text-slate-200"><span>{currentCountry.flag}</span><span>{currentCountry.code} · {currentCountry.currencyCode}</span><Globe className="w-3 h-3" /></button>
-              <button onClick={() => setActiveView('admin-dashboard')} className="hidden sm:flex items-center gap-1 text-slate-300 hover:text-white"><Shield className="w-3 h-3" /> Admin</button>
+              {canSeeAdminDashboard && <button onClick={() => setActiveView('admin-dashboard')} className="hidden sm:flex items-center gap-1 text-slate-300 hover:text-white"><Shield className="w-3 h-3" /> Admin</button>}
               <button onClick={() => setActiveView('support')} className="hidden sm:flex items-center gap-1 text-slate-300 hover:text-white"><Headphones className="w-3 h-3" /> Help</button>
             </div>
           </div>
@@ -79,7 +102,7 @@ export const Navbar: React.FC = () => {
 
         {activeView === 'marketplace' && <div className="hidden lg:block border-t border-slate-100"><div className="max-w-7xl mx-auto px-6 py-2 flex gap-2 overflow-x-auto">{PRODUCT_CATEGORIES.map(cat => <button key={cat} onClick={() => setSelectedCategory(cat)} className={'px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap ' + (selectedCategory === cat ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100')}>{cat}</button>)}</div></div>}
 
-        {isMobileMenuOpen && <div className="lg:hidden border-t bg-white p-3 grid grid-cols-2 gap-2"><button onClick={() => setActiveView('osusu-hub')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Users2 className="inline w-4 mr-2 text-blue-600"/>Osusu Groups</button><button onClick={() => setActiveView('save-to-buy')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><PiggyBank className="inline w-4 mr-2 text-blue-600"/>Pay Small Small</button><button onClick={() => setActiveView('rent-savings')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Home className="inline w-4 mr-2 text-blue-600"/>Rent Savings</button><button onClick={() => setActiveView('support')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><HelpCircle className="inline w-4 mr-2 text-blue-600"/>Support</button><button onClick={() => setActiveView('admin-dashboard')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Shield className="inline w-4 mr-2 text-blue-600"/>Admin Dashboard</button></div>}
+        {isMobileMenuOpen && <div className="lg:hidden border-t bg-white p-3 grid grid-cols-2 gap-2"><button onClick={() => setActiveView('osusu-hub')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Users2 className="inline w-4 mr-2 text-blue-600"/>Osusu Groups</button><button onClick={() => setActiveView('save-to-buy')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><PiggyBank className="inline w-4 mr-2 text-blue-600"/>Pay Small Small</button><button onClick={() => setActiveView('rent-savings')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Home className="inline w-4 mr-2 text-blue-600"/>Rent Savings</button><button onClick={() => setActiveView('support')} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><HelpCircle className="inline w-4 mr-2 text-blue-600"/>Support</button>{canSeeAdminDashboard && <button onClick={() => { setActiveView('admin-dashboard'); setIsMobileMenuOpen(false); }} className="p-3 rounded-lg bg-slate-50 text-left text-sm font-semibold"><Shield className="inline w-4 mr-2 text-blue-600"/>Admin Dashboard</button>}</div>}
       </header>
       )}
 

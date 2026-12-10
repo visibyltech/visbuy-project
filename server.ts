@@ -1018,9 +1018,16 @@ app.post('/api/notifications/create', requireAuth, async (req: AuthedRequest, re
 
 function nextReminderDate(from: Date, frequency: string): Date {
   const next = new Date(from);
-  if (frequency === 'weekly') next.setDate(next.getDate() + 7);
-  else if (frequency === 'monthly') next.setMonth(next.getMonth() + 1);
-  else next.setDate(next.getDate() + 1);
+  if (frequency === 'weekly') next.setUTCDate(next.getUTCDate() + 7);
+  else if (frequency === 'monthly') {
+    const originalDay = next.getUTCDate();
+    next.setUTCDate(1);
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+    next.setUTCDate(Math.min(originalDay, lastDay));
+  } else next.setUTCDate(next.getUTCDate() + 1);
+  // Vercel Cron runs at 07:00 UTC, which is 08:00 in Nigeria.
+  next.setUTCHours(7, 0, 0, 0);
   return next;
 }
 

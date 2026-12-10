@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 let jumiaImportRunnerActive = false;
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { Product } from '../data/products';
@@ -145,19 +145,21 @@ export const AdminDashboardView: React.FC = () => {
           if (cancelled) return;
           const groupId = `product-${safeId}-osusu-${size}`;
           const groupRef = doc(db, 'osusuGroups', groupId);
-          const existing = await getDoc(groupRef);
-          if (existing.exists()) continue;
           const totalPriceUSD = Number(product.basePriceUSD);
           const now = new Date();
-          await setDoc(groupRef, {
-            id: groupId, purposeType: 'product', targetDescription: product.name,
-            title: `${product.name.slice(0, 32)} · ${size}-Person Circle`,
-            productId: product.id, productName: product.name, productImage: product.images?.[0] || '',
-            totalPriceUSD, maxMembers: size, reservedSlots: [1, 2, 3],
-            contributionPerCycleUSD: Number((totalPriceUSD / (size - 3)).toFixed(2)),
-            frequency: 'monthly', commencementDate: new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10),
-            status: 'RECRUITING', currentCycle: 4, totalCycles: size - 3, countryCode: 'NG',
-            disputeOpen: false, members: [], creatorUid: auth.currentUser.uid, createdAt: now.toISOString(),
+          await runTransaction(db, async (transaction) => {
+            const existing = await transaction.get(groupRef);
+            if (existing.exists()) return;
+            transaction.set(groupRef, {
+              id: groupId, purposeType: 'product', targetDescription: product.name,
+              title: `${product.name.slice(0, 32)} · ${size}-Person Circle`,
+              productId: product.id, productName: product.name, productImage: product.images?.[0] || '',
+              totalPriceUSD, maxMembers: size, reservedSlots: [1, 2, 3],
+              contributionPerCycleUSD: Number((totalPriceUSD / (size - 3)).toFixed(2)),
+              frequency: 'monthly', commencementDate: new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10),
+              status: 'RECRUITING', currentCycle: 4, totalCycles: size - 3, countryCode: 'NG',
+              disputeOpen: false, members: [], creatorUid: auth.currentUser!.uid, createdAt: now.toISOString(),
+            });
           });
         }
       }

@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Product } from '../data/products';
 
-/**
- * One catalogue source for the browser storefront, Android APK and admin inventory.
- * The server reads Firestore with the same Firebase Admin project used by payment
- * validation, so a client-side Firestore snapshot cannot silently replace a valid
- * catalogue with an empty/unauthorized snapshot on Android.
- */
-export function useLiveCatalog() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+type CatalogState = { products: Product[]; loading: boolean; error: string };
+let sharedProducts: Product[] = [];
+let sharedError = '';
+let sharedLoading = true;
+let lastSuccessAt = 0;
+let consecutiveEmptyResponses = 0;
+let inFlight: Promise<void> | null = null;
+const listeners = new Set<(state: CatalogState) => void>();
 
-  const refresh = useCallback(async () => {
+function publish() {
+  const state = { products: sharedProducts, loading: sharedLoading, error: sharedError };
+  listeners.forEach(listener => listener(state));
+}
+
+async function fetchCatalog(force = false): Promise<void> {
+  if (inFlight) return inFlight;
+  if (!force && Date.now() - lastSuccessAt < 15000) return;
+  inFlight = (async () => {
     try {
       const response = await fetch('/api/products', {
         method: 'GET',
@@ -24,31 +30,58 @@ export function useLiveCatalog() {
       if (!Array.isArray(payload.products)) throw new Error('The VISBUY catalogue response was invalid.');
 
       const next = payload.products as Product[];
-      setProducts((current) => {
-        // Do not let a transient empty response wipe products already displayed.
-        if (next.length === 0 && current.length > 0) return current;
-        return next;
-      });
-      setError('');
+      // Keep the last known-good catalogue through brief empty reads while Firestore
+      // catches up. Only accept an empty catalogue after three successful reads.
+      if (next.length === 0 && sharedProducts.length > 0) {
+        consecutiveEmptyResponses += 1;
+        if (consecutiveEmptyResponses >= 3) sharedProducts = [];
+      } else {
+        sharedProducts = next;
+        consecutiveEmptyResponses = 0;
+      }
+      lastSuccessAt = Date.now();
+      sharedError = '';
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The VISBUY catalogue could not be loaded.');
+      // A transient network/auth/API failure must never blank a catalogue already shown.
+      sharedError = cause instanceof Error ? cause.message : 'The VISBUY catalogue could not be loaded.';
     } finally {
-      setLoading(false);
+      sharedLoading = false;
+      inFlight = null;
+      publish();
     }
-  }, []);
+  })();
+  return inFlight;
+}
+
+/** One shared, cached catalogue for the browser storefront, APK and admin inventory. */
+export function useLiveCatalog() {
+  const [state, setState] = useState<CatalogState>(() => ({
+    products: sharedProducts,
+    loading: sharedLoading,
+    error: sharedError,
+  }));
 
   useEffect(() => {
-    void refresh();
+    const listener = (next: CatalogState) => setState(next);
+    listeners.add(listener);
+    listener({ products: sharedProducts, loading: sharedLoading, error: sharedError });
+    void fetchCatalog();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void fetchCatalog(true);
+    }, 30000);
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void refresh();
+      if (document.visibilityState === 'visible') void fetchCatalog(true);
     };
     window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
+      listeners.delete(listener);
+      window.clearInterval(interval);
       window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, [refresh]);
+  }, []);
 
-  return { products, loading, error, refresh };
+  const refresh = useCallback(() => fetchCatalog(true), []);
+  return { ...state, refresh };
 }

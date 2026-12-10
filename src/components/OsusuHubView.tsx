@@ -296,14 +296,12 @@ export const OsusuHubView: React.FC = () => {
                   <p className="text-xs text-slate-500">Each member receives product delivery during their designated cycle.</p>
                 </div>
                 <span className="text-xs font-bold text-[#0047FF] font-mono">
-                  {4 + selectedGroup.members.filter((member) => member.allocationPosition >= 5).length} / {selectedGroup.maxMembers} Positions Filled
+                  {selectedGroup.members.length} / {selectedGroup.maxMembers} Positions Filled
                 </span>
               </div>
 
               {/* Members List Cards */}
-              <div className="space-y-3">
-                {RESERVED_OSUSU_MEMBERS.map((reservedMember) => <div key={'reserved-' + reservedMember.position} className="p-3 rounded-xl border border-amber-200 bg-amber-50 flex items-center justify-between gap-3"><div><div className="text-sm font-bold text-slate-800">{reservedMember.name}</div><div className="text-[11px] text-amber-800">Position #{reservedMember.position} · VISBUY reserved sample position</div></div><span className="text-[10px] font-bold uppercase text-amber-800 bg-amber-100 px-2 py-1 rounded">Reserved</span></div>)}
-                {selectedGroup.members.map((member) => {
+              <div className="space-y-3">                {selectedGroup.members.map((member) => {
                   const isCurrentCycleWinner = member.allocationPosition === selectedGroup.currentCycle;
                   return (
                     <div

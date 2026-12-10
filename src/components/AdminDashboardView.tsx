@@ -124,8 +124,11 @@ export const AdminDashboardView: React.FC = () => {
     finally { setDeliveryFeeSaving(false); }
   };
   const [productList, setProductList] = useState<Product[]>([]);
-  const { products: liveProductList } = useLiveCatalog();
-  useEffect(() => { if (liveProductList.length) setProductList(liveProductList); }, [liveProductList]);
+  const { products: liveProductList, loading: liveCatalogLoading, error: liveCatalogError, refresh: refreshLiveCatalog } = useLiveCatalog();
+  useEffect(() => {
+    // Sync an authoritative empty result too, but do not clear the last good list on a transient error.
+    if (liveProductList.length > 0 || (!liveCatalogLoading && !liveCatalogError)) setProductList(liveProductList);
+  }, [liveProductList, liveCatalogLoading, liveCatalogError]);
   const [isImportingJumia, setIsImportingJumia] = useState(false);
   const [isRepricingProducts, setIsRepricingProducts] = useState(false);
   const [jumiaImportProgress, setJumiaImportProgress] = useState({ imported: 0, skipped: 0, failed: 0 });
@@ -675,8 +678,9 @@ export const AdminDashboardView: React.FC = () => {
           {filteredProducts.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center">
               <Package className="mx-auto h-9 w-9 text-slate-300" />
-              <p className="mt-3 font-semibold text-slate-700">No products found</p>
-              <p className="mt-1 text-sm text-slate-500">Try another search term.</p>
+              <p className="mt-3 font-semibold text-slate-700">{productSearch.trim() ? 'No matching products found' : liveCatalogLoading ? 'Loading product catalogue…' : liveCatalogError ? 'Could not load the product catalogue' : 'No products have been published yet'}</p>
+              <p className="mt-1 text-sm text-slate-500">{liveCatalogError || (productSearch.trim() ? 'Try another search term.' : 'The admin inventory uses the same live catalogue as the storefront and Android app.')}</p>
+              <button onClick={() => void refreshLiveCatalog()} className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white">Refresh product catalogue</button>
             </div>
           ) : (
             <div className="space-y-2">

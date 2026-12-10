@@ -1,4 +1,6 @@
 name: VISBUY Android APK
+permissions:
+  contents: write
 # Rebuild from the latest app source after native checkout transport updates.
 on:
   workflow_dispatch:
@@ -75,6 +77,21 @@ jobs:
               icon.save(f'{folder}/ic_launcher.png')
               icon.save(f'{folder}/ic_launcher_round.png')
           PY
+      - name: Set Android app version from package.json
+        run: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          VERSION_CODE=$(node -e "const [a,b,c]=require('./package.json').version.split('.').map(Number); console.log(a*1000000+b*1000+c)")
+          python - "$APP_VERSION" "$VERSION_CODE" <<'PY'
+          import re, sys
+          from pathlib import Path
+          version, code = sys.argv[1], sys.argv[2]
+          path = Path('android/app/build.gradle')
+          text = path.read_text()
+          text = re.sub(r'versionCode\\s+\\d+', 'versionCode ' + code, text)
+          text = re.sub(r"versionName\\s+['\\\"][^'\\\"]+['\\\"]", "versionName '" + version + "'", text)
+          path.write_text(text)
+          print('Android version:', version, 'code:', code)
+          PY
       - name: Configure Firebase for Android
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
@@ -92,6 +109,19 @@ jobs:
       - name: Build installable debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+      - name: Publish APK release for in-app updates
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          APK_NAME="VISBUY-${APP_VERSION}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          if gh release view "v${APP_VERSION}" >/dev/null 2>&1; then
+            gh release upload "v${APP_VERSION}" "$APK_NAME" --clobber
+          else
+            gh release create "v${APP_VERSION}" "$APK_NAME" --title "VISBUY ${APP_VERSION}" --notes "Android app update for VISBUY. Download the APK and approve installation on your Android device."
+          fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

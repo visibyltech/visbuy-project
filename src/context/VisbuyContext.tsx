@@ -520,7 +520,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!isRent && totalPriceUSD * (ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500) < 50000) throw new Error('Osusu is available only for products priced at ₦50,000 or above.');
     if (!isRent && (!productId || !productName)) throw new Error('Select a currently published product for this Osusu circle.');
     if (!Number.isFinite(totalPriceUSD) || totalPriceUSD <= 0) throw new Error('Enter a valid group target amount.');
-    const contribution = Number((totalPriceUSD / maxMembers).toFixed(2));
+    const contribution = Number((totalPriceUSD / (maxMembers - 3)).toFixed(2));
     const newGroup: OsusuGroup = {
       id: `osusu-${crypto.randomUUID()}`,
       purposeType: isRent ? 'rent' : 'product',
@@ -536,8 +536,8 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       frequency: data.frequency || 'monthly',
       commencementDate: new Date(Date.now() + 7 * 86400000).toLocaleDateString(),
       status: 'RECRUITING',
-      currentCycle: 1,
-      totalCycles: maxMembers,
+      currentCycle: 4,
+      totalCycles: maxMembers - 3,
       countryCode: currentCountry.code,
       disputeOpen: false,
       members: [],

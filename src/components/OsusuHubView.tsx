@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { addDoc, collection, getDocs, onSnapshot, query, where } from 'firebase/firestore';
+import { addDoc, collection, getDocs, query, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { OsusuGroup } from '../types/visbuy';
-import { Product } from '../data/products';
+import { useLiveCatalog } from '../lib/liveCatalog';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {
   Users2,
@@ -60,11 +60,8 @@ export const OsusuHubView: React.FC = () => {
     finally { setApplicationBusy(false); }
   };
 
-  // Product lookup is used only to link existing circles to their catalog listings.
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
-  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
-    setCatalogProducts(snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product)));
-  }, (error) => console.error('VISBUY Osusu product catalog sync failed:', error)), []);
+  // Reuse the shared cached catalogue; Osusu must not open another full products listener.
+  const { products: catalogProducts } = useLiveCatalog();
 
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
   const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;

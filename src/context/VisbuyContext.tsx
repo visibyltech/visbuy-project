@@ -269,6 +269,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             timestamp: data.timestamp || 'Just now', read: Boolean(data.read), link: typeof data.link === 'string' ? data.link : undefined,
           } as VisbuyNotification;
         });
+        persistedSnapshots.current.notifications = JSON.stringify(serverNotifications);
         setNotifications((current) => {
           const localOnly = current.filter((item) => item.id.startsWith('notif-'));
           return [...serverNotifications, ...localOnly.filter((item) => !serverNotifications.some((remote) => remote.id === item.id))];
@@ -307,11 +308,6 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const rows = snap.docs.map((entry) => entry.data() as RentSavingsTarget);
         persistedSnapshots.current.rentSavingsTargets = JSON.stringify(rows);
         setRentSavingsTargets(rows);
-      }));
-      subscriptions.push(onSnapshot(base('notifications'), (snap) => {
-        const rows = snap.docs.map((entry) => entry.data() as VisbuyNotification);
-        persistedSnapshots.current.notifications = JSON.stringify(rows);
-        setNotifications(rows);
       }));
       subscriptions.push(onSnapshot(doc(db, 'users', user.uid, 'wallets', 'rewards'), (snap) => {
         if (snap.exists()) setRewardsWallet(snap.data() as RewardsWallet);

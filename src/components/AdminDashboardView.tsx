@@ -70,7 +70,9 @@ export const AdminDashboardView: React.FC = () => {
   useEffect(() => {
     if (adminAccess !== 'granted') return;
     let active = true;
-    const loadPayments = async () => {
+    let lastLoadedAt = 0;
+    const loadPayments = async (force = false) => {
+      if (!force && Date.now() - lastLoadedAt < 60_000) return;
       const user = auth.currentUser;
       if (!user) return;
       try {
@@ -78,12 +80,24 @@ export const AdminDashboardView: React.FC = () => {
         const response = await fetch('/api/admin/payment-records', { headers: { Authorization: 'Bearer ' + token } });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Could not load payment ledger.');
-        if (active) { setPaymentRecords(Array.isArray(result.payments) ? result.payments : []); setPaymentRecordsError(''); }
+        if (active) {
+          setPaymentRecords(Array.isArray(result.payments) ? result.payments : []);
+          setPaymentRecordsError('');
+          lastLoadedAt = Date.now();
+        }
       } catch (error) { if (active) setPaymentRecordsError(error instanceof Error ? error.message : 'Payment ledger unavailable.'); }
     };
-    void loadPayments();
-    const timer = window.setInterval(() => void loadPayments(), 15000);
-    return () => { active = false; window.clearInterval(timer); };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastLoadedAt >= 60_000) void loadPayments(true);
+    };
+    void loadPayments(true);
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, [adminAccess]);
 
   useEffect(() => { if (!isSuperAdmin) return; return onSnapshot(collection(db, 'adminUsers'), snap => setTeamAdmins(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Admin team sync failed:', error)); }, [isSuperAdmin]);

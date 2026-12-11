@@ -1769,8 +1769,8 @@ async function isAuthorizedAdminRequest(req: AuthedRequest): Promise<boolean> {
   return response.ok;
 }
 app.post('/api/osusu/provision', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const productIds = Array.isArray(req.body?.productIds)
-    ? [...new Set(req.body.productIds.map((value: unknown) => String(value || '').trim()).filter(Boolean))]
+  const productIds: string[] = Array.isArray(req.body?.productIds)
+    ? Array.from(new Set<string>(req.body.productIds.map((value: unknown) => String(value || '').trim()).filter((value: string) => Boolean(value))))
     : [];
   if (!productIds.length || productIds.length > 80 || productIds.some((id: string) => id.length > 160)) {
     return res.status(400).json({ error: 'Provide between 1 and 80 valid product IDs.' });

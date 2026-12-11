@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
+import { ensureOsusuCircles } from '../lib/osusuProvision';
 import {
   ArrowLeft,
   Star,
@@ -53,6 +54,11 @@ export const ProductDetailView: React.FC = () => {
   const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
   const isOsusuEligible = selectedProduct.basePriceUSD * nigeriaExchangeRate >= 50000;
   const productOsusuGroups = osusuGroups.filter((g) => g.productId === selectedProduct.id && [8, 10].includes(Number(g.maxMembers)) && g.status === 'RECRUITING' && g.members.length < g.maxMembers - 3);
+  useEffect(() => {
+    if (isOsusuEligible) {
+      void ensureOsusuCircles([selectedProduct.id]).catch((error) => console.error('VISBUY product Osusu circles could not be provisioned:', error));
+    }
+  }, [selectedProduct.id, isOsusuEligible]);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedSlotGroupId, setSelectedSlotGroupId] = useState<string | null>(null);
 

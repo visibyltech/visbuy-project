@@ -5,6 +5,7 @@ import { useVisbuy } from '../context/VisbuyContext';
 import { OsusuGroup } from '../types/visbuy';
 import { useLiveCatalog } from '../lib/liveCatalog';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
+import { ensureOsusuCircles } from '../lib/osusuProvision';
 import {
   Users2,
   Calendar,
@@ -62,6 +63,12 @@ export const OsusuHubView: React.FC = () => {
 
   // Reuse the shared cached catalogue; Osusu must not open another full products listener.
   const { products: catalogProducts } = useLiveCatalog();
+  useEffect(() => {
+    if (!catalogProducts.length || !auth.currentUser) return;
+    const rate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
+    const eligibleIds = catalogProducts.filter((product) => Number(product.basePriceUSD) * rate >= 50000).map((product) => product.id);
+    void ensureOsusuCircles(eligibleIds).catch((error) => console.error('VISBUY Osusu circles could not be provisioned:', error));
+  }, [catalogProducts]);
 
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
   const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;

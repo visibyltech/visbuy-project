@@ -1,0 +1,31 @@
+import { auth } from '../firebase';
+
+const completed = new Set<string>();
+const pending = new Map<string, Promise<void>>();
+
+export async function ensureOsusuCircles(productIds: string[]): Promise<void> {
+  const uniqueIds = [...new Set(productIds.filter(Boolean))];
+  const user = auth.currentUser;
+  if (!user || uniqueIds.length === 0) return;
+  const token = await user.getIdToken();
+  for (let offset = 0; offset < uniqueIds.length; offset += 80) {
+    const batch = uniqueIds.slice(offset, offset + 80).filter(id => !completed.has(id));
+    if (!batch.length) continue;
+    const key = batch.slice().sort().join('|');
+    let task = pending.get(key);
+    if (!task) {
+      task = (async () => {
+        const response = await fetch('/api/osusu/provision', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ productIds: batch }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not prepare Osusu circles.');
+        batch.forEach(id => completed.add(id));
+      })();
+      pending.set(key, task);
+    }
+    try { await task; } finally { pending.delete(key); }
+  }
+}

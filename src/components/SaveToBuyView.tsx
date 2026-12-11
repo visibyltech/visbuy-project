@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase';
+import { useLiveCatalog } from '../lib/liveCatalog';
 import { useVisbuy } from '../context/VisbuyContext';
-import { Product } from '../data/products';
 import {
   PiggyBank,
   ShieldCheck,
@@ -29,13 +27,11 @@ export const SaveToBuyView: React.FC = () => {
   } = useVisbuy();
 
   const [isNewPlanModalOpen, setIsNewPlanModalOpen] = useState(false);
-  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+  const { products: catalogProducts } = useLiveCatalog();
   const [selectedProductId, setSelectedProductId] = useState('');
-  useEffect(() => onSnapshot(collection(db, 'products'), (snapshot) => {
-    const products = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as Product));
-    setCatalogProducts(products);
-    setSelectedProductId((current) => current || products.find((product) => product.paymentOptions?.saveToBuy)?.id || '');
-  }, (error) => console.error('VISBUY Pay Small Small catalog sync failed:', error)), []);
+  useEffect(() => {
+    setSelectedProductId((current) => current || catalogProducts.find((product) => product.paymentOptions?.saveToBuy)?.id || '');
+  }, [catalogProducts]);
   const frequency = 'daily' as const;
   const firstDailyAmountUSD = 1000 / currentCountry.exchangeRateToUSD;
 

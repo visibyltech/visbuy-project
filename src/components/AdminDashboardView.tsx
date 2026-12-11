@@ -66,7 +66,10 @@ export const AdminDashboardView: React.FC = () => {
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<'admin' | 'finance' | 'logistics'>('admin');
   const [adminActionBusy, setAdminActionBusy] = useState(false);
-  useEffect(() => onSnapshot(collection(db, 'osusuApplications'), snap => setOsusuApplications(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Osusu application sync failed:', error)), []);
+  useEffect(() => {
+    if (adminAccess !== 'granted') return;
+    return onSnapshot(collection(db, 'osusuApplications'), snap => setOsusuApplications(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Osusu application sync failed:', error));
+  }, [adminAccess]);
   useEffect(() => {
     if (adminAccess !== 'granted') return;
     let active = true;

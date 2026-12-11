@@ -856,15 +856,45 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
   }
 });
 
-// API: read the live public product catalog through Firebase Admin.
-// The unauthenticated Firestore REST endpoint is blocked by the store's security rules,
-// which caused the Android WebView's initial catalog request to return no products.
+// Shared warm-instance cache prevents every storefront request from scanning Firestore.
+// CDN caching also reduces duplicate reads across Vercel serverless instances.
+const PRODUCT_CATALOG_CACHE_MS = 120_000;
+let productCatalogCache: { products: any[]; cachedAt: number } | null = null;
+let productCatalogLoad: Promise<any[]> | null = null;
+
+async function getCachedProductCatalog(): Promise<any[]> {
+  const now = Date.now();
+  if (productCatalogCache && now - productCatalogCache.cachedAt < PRODUCT_CATALOG_CACHE_MS) {
+    return productCatalogCache.products;
+  }
+  if (productCatalogLoad) return productCatalogLoad;
+  productCatalogLoad = (async () => {
+    try {
+      const db = getVerifiedPaymentFirestore();
+      const snapshot = await db.collection('products').get();
+      const products = snapshot.docs.map((document: any) => ({ ...document.data(), id: document.id }));
+      productCatalogCache = { products, cachedAt: Date.now() };
+      return products;
+    } catch (error) {
+      // If Firestore is temporarily unavailable, serve the last known-good catalogue.
+      if (productCatalogCache?.products?.length) {
+        console.error('VISBUY catalogue refresh failed; serving cached catalogue:', error);
+        return productCatalogCache.products;
+      }
+      throw error;
+    } finally {
+      productCatalogLoad = null;
+    }
+  })();
+  return productCatalogLoad;
+}
+
+// API: serve the shared public catalogue with bounded refreshes and stale-on-error fallback.
 app.get('/api/products', async (req: Request, res: Response) => {
-  res.setHeader('Cache-Control', 'no-store, max-age=0, must-revalidate');
+  res.setHeader('Cache-Control', 'public, s-maxage=120, stale-while-revalidate=300');
   try {
-    const db = getVerifiedPaymentFirestore();
-    const snapshot = await db.collection('products').get();
-    let result = snapshot.docs.map((document: any) => ({ ...document.data(), id: document.id }));
+    const products = await getCachedProductCatalog();
+    let result = products;
     const { category, search, paymentMode } = req.query;
     if (category && category !== 'All Categories') result = result.filter((p: any) => p.category === category);
     if (search) {

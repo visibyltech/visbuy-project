@@ -1772,46 +1772,36 @@ app.post('/api/osusu/provision', requireAuth, async (req: AuthedRequest, res: Re
   const productIds: string[] = Array.isArray(req.body?.productIds)
     ? Array.from(new Set<string>(req.body.productIds.map((value: unknown) => String(value || '').trim()).filter((value: string) => Boolean(value))))
     : [];
-  if (!productIds.length || productIds.length > 80 || productIds.some((id: string) => id.length > 160)) {
-    return res.status(400).json({ error: 'Provide between 1 and 80 valid product IDs.' });
-  }
+  if (!productIds.length || productIds.length > 80 || productIds.some((id: string) => id.length > 160)) return res.status(400).json({ error: 'Provide between 1 and 80 valid product IDs.' });
   try {
     const adminDb = getVerifiedPaymentFirestore();
     const nigeriaRate = ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === 'NG')!.exchangeRateToUSD;
-    const productRefs = productIds.map((id: string) => adminDb.collection('products').doc(id));
-    const productDocs = await adminDb.getAll(...productRefs);
-    let created = 0;
-    let eligible = 0;
+    const productDocs = await adminDb.getAll(...productIds.map((id: string) => adminDb.collection('products').doc(id)));
+    let created = 0, eligible = 0;
     for (const productDoc of productDocs) {
       if (!productDoc.exists) continue;
-      const product = productDoc.data() || {};
-      const priceUSD = Number(product.basePriceUSD);
+      const product = productDoc.data() || {}, priceUSD = Number(product.basePriceUSD);
       if (!Number.isFinite(priceUSD) || priceUSD * nigeriaRate < 50000) continue;
       eligible++;
       const existing = await adminDb.collection('osusuGroups').where('productId', '==', productDoc.id).get();
-      const existingSizes = new Set(existing.docs.map((entry) => Number(entry.data().maxMembers)));
+      const existingKeys = new Set(existing.docs.map((entry) => String(entry.data().maxMembers) + ':' + String(entry.data().frequency || 'monthly')));
       const productName = String(product.name || product.title || 'VISBUY product');
       const images = Array.isArray(product.images) ? product.images : [];
       const productImage = String(images.find((image: unknown) => typeof image === 'string' && image) || '');
-      for (const maxMembers of [8, 10]) {
-        if (existingSizes.has(maxMembers)) continue;
-        const id = 'auto-' + crypto.createHash('sha256').update(productDoc.id).digest('hex').slice(0, 24) + '-' + maxMembers;
+      for (const maxMembers of [8, 10]) for (const frequency of ['weekly', 'biweekly', 'monthly'] as const) {
+        if (existingKeys.has(maxMembers + ':' + frequency)) continue;
+        const label = frequency === 'biweekly' ? 'Every 2 Weeks' : frequency === 'weekly' ? 'Weekly' : 'Monthly';
+        const id = 'auto-' + crypto.createHash('sha256').update(productDoc.id).digest('hex').slice(0, 24) + '-' + maxMembers + '-' + frequency;
         const group = {
-          id, purposeType: 'product', title: productName.slice(0, 34) + ' · ' + maxMembers + '-Member Osusu',
-          productId: productDoc.id, productName, productImage, totalPriceUSD: priceUSD,
-          maxMembers, reservedSlots: [1, 2, 3],
-          contributionPerCycleUSD: Number((priceUSD / (maxMembers - 3)).toFixed(2)),
-          frequency: 'monthly', commencementDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
-          status: 'RECRUITING', currentCycle: 4, totalCycles: maxMembers - 3,
-          members: [], disputeOpen: false, countryCode: 'NG', creatorUid: 'visbuy-system',
-          createdAt: new Date().toISOString(), autoProvisioned: true,
+          id, purposeType: 'product', title: productName.slice(0, 28) + ' · ' + maxMembers + ' Members · ' + label,
+          productId: productDoc.id, productName, productImage, totalPriceUSD: priceUSD, maxMembers, reservedSlots: [1, 2, 3],
+          contributionPerCycleUSD: Number((priceUSD / (maxMembers - 3)).toFixed(2)), frequency,
+          commencementDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+          status: 'RECRUITING', currentCycle: 4, totalCycles: maxMembers - 3, members: [],
+          disputeOpen: false, countryCode: 'NG', creatorUid: 'visbuy-system', createdAt: new Date().toISOString(), autoProvisioned: true,
         };
-        try {
-          await adminDb.collection('osusuGroups').doc(id).create(group);
-          created++;
-        } catch (error: any) {
-          if (error?.code !== 6 && error?.code !== 'already-exists') throw error;
-        }
+        try { await adminDb.collection('osusuGroups').doc(id).create(group); created++; }
+        catch (error: any) { if (error?.code !== 6 && error?.code !== 'already-exists') throw error; }
       }
     }
     return res.json({ eligibleProducts: eligible, circlesCreated: created });

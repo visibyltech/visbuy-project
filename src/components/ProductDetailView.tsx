@@ -16,6 +16,7 @@ import {
   Lock,
   ChevronRight,
   Info,
+  Copy,
 } from 'lucide-react';
 
 export const ProductDetailView: React.FC = () => {
@@ -48,6 +49,11 @@ export const ProductDetailView: React.FC = () => {
   const [selectedPaymentTab, setSelectedPaymentTab] = useState<'payNow' | 'bnpl' | 'saveToBuy' | 'osusu'>('payNow');
   const [saveFrequency, setSaveFrequency] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [saveAmountNgn, setSaveAmountNgn] = useState('1000');
+  const copyProductLink = async () => {
+    const url = new URL(window.location.href); url.search = ''; url.searchParams.set('product', selectedProduct.id);
+    try { await navigator.clipboard.writeText(url.toString()); window.alert('Product link copied. Share it with your customers.'); }
+    catch { window.prompt('Copy this product link:', url.toString()); }
+  };
 
 
   // Osusu states
@@ -177,6 +183,7 @@ export const ProductDetailView: React.FC = () => {
                 (${selectedProduct.basePriceUSD.toFixed(2)} USD)
               </span>
             </div>
+            <button type="button" onClick={copyProductLink} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-[#0757ee] hover:bg-blue-50"><Copy className="w-4 h-4"/> Copy product link</button>
           </div>
 
           {/* 4 PAYMENT TABS MODULE */}
@@ -344,7 +351,7 @@ export const ProductDetailView: React.FC = () => {
                       return (
                         <div key={group.id} className="p-3 bg-white rounded-xl border border-slate-200 space-y-2">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-slate-900">{group.title} · {group.maxMembers} positions</span>
+                            <span className="font-semibold text-slate-900">{group.maxMembers} Members · {group.frequency === 'biweekly' ? 'Every 2 Weeks' : group.frequency === 'weekly' ? 'Weekly' : 'Monthly'}</span>
                             <span className="text-blue-700 font-bold font-mono">
                               {formatPrice(group.contributionPerCycleUSD)}/cycle
                             </span>

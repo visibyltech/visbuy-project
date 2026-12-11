@@ -389,6 +389,9 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const openProductDetail = (product: Product) => {
     setSelectedProduct(product);
+    const url = new URL(window.location.href);
+    url.searchParams.set('product', product.id);
+    window.history.replaceState({ ...(window.history.state || {}), visbuyView: 'product-detail' }, '', url.toString());
     setActiveView('product-detail');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

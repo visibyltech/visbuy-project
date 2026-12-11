@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCT_CATEGORIES, Product } from '../data/products';
 import { useLiveCatalog } from '../lib/liveCatalog';
@@ -25,9 +25,15 @@ const ProductRail: React.FC<{ title: string; products: Product[]; subtitle?: str
 };
 
 export const MarketplaceView: React.FC = () => {
-  const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, sortBy, setSortBy, setActiveView } = useVisbuy();
+  const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, sortBy, setSortBy, setActiveView, openProductDetail } = useVisbuy();
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'bnpl' | 'saveToBuy' | 'osusu'>('all');
   const { products: catalogProducts, loading: catalogLoading, error: catalogError } = useLiveCatalog();
+  useEffect(() => {
+    const productId = new URLSearchParams(window.location.search).get('product');
+    if (!productId || !catalogProducts.length) return;
+    const product = catalogProducts.find((item) => item.id === productId);
+    if (product) openProductDetail(product);
+  }, [catalogProducts, openProductDetail]);
 
   const filteredProducts = useMemo(() => catalogProducts.filter((p) => {
     const matchesSearch = searchQuery === '' || p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.brand.toLowerCase().includes(searchQuery.toLowerCase()) || p.category.toLowerCase().includes(searchQuery.toLowerCase());

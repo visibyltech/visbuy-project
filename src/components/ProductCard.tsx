@@ -1,12 +1,17 @@
 import React from 'react';
 import { Product } from '../data/products';
 import { useVisbuy } from '../context/VisbuyContext';
-import { Heart, ShoppingCart } from 'lucide-react';
+import { Heart, ShoppingCart, Copy } from 'lucide-react';
 
 export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   const { formatPrice, openProductDetail, addToCart, wishlist, toggleWishlist } = useVisbuy();
   const isWishlisted = wishlist.includes(product.id);
   const image = product.images.find(src => src.startsWith('http')) || product.images[0];
+  const copyProductLink = async () => {
+    const url = new URL(window.location.href); url.search = ''; url.searchParams.set('product', product.id);
+    try { await navigator.clipboard.writeText(url.toString()); window.alert('Product link copied. You can now share this exact product.'); }
+    catch { window.prompt('Copy this product link:', url.toString()); }
+  };
   const shortDetail = product.specifications && Object.values(product.specifications).find(value => typeof value === 'string' && value.trim() && !/source|imported|price|stock/i.test(value)) as string | undefined;
 
   return (
@@ -21,8 +26,8 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
         <h3 onClick={() => openProductDetail(product)} className="text-xs font-semibold text-slate-800 leading-snug line-clamp-2 min-h-[2rem] cursor-pointer hover:text-[#0757ee]">{product.name}</h3>
         {shortDetail ? <p className="mt-0.5 text-[10px] text-slate-500 line-clamp-1">{shortDetail}</p> : null}
         <div className="mt-1.5 text-sm font-extrabold text-slate-900 tabular-nums">{formatPrice(product.basePriceUSD)}</div>
-        <div className="mt-auto pt-2 grid grid-cols-[1fr_auto] gap-1.5">
-          <button onClick={() => openProductDetail(product)} className="rounded-lg bg-[#0757ee] hover:bg-blue-800 text-white py-2 px-2 text-[10px] font-bold flex items-center justify-center gap-1"><ShoppingCart className="w-3.5 h-3.5"/>View product</button>
+        <div className="mt-auto pt-2 grid grid-cols-[1fr_auto_auto] gap-1.5">
+          <button onClick={() => openProductDetail(product)} className="rounded-lg bg-[#0757ee] hover:bg-blue-800 text-white py-2 px-2 text-[10px] font-bold flex items-center justify-center gap-1"><ShoppingCart className="w-3.5 h-3.5"/>View product</button><button onClick={copyProductLink} aria-label="Copy product link" title="Copy product link" className="w-9 rounded-lg border border-slate-200 text-slate-700 flex items-center justify-center hover:bg-blue-50"><Copy className="w-4 h-4"/></button>
           <button onClick={() => addToCart(product, 'payNow')} aria-label="Add to cart" className="w-9 rounded-lg border border-slate-200 text-slate-700 flex items-center justify-center hover:bg-blue-50"><ShoppingCart className="w-4 h-4"/></button>
         </div>
       </div>

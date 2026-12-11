@@ -1,3 +1,4 @@
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase';
 
 const completed = new Set<string>();
@@ -5,8 +6,12 @@ const pending = new Map<string, Promise<void>>();
 
 export async function ensureOsusuCircles(productIds: string[]): Promise<void> {
   const uniqueIds = [...new Set(productIds.filter(Boolean))];
-  const user = auth.currentUser;
-  if (!user || uniqueIds.length === 0) return;
+  if (uniqueIds.length === 0) return;
+  const user = auth.currentUser || await new Promise<import('firebase/auth').User | null>((resolve) => {
+    let unsubscribe = () => {};
+    unsubscribe = onAuthStateChanged(auth, (currentUser) => { unsubscribe(); resolve(currentUser); });
+  });
+  if (!user) return;
   const token = await user.getIdToken();
   for (let offset = 0; offset < uniqueIds.length; offset += 80) {
     const batch = uniqueIds.slice(offset, offset + 80).filter(id => !completed.has(id));

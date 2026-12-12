@@ -1795,7 +1795,7 @@ app.post('/api/osusu/provision', requireAuth, async (req: AuthedRequest, res: Re
         const group = {
           id, purposeType: 'product', title: productName.slice(0, 28) + ' · ' + maxMembers + ' Members · ' + label,
           productId: productDoc.id, productName, productImage, totalPriceUSD: priceUSD, maxMembers, reservedSlots: [1, 2, 3],
-          contributionPerCycleUSD: Number((priceUSD / (maxMembers - 3)).toFixed(2)), frequency,
+          contributionPerCycleUSD: Number((priceUSD / maxMembers).toFixed(2)), frequency,
           commencementDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
           status: 'RECRUITING', currentCycle: 4, totalCycles: maxMembers - 3, members: [],
           disputeOpen: false, countryCode: 'NG', creatorUid: 'visbuy-system', createdAt: new Date().toISOString(), autoProvisioned: true,

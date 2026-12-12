@@ -22,7 +22,7 @@ export const Navbar: React.FC = () => {
       setCanSeeAdminDashboard(false);
       if (!user) return;
       const email = user.email?.trim().toLowerCase() || '';
-      const isSuperAdmin = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(email);
+      const isSuperAdmin = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com', 'telvintiveh91@gmail.com'].includes(email);
       if (isSuperAdmin) { setCanSeeAdminDashboard(true); return; }
       unsubscribeRole = onSnapshot(doc(db, 'adminUsers', user.uid), (snapshot) => {
         setCanSeeAdminDashboard(snapshot.exists());

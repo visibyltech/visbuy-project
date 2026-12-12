@@ -5,6 +5,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand, HeadBucketCommand, Create
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { cert, getApps as getAdminApps, initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getMessaging } from 'firebase-admin/messaging';
 import { fileURLToPath } from 'url';
 import { ALL_54_AFRICAN_COUNTRIES } from './src/data/africanCountries.js';
@@ -1344,14 +1345,16 @@ app.get('/api/admin/save-to-buy-plans', requireAuth, async (req: AuthedRequest, 
       const userSnapshot = uid ? await db.collection('users').doc(uid).get() : null;
       const user = userSnapshot?.data() || {};
       const profile = user.profile || user.customer || {};
+      const adminApp = getAdminApps().find((candidate) => candidate.name === 'visbuy-admin');
+      const authUser = uid && adminApp ? await getAdminAuth(adminApp).getUser(uid).catch(() => null) : null;
       const pick = (...values: any[]) => values.find(value => typeof value === 'string' && value.trim()) || '';
       const plan = entry.data() || {};
       return {
         id: entry.id, ...plan, userId: uid,
         customer: {
-          name: pick(user.name, user.fullName, user.displayName, profile.name, profile.fullName, profile.displayName),
-          email: pick(user.email, profile.email),
-          phone: pick(user.phone, user.phoneNumber, user.mobile, profile.phone, profile.phoneNumber, profile.mobile),
+          name: pick(user.name, user.fullName, user.displayName, profile.name, profile.fullName, profile.displayName, authUser?.displayName),
+          email: pick(user.email, profile.email, authUser?.email),
+          phone: pick(user.phone, user.phoneNumber, user.mobile, profile.phone, profile.phoneNumber, profile.mobile, authUser?.phoneNumber),
           whatsapp: pick(user.whatsapp, profile.whatsapp),
           address: pick(user.address, user.deliveryAddress, profile.address, profile.deliveryAddress),
           city: pick(user.city, profile.city), state: pick(user.state, profile.state), country: pick(user.country, profile.country),

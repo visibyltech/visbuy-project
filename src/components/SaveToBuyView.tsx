@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLiveCatalog } from '../lib/liveCatalog';
 import { useVisbuy } from '../context/VisbuyContext';
+import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {
   PiggyBank,
   ShieldCheck,
@@ -31,7 +32,8 @@ export const SaveToBuyView: React.FC = () => {
     setSelectedProductId((current) => current || catalogProducts.find((product) => product.paymentOptions?.saveToBuy)?.id || '');
   }, [catalogProducts]);
   const frequency = 'daily' as const;
-  const firstDailyAmountUSD = 1000 / currentCountry.exchangeRateToUSD;
+  const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
+  const firstDailyAmountUSD = 1000 / nigeriaExchangeRate;
 
   const handleStartPlan = (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,7 +47,7 @@ export const SaveToBuyView: React.FC = () => {
       () => {
         setIsNewPlanModalOpen(false);
       },
-      { cartItems: [{ productId: product.id, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy', saveContributionNgn: Math.round(initialDepositUSD * (1500)), saveFrequency: frequency }
+      { cartItems: [{ productId: product.id, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy', saveContributionNgn: Math.round(initialDepositUSD * nigeriaExchangeRate), saveFrequency: frequency }
     );
   };
 
@@ -225,7 +227,7 @@ export const SaveToBuyView: React.FC = () => {
                           depositAmountUSD,
                           `Pay Small Small daily contribution (${formatPrice(depositAmountUSD)})`,
                           () => {},
-                          { cartItems: [{ productId: plan.productId, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy', saveContributionNgn: 1000, saveFrequency: plan.frequency, saveToBuyPlanId: plan.id }
+                          { cartItems: [{ productId: plan.productId, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy', saveContributionNgn: Math.round(depositAmountUSD * nigeriaExchangeRate), saveFrequency: plan.frequency, saveToBuyPlanId: plan.id }
                         );
                       }}
                       className="py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-all shadow-xs cursor-pointer"

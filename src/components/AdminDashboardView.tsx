@@ -105,6 +105,25 @@ export const AdminDashboardView: React.FC = () => {
     finally { setReconcileBusy(false); }
   };
 
+  const refreshAdminSavePlans = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    setAdminSavePlansLoading(true); setAdminSavePlansError('');
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch('/api/admin/save-to-buy-plans', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store' });
+      const result = await readAdminApiJson(response);
+      if (!response.ok) throw new Error(result.error || 'Could not load Pay Small Small plans.');
+      setAdminSavePlans(Array.isArray(result.plans) ? result.plans : []);
+    } catch (error) {
+      setAdminSavePlansError(error instanceof Error ? error.message : 'Pay Small Small records are unavailable.');
+    } finally { setAdminSavePlansLoading(false); }
+  };
+
+  useEffect(() => {
+    if (adminAccess === 'granted') void refreshAdminSavePlans();
+  }, [adminAccess]);
+
   useEffect(() => {
     if (adminAccess !== 'granted') return;
     return onSnapshot(collection(db, 'osusuApplications'), snap => setOsusuApplications(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Osusu application sync failed:', error));
@@ -636,8 +655,7 @@ export const AdminDashboardView: React.FC = () => {
       {activeTab === 'payments' && (
         <div className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
-            <h2 className="text-lg font-bold text-slate-900">Confirmed payment ledger</h2>
-            <p className="text-sm text-slate-500">Shared verified payment ledger for Paystack and Flutterwave. Customer savings and admin payment records are reconciled from the same verified transaction.</p>
+                        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Confirmed payment ledger</h2><p className="text-sm text-slate-500">Shared verified payment ledger for Paystack and Flutterwave. Customer savings and admin payment records are reconciled from the same verified transaction.</p></div><button onClick={async () => { const user = auth.currentUser; if (!user) return; setPaymentRecordsError(''); try { const token = await user.getIdToken(); const response = await fetch('/api/admin/payment-records', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store' }); const result = await readAdminApiJson(response); if (!response.ok) throw new Error(result.error || 'Could not refresh payment ledger.'); setPaymentRecords(Array.isArray(result.payments) ? result.payments : []); } catch (error) { setPaymentRecordsError(error instanceof Error ? error.message : 'Payment ledger unavailable.'); } }} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Refresh ledger</button></div>
             <div className="mt-3 flex flex-wrap gap-2"><input value={reconcileReference} onChange={event => setReconcileReference(event.target.value)} placeholder="Paste Visbuy Paystack reference" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs"/><button onClick={() => void reconcilePaystackPayment()} disabled={reconcileBusy || !reconcileReference.trim()} className="rounded-xl bg-[#0047FF] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{reconcileBusy ? 'Verifying…' : 'Verify & sync payment'}</button></div>
             {reconcileMessage && <p className="mt-2 text-sm text-slate-700">{reconcileMessage}</p>}
             {paymentRecordsError && <p className="mt-2 text-sm text-red-700">{paymentRecordsError}</p>}

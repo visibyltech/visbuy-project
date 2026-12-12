@@ -1333,6 +1333,39 @@ function readPaystackReference(reference: string) {
 
 // Paystack: initialize using server-calculated NGN amount and verify against a signed reference.
 // Paystack webhook: verify the exact raw payload, then independently verify the transaction with Paystack.
+app.get('/api/admin/save-to-buy-plans', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!await isAuthorizedAdminRequest(req)) return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const snapshot = await db.collectionGroup('saveToBuyPlans').limit(500).get();
+    const plans = await Promise.all(snapshot.docs.map(async (entry) => {
+      const path = entry.ref.path.split('/');
+      const uid = path.length === 4 && path[0] === 'users' && path[2] === 'saveToBuyPlans' ? path[1] : String(entry.data()?.userId || '');
+      const userSnapshot = uid ? await db.collection('users').doc(uid).get() : null;
+      const user = userSnapshot?.data() || {};
+      const profile = user.profile || user.customer || {};
+      const pick = (...values: any[]) => values.find(value => typeof value === 'string' && value.trim()) || '';
+      const plan = entry.data() || {};
+      return {
+        id: entry.id, ...plan, userId: uid,
+        customer: {
+          name: pick(user.name, user.fullName, user.displayName, profile.name, profile.fullName, profile.displayName),
+          email: pick(user.email, profile.email),
+          phone: pick(user.phone, user.phoneNumber, user.mobile, profile.phone, profile.phoneNumber, profile.mobile),
+          whatsapp: pick(user.whatsapp, profile.whatsapp),
+          address: pick(user.address, user.deliveryAddress, profile.address, profile.deliveryAddress),
+          city: pick(user.city, profile.city), state: pick(user.state, profile.state), country: pick(user.country, profile.country),
+        }
+      };
+    }));
+    plans.sort((a: any, b: any) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    return res.json({ plans });
+  } catch (error) {
+    console.error('VISBUY admin Pay Small Small plans load failed:', error);
+    return res.status(500).json({ error: error instanceof Error ? error.message : 'Could not load Pay Small Small plans.' });
+  }
+});
+
 app.get('/api/admin/payment-records', requireAuth, async (req: AuthedRequest, res: Response) => {
   if (!await isAuthorizedAdminRequest(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {

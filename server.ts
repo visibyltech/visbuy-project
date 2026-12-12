@@ -1369,6 +1369,47 @@ app.get('/api/admin/save-to-buy-plans', requireAuth, async (req: AuthedRequest, 
   }
 });
 
+app.get('/api/customer/save-to-buy', requireAuth, async (req: AuthedRequest, res: Response) => {
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const uid = req.auth!.uid;
+    const email = String(req.auth?.email || '').trim().toLowerCase();
+    const ownPayments = await db.collection('paymentVerifications').where('uid', '==', uid).get();
+    let paymentDocs = ownPayments.docs;
+    // If the customer account was recreated with the same verified email, safely
+    // recover its verified history by exact account email rather than showing zero.
+    if (!paymentDocs.length && email) {
+      const emailMatches = await db.collection('paymentVerifications').where('email', '==', req.auth!.email).get();
+      paymentDocs = emailMatches.docs.filter((entry: any) =>
+        String(entry.data()?.email || '').trim().toLowerCase() === email
+      );
+    }
+    const ownerUids = new Set<string>([uid]);
+    paymentDocs.forEach((entry: any) => {
+      const data = entry.data() || {};
+      if (data.uid && (data.uid === uid || String(data.email || '').trim().toLowerCase() === email)) {
+        ownerUids.add(String(data.uid));
+      }
+    });
+    const planSnapshots = await Promise.all(Array.from(ownerUids).map((ownerUid) =>
+      db.collection('users').doc(ownerUid).collection('saveToBuyPlans').get()
+    ));
+    const plans = planSnapshots.flatMap((snapshot: any) => snapshot.docs.map((entry: any) => ({
+      id: entry.id, ...entry.data()
+    })));
+    const payments = paymentDocs.map((entry: any) => ({ id: entry.id, ...entry.data() }))
+      .filter((payment: any) => payment.status === 'success'
+        && (payment.uid === uid || String(payment.email || '').trim().toLowerCase() === email)
+        && (payment.paymentMode === 'saveToBuy' || payment.paymentContext?.paymentMode === 'saveToBuy'))
+      .sort((a: any, b: any) => String(b.verifiedAt || b.paidAt || '').localeCompare(String(a.verifiedAt || a.paidAt || '')));
+    plans.sort((a: any, b: any) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    return res.json({ plans, payments });
+  } catch (error) {
+    console.error('VISBUY customer Pay Small Small history failed:', error);
+    return res.status(500).json({ error: error instanceof Error ? error.message : 'Could not load your verified savings history.' });
+  }
+});
+
 app.get('/api/admin/payment-records', requireAuth, async (req: AuthedRequest, res: Response) => {
   if (!await isAuthorizedAdminRequest(req)) return res.status(403).json({ error: 'Administrator access required.' });
   try {

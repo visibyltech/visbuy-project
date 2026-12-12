@@ -4,7 +4,10 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Browser } from '@capacitor/browser';
 import { Download, X, Smartphone } from 'lucide-react';
 
-const CURRENT_APP_VERSION = '1.0.4';
+import appPackage from '../../package.json';
+
+// Keep the native app's installed version aligned with the release version built by CI.
+const CURRENT_APP_VERSION = appPackage.version;
 type UpdateInfo = { version: string; downloadUrl: string; notes?: string; publishedAt?: string };
 
 function compareVersions(left: string, right: string): number {

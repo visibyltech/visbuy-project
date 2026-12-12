@@ -1402,6 +1402,56 @@ async function applyVerifiedSaveToBuyPayment(db: any, uid: string, paymentContex
   });
 }
 
+
+app.post('/api/admin/payments/reconcile-paystack', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!await isAuthorizedAdminRequest(req)) return res.status(403).json({ error: 'Administrator access required.' });
+  const reference = String(req.body?.reference || '').trim();
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!secret) return res.status(503).json({ error: 'Paystack secret key is not configured on the server.' });
+  try {
+    const signed = readPaystackReference(reference);
+    const db = getVerifiedPaymentFirestore();
+    const intentSnapshot = await db.collection('pendingPaymentIntents').doc(reference).get();
+    const intent = intentSnapshot.data();
+    if (!intentSnapshot.exists || intent?.uid !== signed.uid || intent?.provider !== 'paystack' || Number(intent?.amountKobo) !== signed.amountKobo) {
+      return res.status(404).json({ error: 'No matching VISBUY checkout intent exists for this reference.' });
+    }
+    const response = await fetch('https://api.paystack.co/transaction/verify/' + encodeURIComponent(reference), {
+      headers: { Authorization: 'Bearer ' + secret, Accept: 'application/json' }
+    });
+    const result = await response.json() as any;
+    if (!response.ok || !result.status || result.data?.status !== 'success' || result.data?.reference !== reference
+      || result.data?.currency !== 'NGN' || Number(result.data?.amount) !== signed.amountKobo) {
+      return res.status(409).json({ error: 'Paystack has not confirmed a successful ₦' + (signed.amountKobo / 100).toLocaleString('en-NG') + ' transaction for this reference.' });
+    }
+    const paymentContext = intent.paymentContext || {};
+    const paymentRef = db.collection('paymentVerifications').doc(reference);
+    const record = {
+      uid: signed.uid, email: String(result.data?.customer?.email || ''),
+      customerName: String(result.data?.customer?.first_name || '') + ' ' + String(result.data?.customer?.last_name || ''),
+      amountKobo: signed.amountKobo, amountNgn: signed.amountKobo / 100, currency: 'NGN',
+      status: 'success', provider: 'paystack', reference,
+      paymentMode: paymentContext.paymentMode || 'unknown', paymentContext,
+      transactionId: String(result.data?.id || ''), paidAt: result.data?.paid_at || null,
+      verifiedAt: new Date().toISOString(), source: 'admin-reconciliation'
+    };
+    try { await paymentRef.create(record); }
+    catch {
+      const existing = await paymentRef.get();
+      const prior = existing.data();
+      if (!existing.exists || prior?.uid !== signed.uid || prior?.provider !== 'paystack' || Number(prior?.amountKobo) !== signed.amountKobo) {
+        throw new Error('An existing payment record does not match this Paystack transaction.');
+      }
+      await paymentRef.set({ ...record, verifiedAt: prior?.verifiedAt || record.verifiedAt }, { merge: true });
+    }
+    await applyVerifiedSaveToBuyPayment(db, signed.uid, paymentContext, reference, signed.amountKobo);
+    await notifyVerifiedPayment({ uid: signed.uid, email: String(result.data?.customer?.email || ''), amountNgn: signed.amountKobo / 100, reference, provider: 'paystack', paymentMode: paymentContext.paymentMode || 'unknown', paymentContext });
+    return res.json({ success: true, reference, amountNgn: signed.amountKobo / 100, paymentMode: paymentContext.paymentMode || 'unknown', customerEmail: String(result.data?.customer?.email || '') });
+  } catch (error) {
+    return res.status(400).json({ error: error instanceof Error ? error.message : 'Could not reconcile this Paystack payment.' });
+  }
+});
+
 app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   const signingSecret = process.env.PAYSTACK_WEBHOOK_SECRET;

@@ -28,6 +28,16 @@ import {
   Search,
 } from 'lucide-react';
 
+async function readAdminApiJson(response: Response) {
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    const body = await response.text();
+    throw new Error(`Admin API returned HTTP ${response.status} instead of JSON. ${body.slice(0, 160).replace(/<[^>]*>/g, ' ').trim() || 'Check the deployment and API route.'}`);
+  }
+  try { return await response.json(); }
+  catch { throw new Error('The admin API returned invalid JSON. Please refresh and try again; if it continues, check the server response.'); }
+}
+
 export const AdminDashboardView: React.FC = () => {
   const {
     formatPrice,
@@ -58,10 +68,13 @@ export const AdminDashboardView: React.FC = () => {
     return () => { unsubscribeAuth(); if (unsubscribeRole) unsubscribeRole(); };
   }, []);
   const isSuperAdmin = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(auth.currentUser?.email?.toLowerCase() || '');
-  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'osusu' | 'applications' | 'team' | 'countries' | 'logs' | 'payments'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'osusu' | 'saveToBuy' | 'applications' | 'team' | 'countries' | 'logs' | 'payments'>('analytics');
   const [osusuApplications, setOsusuApplications] = useState<Array<Record<string, any>>>([]);
   const [paymentRecords, setPaymentRecords] = useState<Array<Record<string, any>>>([]);
   const [paymentRecordsError, setPaymentRecordsError] = useState('');
+  const [adminSavePlans, setAdminSavePlans] = useState<Array<Record<string, any>>>([]);
+  const [adminSavePlansLoading, setAdminSavePlansLoading] = useState(false);
+  const [adminSavePlansError, setAdminSavePlansError] = useState('');
   const [reconcileReference, setReconcileReference] = useState('vb_eyJ1aWQiOiJXMXQxdFRQTzlPYkxBek5WeEVVSHFhVGdMUnAyIiwiYW1vdW50S29ibyI6MTAwMDAwLCJub25jZSI6ImVjYmNjYWMyYzdmMjgyZjQ5MDIwZmUzYjhhNDUxYWMyIn0_b8974579f2c4166974345474608b510eeddb334159ad946bc85e2083205dd494');
   const [reconcileBusy, setReconcileBusy] = useState(false);
   const [reconcileMessage, setReconcileMessage] = useState('');
@@ -81,10 +94,10 @@ export const AdminDashboardView: React.FC = () => {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ reference })
       });
-      const result = await response.json();
+      const result = await readAdminApiJson(response);
       if (!response.ok || !result.success) throw new Error(result.error || 'Could not verify this Paystack transaction.');
       const ledgerResponse = await fetch('/api/admin/payment-records', { headers: { Authorization: 'Bearer ' + token } });
-      const ledger = await ledgerResponse.json();
+      const ledger = await readAdminApiJson(ledgerResponse);
       if (!ledgerResponse.ok) throw new Error(ledger.error || 'Payment was reconciled, but the admin ledger could not refresh.');
       setPaymentRecords(Array.isArray(ledger.payments) ? ledger.payments : []);
       setReconcileMessage('Verified with Paystack: ₦' + Number(result.amountNgn).toLocaleString('en-NG') + ' · ' + (result.paymentMode || 'payment') + '. Customer savings and admin ledger have been synchronized.');
@@ -99,34 +112,22 @@ export const AdminDashboardView: React.FC = () => {
   useEffect(() => {
     if (adminAccess !== 'granted') return;
     let active = true;
-    let lastLoadedAt = 0;
-    const loadPayments = async (force = false) => {
-      if (!force && Date.now() - lastLoadedAt < 15_000) return;
+    const loadPayments = async () => {
       const user = auth.currentUser;
       if (!user) return;
       try {
         const token = await user.getIdToken();
         const response = await fetch('/api/admin/payment-records', { headers: { Authorization: 'Bearer ' + token } });
-        const result = await response.json();
+        const result = await readAdminApiJson(response);
         if (!response.ok) throw new Error(result.error || 'Could not load payment ledger.');
         if (active) {
           setPaymentRecords(Array.isArray(result.payments) ? result.payments : []);
           setPaymentRecordsError('');
-          lastLoadedAt = Date.now();
         }
       } catch (error) { if (active) setPaymentRecordsError(error instanceof Error ? error.message : 'Payment ledger unavailable.'); }
     };
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastLoadedAt >= 15_000) void loadPayments(true);
-    };
-    void loadPayments(true);
-    window.addEventListener('focus', refreshWhenVisible);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-    return () => {
-      active = false;
-      window.removeEventListener('focus', refreshWhenVisible);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
-    };
+    void loadPayments();
+    return () => { active = false; };
   }, [adminAccess]);
 
   useEffect(() => { if (!isSuperAdmin) return; return onSnapshot(collection(db, 'adminUsers'), snap => setTeamAdmins(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Admin team sync failed:', error)); }, [isSuperAdmin]);
@@ -557,6 +558,7 @@ export const AdminDashboardView: React.FC = () => {
         </button>
 
 
+        <button onClick={() => setActiveTab('saveToBuy')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'saveToBuy' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Pay Small Small ({adminSavePlans.length})</button>
         <button onClick={() => setActiveTab('payments')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'payments' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Payment Ledger ({paymentRecords.length})</button>
         <button onClick={() => setActiveTab('applications')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'applications' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Osusu ID Applications ({osusuApplications.length})</button>
         {isSuperAdmin && <button onClick={() => setActiveTab('team')} className={`py-2 px-3.5 rounded-xl whitespace-nowrap transition-all ${activeTab === 'team' ? 'bg-[#0047FF] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}>Admin Team & Roles</button>}
@@ -579,6 +581,57 @@ export const AdminDashboardView: React.FC = () => {
           Audit Logs
         </button>
       </div>
+
+      {activeTab === 'saveToBuy' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><h2 className="text-lg font-bold text-slate-900">Pay Small Small management</h2><p className="text-sm text-slate-500">All customer savings plans, verified contributions, balances and delivery readiness.</p></div>
+              <button onClick={() => void refreshAdminSavePlans()} disabled={adminSavePlansLoading} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">{adminSavePlansLoading ? 'Refreshing…' : 'Refresh plans'}</button>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Total plans</div><div className="text-xl font-bold">{adminSavePlans.length}</div></div>
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Active plans</div><div className="text-xl font-bold">{adminSavePlans.filter(p => p.status === 'SAVING').length}</div></div>
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Fully paid</div><div className="text-xl font-bold text-emerald-700">{adminSavePlans.filter(p => ['COMPLETED','DELIVERED'].includes(String(p.status))).length}</div></div>
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Verified contributions</div><div className="text-xl font-bold">{adminSavePlans.reduce((sum,p) => sum + (Array.isArray(p.deposits) ? p.deposits.length : 0),0)}</div></div>
+            </div>
+            {adminSavePlansError && <p className="mt-3 text-sm text-red-700">{adminSavePlansError}</p>}
+          </div>
+          {adminSavePlansLoading && adminSavePlans.length === 0 ? <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-500">Loading Pay Small Small plans…</p> : adminSavePlans.length === 0 ? <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-500">No Pay Small Small plans have been recorded yet.</p> : (
+            <div className="space-y-3">{adminSavePlans.map((plan) => {
+              const deposited = Number(plan.totalDepositedUSD || 0), target = Number(plan.totalAmountUSD || 0);
+              const percent = target > 0 ? Math.min(100, Math.round(deposited / target * 100)) : 0;
+              const customer = plan.customer || {};
+              const completed = ['COMPLETED','DELIVERED'].includes(String(plan.status));
+              return <article key={plan.id} className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {plan.productImage ? <img src={plan.productImage} alt="" className="h-14 w-14 rounded-xl object-cover bg-slate-100"/> : null}
+                    <div className="min-w-0"><h3 className="font-bold text-slate-900">{plan.productName || 'Pay Small Small item'}</h3><p className="text-xs text-slate-500">Plan: {plan.id} · {String(plan.frequency || 'daily').toUpperCase()}</p></div>
+                  </div>
+                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{plan.status || 'SAVING'}</span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                  <div><span className="text-xs text-slate-500">Customer</span><p className="font-semibold">{customer.name || customer.displayName || customer.fullName || 'Name not provided'}</p><p className="break-all text-xs text-slate-600">{customer.email || 'Email not provided'}</p></div>
+                  <div><span className="text-xs text-slate-500">Phone / WhatsApp</span><p className="font-semibold">{customer.phone || customer.phoneNumber || customer.whatsapp || 'Not provided'}</p></div>
+                  <div><span className="text-xs text-slate-500">Delivery address</span><p className="font-semibold">{[customer.address,customer.city,customer.state,customer.country].filter(Boolean).join(', ') || 'Collect at checkout / confirm with customer'}</p></div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-4">
+                  <div><div className="text-xs text-slate-500">Product target</div><strong>{formatPrice(target)}</strong></div>
+                  <div><div className="text-xs text-slate-500">Paid so far</div><strong className="text-emerald-700">{formatPrice(deposited)}</strong></div>
+                  <div><div className="text-xs text-slate-500">Balance</div><strong>{formatPrice(Math.max(0,target-deposited))}</strong></div>
+                  <div><div className="text-xs text-slate-500">Progress</div><strong>{percent}%</strong></div>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-600" style={{width: percent + '%'}}/></div>
+                <div><div className="mb-2 text-xs font-bold text-slate-700">Verified payment history ({Array.isArray(plan.deposits) ? plan.deposits.length : 0})</div>
+                  {Array.isArray(plan.deposits) && plan.deposits.length ? <div className="space-y-1">{plan.deposits.map((deposit:any) => <div key={deposit.paymentRef || deposit.id} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2 text-xs"><span>{deposit.date || 'Verified contribution'} · {deposit.paymentRef || 'Reference unavailable'}</span><strong>{formatPrice(Number(deposit.amountUSD || 0))}</strong></div>)}</div> : <p className="text-xs text-slate-500">No verified deposits listed.</p>}
+                </div>
+                {completed && <div className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">Fully paid — ready for customer contact and delivery processing.</div>}
+              </article>;
+            })}</div>
+          )}
+        </div>
+      )}
 
       {activeTab === 'payments' && (
         <div className="space-y-4">

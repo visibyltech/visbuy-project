@@ -1759,7 +1759,21 @@ app.post('/api/webhooks/flutterwave', async (req: any, res: Response) => {
       verifiedAt: new Date().toISOString(), source: 'webhook'
     };
     try { await paymentRef.create(record); }
-    catch { const existing = await paymentRef.get(); if (!existing.exists) throw new Error('Could not persist payment record.'); }
+    catch {
+      const existing = await paymentRef.get();
+      const prior = existing.data();
+      if (!existing.exists || prior?.uid !== signed.uid || prior?.provider !== 'flutterwave'
+        || Number(prior?.amountKobo) !== signed.amountKobo) throw new Error('An existing payment reference does not match this verified Flutterwave transaction.');
+    }
+    const paymentContext = signed.paymentContext || {};
+    if (paymentContext.paymentMode === 'saveToBuy') {
+      await applyVerifiedSaveToBuyPayment(db, signed.uid, paymentContext, reference, signed.amountKobo);
+    }
+    await notifyVerifiedPayment({
+      uid: signed.uid, email: String(verified.data?.customer?.email || ''),
+      amountNgn: signed.amountKobo / 100, reference, provider: 'flutterwave',
+      paymentMode: paymentContext.paymentMode || 'unknown', paymentContext
+    });
     return res.status(200).json({ received: true });
   } catch (error) {
     return res.status(400).json({ received: false, error: error instanceof Error ? error.message : 'Webhook processing failed.' });
@@ -1862,12 +1876,28 @@ app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequ
     if (Number(result.data.amount) !== signed.amountKobo / 100 || result.data.currency !== 'NGN' || result.data.tx_ref !== reference) {
       return res.status(409).json({ success: false, error: 'The confirmed payment amount or currency does not match this checkout.' });
     }
-    const paymentDoc = getVerifiedPaymentFirestore().collection('paymentVerifications').doc(reference);
-    const paymentRecord = { uid: req.auth!.uid, amountKobo: signed.amountKobo, currency: 'NGN', status: 'success', provider: 'flutterwave', verifiedAt: new Date().toISOString() };
+    const db = getVerifiedPaymentFirestore();
+    const paymentContext = signed.paymentContext || {};
+    const paymentDoc = db.collection('paymentVerifications').doc(reference);
+    const paymentRecord = {
+      uid: req.auth!.uid, email: String(result.data?.customer?.email || req.auth!.email || ''),
+      customerName: String(result.data?.customer?.name || ''),
+      amountKobo: signed.amountKobo, amountNgn: signed.amountKobo / 100,
+      currency: 'NGN', status: 'success', provider: 'flutterwave', reference,
+      transactionId: String(result.data?.id || transactionId || ''),
+      paidAt: result.data?.created_at || null,
+      paymentMode: paymentContext.paymentMode || 'unknown', paymentContext,
+      verifiedAt: new Date().toISOString(), source: 'customer-verification'
+    };
     try { await paymentDoc.create(paymentRecord); }
     catch (writeError) {
       const existing = await paymentDoc.get();
-      if (!existing.exists || existing.data()?.uid !== req.auth!.uid || existing.data()?.amountKobo !== signed.amountKobo) throw writeError;
+      const prior = existing.data();
+      if (!existing.exists || prior?.uid !== req.auth!.uid || prior?.provider !== 'flutterwave'
+        || Number(prior?.amountKobo) !== signed.amountKobo) throw writeError;
+    }
+    if (paymentContext.paymentMode === 'saveToBuy') {
+      await applyVerifiedSaveToBuyPayment(db, signed.uid, paymentContext, reference, signed.amountKobo);
     }
     if (signed.paymentContext?.paymentMode === 'osusu') {
       const groupRef = getVerifiedPaymentFirestore().collection('osusuGroups').doc(String(signed.paymentContext.osusuGroupId));

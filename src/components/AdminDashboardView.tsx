@@ -62,10 +62,36 @@ export const AdminDashboardView: React.FC = () => {
   const [osusuApplications, setOsusuApplications] = useState<Array<Record<string, any>>>([]);
   const [paymentRecords, setPaymentRecords] = useState<Array<Record<string, any>>>([]);
   const [paymentRecordsError, setPaymentRecordsError] = useState('');
+  const [reconcileReference, setReconcileReference] = useState('vb_eyJ1aWQiOiJXMXQxdFRQTzlPYkxBek5WeEVVSHFhVGdMUnAyIiwiYW1vdW50S29ibyI6MTAwMDAwLCJub25jZSI6ImVjYmNjYWMyYzdmMjgyZjQ5MDIwZmUzYjhhNDUxYWMyIn0_b8974579f2c4166974345474608b510eeddb334159ad946bc85e2083205dd494');
+  const [reconcileBusy, setReconcileBusy] = useState(false);
+  const [reconcileMessage, setReconcileMessage] = useState('');
   const [teamAdmins, setTeamAdmins] = useState<Array<Record<string, any>>>([]);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<'admin' | 'finance' | 'logistics'>('admin');
   const [adminActionBusy, setAdminActionBusy] = useState(false);
+  const reconcilePaystackPayment = async () => {
+    const reference = reconcileReference.trim();
+    if (!reference) return;
+    const user = auth.currentUser;
+    if (!user) { setReconcileMessage('Sign in with an administrator account first.'); return; }
+    setReconcileBusy(true); setReconcileMessage('');
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch('/api/admin/payments/reconcile-paystack', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ reference })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Could not verify this Paystack transaction.');
+      const ledgerResponse = await fetch('/api/admin/payment-records', { headers: { Authorization: 'Bearer ' + token } });
+      const ledger = await ledgerResponse.json();
+      if (!ledgerResponse.ok) throw new Error(ledger.error || 'Payment was reconciled, but the admin ledger could not refresh.');
+      setPaymentRecords(Array.isArray(ledger.payments) ? ledger.payments : []);
+      setReconcileMessage('Verified with Paystack: ₦' + Number(result.amountNgn).toLocaleString('en-NG') + ' · ' + (result.paymentMode || 'payment') + '. Customer savings and admin ledger have been synchronized.');
+    } catch (error) { setReconcileMessage(error instanceof Error ? error.message : 'Payment reconciliation failed.'); }
+    finally { setReconcileBusy(false); }
+  };
+
   useEffect(() => {
     if (adminAccess !== 'granted') return;
     return onSnapshot(collection(db, 'osusuApplications'), snap => setOsusuApplications(snap.docs.map(entry => ({ ...entry.data(), id: entry.id }))), error => console.error('Osusu application sync failed:', error));
@@ -75,7 +101,7 @@ export const AdminDashboardView: React.FC = () => {
     let active = true;
     let lastLoadedAt = 0;
     const loadPayments = async (force = false) => {
-      if (!force && Date.now() - lastLoadedAt < 60_000) return;
+      if (!force && Date.now() - lastLoadedAt < 15_000) return;
       const user = auth.currentUser;
       if (!user) return;
       try {
@@ -91,7 +117,7 @@ export const AdminDashboardView: React.FC = () => {
       } catch (error) { if (active) setPaymentRecordsError(error instanceof Error ? error.message : 'Payment ledger unavailable.'); }
     };
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastLoadedAt >= 60_000) void loadPayments(true);
+      if (document.visibilityState === 'visible' && Date.now() - lastLoadedAt >= 15_000) void loadPayments(true);
     };
     void loadPayments(true);
     window.addEventListener('focus', refreshWhenVisible);
@@ -558,7 +584,9 @@ export const AdminDashboardView: React.FC = () => {
         <div className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <h2 className="text-lg font-bold text-slate-900">Confirmed payment ledger</h2>
-            <p className="text-sm text-slate-500">Refreshes automatically every 15 seconds. Includes verified Paystack and Flutterwave transactions.</p>
+            <p className="text-sm text-slate-500">Shared verified payment ledger for Paystack and Flutterwave. Customer savings and admin payment records are reconciled from the same verified transaction.</p>
+            <div className="mt-3 flex flex-wrap gap-2"><input value={reconcileReference} onChange={event => setReconcileReference(event.target.value)} placeholder="Paste Visbuy Paystack reference" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs"/><button onClick={() => void reconcilePaystackPayment()} disabled={reconcileBusy || !reconcileReference.trim()} className="rounded-xl bg-[#0047FF] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{reconcileBusy ? 'Verifying…' : 'Verify & sync payment'}</button></div>
+            {reconcileMessage && <p className="mt-2 text-sm text-slate-700">{reconcileMessage}</p>}
             {paymentRecordsError && <p className="mt-2 text-sm text-red-700">{paymentRecordsError}</p>}
           </div>
           {paymentRecords.length === 0 ? <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-500">No confirmed online payments have been recorded yet.</p> : (

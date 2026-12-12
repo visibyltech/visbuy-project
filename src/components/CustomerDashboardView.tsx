@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut } from 'firebase/auth';
-import { auth, db } from '../firebase';
-import { collection, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
+import { auth } from '../firebase';
+import { doc, setDoc } from 'firebase/firestore';
 import { useVisbuy } from '../context/VisbuyContext';
 import {
   User,

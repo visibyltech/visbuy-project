@@ -100,6 +100,7 @@ export const AdminDashboardView: React.FC = () => {
       const ledger = await readAdminApiJson(ledgerResponse);
       if (!ledgerResponse.ok) throw new Error(ledger.error || 'Payment was reconciled, but the admin ledger could not refresh.');
       setPaymentRecords(Array.isArray(ledger.payments) ? ledger.payments : []);
+      await refreshAdminSavePlans();
       setReconcileMessage('Verified with Paystack: ₦' + Number(result.amountNgn).toLocaleString('en-NG') + ' · ' + (result.paymentMode || 'payment') + '. Customer savings and admin ledger have been synchronized.');
     } catch (error) { setReconcileMessage(error instanceof Error ? error.message : 'Payment reconciliation failed.'); }
     finally { setReconcileBusy(false); }
@@ -113,22 +114,24 @@ export const AdminDashboardView: React.FC = () => {
       const token = await user.getIdToken();
       const response = await fetch('/api/admin/save-to-buy-plans', { headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store' });
       const result = await readAdminApiJson(response);
-      if (!response.ok) throw new Error(result.error || 'Could not load Pay Small Small plans.');
+      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : result.error?.message || JSON.stringify(result.error || 'Could not load Pay Small Small plans.'));
       setAdminSavePlans(Array.isArray(result.plans) ? result.plans : []);
     } catch (error) {
-      setAdminSavePlansError(error instanceof Error ? error.message : 'Pay Small Small records are unavailable.');
+      setAdminSavePlansError(error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error));
     } finally { setAdminSavePlansLoading(false); }
   };
 
   useEffect(() => {
     if (adminAccess !== 'granted') return;
-    void refreshAdminSavePlans();
-    // Automatically reconcile the known pending Paystack contribution and load
-    // the verified ledger when the administrator opens the dashboard.
-    void reconcilePaystackPayment();
-    const loadVerifiedLedger = async () => {
+    let cancelled = false;
+    const loadDashboardPayments = async () => {
+      // Reconcile first; only then load plans and ledger so the first render
+      // cannot race ahead of the verified savings write.
+      await reconcilePaystackPayment();
+      if (cancelled) return;
+      await refreshAdminSavePlans();
       const user = auth.currentUser;
-      if (!user) return;
+      if (!user || cancelled) return;
       try {
         const token = await user.getIdToken();
         const response = await fetch('/api/admin/payment-records', {
@@ -136,14 +139,17 @@ export const AdminDashboardView: React.FC = () => {
           cache: 'no-store'
         });
         const result = await readAdminApiJson(response);
-        if (!response.ok) throw new Error(result.error || 'Could not load verified payment records.');
-        setPaymentRecords(Array.isArray(result.payments) ? result.payments : []);
-        setPaymentRecordsError('');
+        if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : result.error?.message || 'Could not load verified payment records.');
+        if (!cancelled) {
+          setPaymentRecords(Array.isArray(result.payments) ? result.payments : []);
+          setPaymentRecordsError('');
+        }
       } catch (error) {
-        setPaymentRecordsError(error instanceof Error ? error.message : 'Payment ledger is temporarily unavailable.');
+        if (!cancelled) setPaymentRecordsError(error instanceof Error ? error.message : 'Payment ledger is temporarily unavailable.');
       }
     };
-    void loadVerifiedLedger();
+    void loadDashboardPayments();
+    return () => { cancelled = true; };
   }, [adminAccess]);
 
   useEffect(() => {
@@ -628,7 +634,7 @@ export const AdminDashboardView: React.FC = () => {
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="text-lg font-bold text-slate-900">Pay Small Small management</h2><p className="text-sm text-slate-500">All customer savings plans, verified contributions, balances and delivery readiness.</p></div>
-              <button onClick={() => void refreshAdminSavePlans()} disabled={adminSavePlansLoading} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50">{adminSavePlansLoading ? 'Refreshing…' : 'Refresh plans'}</button>
+
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
               <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Total plans</div><div className="text-xl font-bold">{adminSavePlans.length}</div></div>

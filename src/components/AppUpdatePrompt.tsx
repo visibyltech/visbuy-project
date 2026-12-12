@@ -35,6 +35,8 @@ export const AppUpdatePrompt: React.FC = () => {
         if (!response.ok) return;
         const result = await response.json() as UpdateInfo;
         if (disposed || !result.version || !result.downloadUrl || compareVersions(result.version, CURRENT_APP_VERSION) <= 0) return;
+        const dismissedKey = 'visbuy-update-dismissed:' + result.version;
+        if (localStorage.getItem(dismissedKey)) return;
         setUpdate(result);
 
         const notifiedKey = 'visbuy-update-notified:' + result.version;
@@ -77,22 +79,32 @@ export const AppUpdatePrompt: React.FC = () => {
     };
   }, []);
 
+  const dismissThisVersion = () => {
+    if (update?.version) localStorage.setItem('visbuy-update-dismissed:' + update.version, '1');
+    setDismissed(true);
+  };
+  const downloadThisVersion = () => {
+    if (update?.version) localStorage.setItem('visbuy-update-dismissed:' + update.version, '1');
+    setDismissed(true);
+    if (update?.downloadUrl) void Browser.open({ url: update.downloadUrl });
+  };
+
   if (!update || dismissed) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 px-4 py-6">
       <section role="dialog" aria-modal="true" aria-labelledby="visbuy-update-title" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-700"><Smartphone className="h-6 w-6"/></div>
-          <button onClick={() => setDismissed(true)} aria-label="Close update notice" className="rounded-full p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5"/></button>
+          <button onClick={dismissThisVersion} aria-label="Close update notice" className="rounded-full p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5"/></button>
         </div>
         <p className="mt-4 text-xs font-bold uppercase tracking-widest text-blue-700">New version available</p>
         <h2 id="visbuy-update-title" className="mt-1 text-2xl font-extrabold text-slate-900">Update VISBUY to {update.version}</h2>
         <p className="mt-2 text-sm leading-6 text-slate-600">{update.notes?.trim() || 'This update includes improvements and fixes for your VISBUY app.'}</p>
-        <button onClick={() => void Browser.open({ url: update.downloadUrl })} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3.5 font-bold text-white">
+        <button onClick={downloadThisVersion} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3.5 font-bold text-white">
           <Download className="h-5 w-5"/>Download update
         </button>
         <p className="mt-3 text-xs leading-5 text-slate-500">Android will ask you to confirm installation after the APK downloads. VISBUY cannot silently install an app update without your approval.</p>
-        <button onClick={() => setDismissed(true)} className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-500">Remind me later</button>
+        <button onClick={dismissThisVersion} className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-500">Remind me later</button>
       </section>
     </div>
   );

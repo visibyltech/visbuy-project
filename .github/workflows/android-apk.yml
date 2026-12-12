@@ -134,7 +134,17 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: |
+          set -euo pipefail
+          # Maven Central occasionally rate-limits GitHub-hosted runners (HTTP 429).
+          # Retry the signed build with lower parallelism instead of failing immediately.
+          for attempt in 1 2 3; do
+            echo "Android release build attempt $attempt of 3"
+            if ./gradlew assembleRelease --max-workers=2; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 45)); fi
+          done
+          echo "Android release build failed after three attempts."
+          exit 1
       - name: Publish APK release for in-app updates
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:

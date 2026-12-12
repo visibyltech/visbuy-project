@@ -1344,6 +1344,64 @@ app.get('/api/admin/payment-records', requireAuth, async (req: AuthedRequest, re
   }
 });
 
+async function applyVerifiedSaveToBuyPayment(db: any, uid: string, paymentContext: any, reference: string, amountKobo: number) {
+  if (paymentContext?.paymentMode !== 'saveToBuy') return;
+  const amountNgn = amountKobo / 100;
+  const amountUSD = amountNgn / (ALL_54_AFRICAN_COUNTRIES.find((entry) => entry.code === 'NG')?.exchangeRateToUSD || 1500);
+  const frequency = ['daily', 'weekly', 'monthly'].includes(String(paymentContext.saveFrequency)) ? paymentContext.saveFrequency : 'daily';
+  const dueDate = (from = new Date()) => {
+    const due = new Date(from);
+    due.setUTCDate(due.getUTCDate() + (frequency === 'daily' ? 1 : frequency === 'weekly' ? 7 : 30));
+    due.setUTCHours(7, 0, 0, 0);
+    return due;
+  };
+  const deposit = { id: 'dep-' + reference, date: 'Today', amountUSD, paymentRef: reference };
+  if (paymentContext.saveToBuyPlanId) {
+    const planRef = db.collection('users').doc(uid).collection('saveToBuyPlans').doc(String(paymentContext.saveToBuyPlanId));
+    await db.runTransaction(async (transaction: any) => {
+      const snapshot = await transaction.get(planRef);
+      if (!snapshot.exists) throw new Error('The Pay Small Small plan could not be found for this contribution.');
+      const plan = snapshot.data() || {};
+      const deposits = Array.isArray(plan.deposits) ? plan.deposits : [];
+      if (deposits.some((entry: any) => entry.paymentRef === reference)) return;
+      const totalDepositedUSD = Number(plan.totalDepositedUSD || 0) + amountUSD;
+      const completed = totalDepositedUSD >= Number(plan.totalAmountUSD || 0);
+      transaction.update(planRef, {
+        totalDepositedUSD,
+        nextDepositDue: completed ? 'Completed' : frequency === 'daily' ? 'Tomorrow' : frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
+        nextDepositDueAt: completed ? null : dueDate().toISOString(),
+        status: completed ? 'COMPLETED' : 'SAVING',
+        deposits: [...deposits, deposit],
+        updatedAt: new Date().toISOString()
+      });
+    });
+    return;
+  }
+  const firstItem = Array.isArray(paymentContext.cartItems) ? paymentContext.cartItems[0] : null;
+  const productId = String(firstItem?.productId || '');
+  if (!productId) throw new Error('The Pay Small Small payment is missing its product reference.');
+  const productSnapshot = await db.collection('products').doc(productId).get();
+  if (!productSnapshot.exists) throw new Error('The Pay Small Small product could not be found after payment verification.');
+  const product = productSnapshot.data() || {};
+  const totalAmountUSD = Number(product.basePriceUSD || 0) * Math.max(1, Number(firstItem?.quantity || 1));
+  if (!(totalAmountUSD > 0)) throw new Error('The Pay Small Small product price is invalid.');
+  const completed = amountUSD >= totalAmountUSD;
+  const planId = 'save-' + reference;
+  const planRef = db.collection('users').doc(uid).collection('saveToBuyPlans').doc(planId);
+  await db.runTransaction(async (transaction: any) => {
+    const snapshot = await transaction.get(planRef);
+    if (snapshot.exists) return;
+    transaction.create(planRef, {
+      id: planId, userId: uid, productId, productName: String(product.name || 'Pay Small Small product'),
+      productImage: Array.isArray(product.images) ? String(product.images[0] || '') : '',
+      totalAmountUSD, minDepositPercent: 0, initialDepositUSD: amountUSD, totalDepositedUSD: amountUSD,
+      frequency, nextDepositDue: completed ? 'Completed' : frequency === 'daily' ? 'Tomorrow' : frequency === 'weekly' ? 'In 7 days' : 'In 30 days',
+      nextDepositDueAt: completed ? null : dueDate().toISOString(), status: completed ? 'COMPLETED' : 'SAVING',
+      deposits: [deposit], createdAt: new Date().toISOString(), paymentReference: reference
+    });
+  });
+}
+
 app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   const signingSecret = process.env.PAYSTACK_WEBHOOK_SECRET;
@@ -1422,6 +1480,7 @@ app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
         throw new Error('An existing payment reference does not match this verified Flutterwave transaction.');
       }
     }
+    await applyVerifiedSaveToBuyPayment(db, signed.uid, paymentContext, reference, signed.amountKobo);
     return res.status(200).json({ received: true });
   } catch (error) {
     return res.status(400).json({ received: false, error: error instanceof Error ? error.message : 'Webhook processing failed.' });
@@ -1532,6 +1591,7 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
       const existing = await paymentDoc.get();
       if (!existing.exists || existing.data()?.uid !== req.auth!.uid || existing.data()?.amountKobo !== signed.amountKobo) throw writeError;
     }
+    await applyVerifiedSaveToBuyPayment(getVerifiedPaymentFirestore(), signed.uid, paymentContext, reference, signed.amountKobo);
     if (paymentContext?.paymentMode === 'osusu') {
       const groupRef = getVerifiedPaymentFirestore().collection('osusuGroups').doc(String(paymentContext.osusuGroupId));
       await getVerifiedPaymentFirestore().runTransaction(async (transaction) => {

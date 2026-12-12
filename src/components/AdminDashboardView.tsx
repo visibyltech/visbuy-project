@@ -762,48 +762,18 @@ export const AdminDashboardView: React.FC = () => {
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
             {orders.map((order) => (
-              <div key={order.id} className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-900 font-mono">{order.orderNumber}</span>
-                    <span className="text-slate-400">· {order.customer.name} ({order.customer.countryCode})</span>
-                    <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-semibold font-mono">
-                      {formatPrice(order.totalUSD)}
-                    </span>
-                  </div>
-                  <div className="text-slate-500">
-                    Address: {order.customer.streetAddress}, {order.customer.city} · Tracking: {order.trackingNumber}
-                  </div>
-                  <div className="text-[11px] text-slate-400">
-                    Method: {order.paymentMethod} · Items: {order.items.length} product(s)
-                  </div>
-                  {order.receiptKey && <div className="text-xs mt-2 flex items-center gap-2"><button type="button" onClick={async () => {
-                    const popup = window.open('about:blank', '_blank');
-                    try {
-                      const user = auth.currentUser;
-                      if (!user) throw new Error('Please sign in again to view this receipt.');
-                      const token = await user.getIdToken();
-                      const response = await fetch('/api/payments/bank-transfer/receipt/view', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ key: order.receiptKey }) });
-                      const result = await response.json();
-                      if (!response.ok || !result.url) throw new Error(result.error || 'Unable to open receipt.');
-                      if (popup) popup.location.href = result.url; else window.location.assign(result.url);
-                    } catch (error) {
-                      if (popup && !popup.closed) popup.close();
-                      window.alert(error instanceof Error ? error.message : 'Unable to open receipt.');
-                    }
-                  }} className="font-semibold text-[#0047FF] underline">View bank transfer receipt</button><span className={order.receiptStatus === 'VERIFIED' ? 'text-emerald-700' : 'text-amber-700'}>{order.receiptStatus === 'VERIFIED' ? 'Verified' : 'Awaiting manual verification'}</span></div>}
+              <details key={order.id} className="group bg-white">
+                <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                  <div className="min-w-0 flex-1"><strong className="block truncate text-xs text-slate-900">{order.orderNumber} · {order.customer.name || 'Customer'}</strong><span className="text-[11px] text-slate-500">{order.items.length} item(s) · {order.paymentMethod}</span></div>
+                  <div className="shrink-0 text-right"><strong className="text-xs text-emerald-700">{formatPrice(order.totalUSD)}</strong><div className="text-[10px] text-slate-500">{String(order.deliveryStatus || '').replaceAll('_',' ')} · <span className="inline-block transition-transform group-open:rotate-180">⌄</span></div></div>
+                </summary>
+                <div className="space-y-3 border-t border-slate-100 p-3 text-xs">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2"><div><span className="text-slate-500">Customer</span><p className="font-semibold">{order.customer.name} · {order.customer.countryCode}</p><p className="break-all">{order.customer.email || ''}</p></div><div><span className="text-slate-500">Delivery address</span><p>{order.customer.streetAddress}, {order.customer.city}</p><p>Tracking: {order.trackingNumber || 'Not assigned'}</p></div></div>
+                  <div><span className="text-slate-500">Items</span>{order.items.map((item:any,index:number)=><p key={item.id || index} className="mt-1 break-words">{item.quantity} × {item.name || item.productName || 'Product'}</p>)}</div>
+                  {order.receiptKey && <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={async () => { const popup=window.open('about:blank','_blank'); try { const user=auth.currentUser; if(!user) throw new Error('Please sign in again to view this receipt.'); const token=await user.getIdToken(); const response=await fetch('/api/payments/bank-transfer/receipt/view',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({key:order.receiptKey})}); const result=await response.json(); if(!response.ok||!result.url) throw new Error(result.error||'Unable to open receipt.'); if(popup) popup.location.href=result.url; else window.location.assign(result.url); } catch(error) { if(popup&&!popup.closed) popup.close(); window.alert(error instanceof Error?error.message:'Unable to open receipt.'); } }} className="font-semibold text-[#0047FF] underline">View bank transfer receipt</button><span className={order.receiptStatus === 'VERIFIED' ? 'text-emerald-700' : 'text-amber-700'}>{order.receiptStatus === 'VERIFIED' ? 'Verified' : 'Awaiting manual verification'}</span></div>}
+                  <label className="block text-[11px] font-semibold text-slate-600">Update order status<select aria-label={'Update status for ' + order.orderNumber} value={order.deliveryStatus} onChange={(event) => { const next=event.target.value as typeof order.deliveryStatus; updateOrderStatus(order.id,next); addNotification('Order Status Updated','Order '+order.orderNumber+' is now '+next.replaceAll('_',' '),'order'); }} className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-700">{['ORDER_CONFIRMED','PROCESSING','DISPATCHED','IN_TRANSIT','OUT_FOR_DELIVERY','DELIVERED','CANCELLED'].map(status=><option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label>
                 </div>
-
-                <div className="flex items-center gap-3">
-                  <select aria-label={'Update status for ' + order.orderNumber} value={order.deliveryStatus} onChange={(event) => {
-                    const next = event.target.value as typeof order.deliveryStatus;
-                    updateOrderStatus(order.id, next);
-                    addNotification('Order Status Updated', 'Order ' + order.orderNumber + ' is now ' + next.replaceAll('_', ' '), 'order');
-                  }} className="max-w-[190px] rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-700">
-                    {['ORDER_CONFIRMED','PROCESSING','DISPATCHED','IN_TRANSIT','OUT_FOR_DELIVERY','DELIVERED','CANCELLED'].map(status => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}
-                  </select>
-                </div>
-              </div>
+              </details>
             ))}
           </div>
         </div>
@@ -871,27 +841,22 @@ export const AdminDashboardView: React.FC = () => {
           ) : (
             <div className="space-y-2">
               {filteredProducts.map((prod) => (
-                <article key={prod.id} className="min-w-0 rounded-xl border border-slate-200 bg-white px-2.5 py-2 shadow-sm">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <img src={prod.images?.[0] || ''} alt={prod.name} onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} className="h-14 w-14 shrink-0 rounded-lg border border-slate-100 bg-slate-50 object-contain" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-xs font-bold leading-4 text-slate-900">{prod.name}</h3>
-                      <p className="mt-0.5 truncate text-[10px] text-slate-500">{prod.brand || 'Unbranded'} · {prod.category}</p>
-                      <div className="mt-1 flex items-center gap-3 text-[11px]">
-                        <span className="font-extrabold text-slate-900">{formatPrice(prod.basePriceUSD)}</span>
-                        <span className="text-slate-500">Stock: <b className="text-slate-700">{prod.stockCount ?? 0}</b></span>
-                      </div>
+                <details key={prod.id} className="group min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <summary className="flex cursor-pointer list-none items-center gap-2.5 p-2.5 [&::-webkit-details-marker]:hidden">
+                    <img src={prod.images?.[0] || ''} alt={prod.name} onError={(event) => { event.currentTarget.style.visibility='hidden'; }} className="h-11 w-11 shrink-0 rounded-lg border border-slate-100 bg-slate-50 object-contain"/>
+                    <div className="min-w-0 flex-1"><h3 className="truncate text-xs font-bold text-slate-900">{prod.name}</h3><p className="truncate text-[10px] text-slate-500">{prod.brand || 'Unbranded'} · {prod.category}</p></div>
+                    <div className="shrink-0 text-right"><strong className="block text-xs">{formatPrice(prod.basePriceUSD)}</strong><span className="text-[10px] text-slate-500">Stock {prod.stockCount ?? 0} · <span className="inline-block transition-transform group-open:rotate-180">⌄</span></span></div>
+                  </summary>
+                  <div className="space-y-2 border-t border-slate-100 p-3">
+                    <p className="text-xs text-slate-600">{prod.description || 'No product description added.'}</p>
+                    <p className="text-[10px] text-slate-400 break-all">Product ID: {prod.id}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={() => setEditingProduct({ ...prod, images: Array.isArray(prod.images) ? prod.images : [] })} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700"><Edit className="h-3.5 w-3.5"/>Edit</button>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">{uploadingProductId === prod.id ? 'Uploading…' : 'Change photo'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" disabled={uploadingProductId === prod.id} onChange={(event)=>{void handleProductImageUpload(prod,event.target.files?.[0]);event.currentTarget.value='';}}/></label>
+                      <button onClick={async()=>{if(!window.confirm('Delete "'+prod.name+'" from the live catalogue? This cannot be undone.'))return;try{await deleteDoc(doc(db,'products',prod.id));setProductList(previous=>previous.filter(item=>item.id!==prod.id));}catch(error){window.alert(error instanceof Error?error.message:'Could not delete product.');}}} className="inline-flex items-center gap-1.5 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"><X className="h-3.5 w-3.5"/>Delete</button>
                     </div>
                   </div>
-                  <div className="mt-2 flex gap-2 overflow-x-auto border-t border-slate-100 pt-2 pb-0.5">
-                    <button onClick={() => setEditingProduct({ ...prod, images: Array.isArray(prod.images) ? prod.images : [] })} className="inline-flex min-w-[104px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700"><Edit className="h-3.5 w-3.5" /> Edit</button>
-                    <label className="inline-flex min-w-[112px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
-                      {uploadingProductId === prod.id ? 'Uploading…' : 'Change photo'}
-                      <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="hidden" disabled={uploadingProductId === prod.id} onChange={(event) => { void handleProductImageUpload(prod, event.target.files?.[0]); event.currentTarget.value = ''; }} />
-                    </label>
-                    <button onClick={async () => { if (!window.confirm('Delete "' + prod.name + '" from the live catalogue? This cannot be undone.')) return; try { await deleteDoc(doc(db, 'products', prod.id)); setProductList(previous => previous.filter(item => item.id !== prod.id)); } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not delete product.'); } }} className="inline-flex min-w-[92px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"><X className="h-3.5 w-3.5" /> Delete</button>
-                  </div>
-                </article>
+                </details>
               ))}
             </div>
           )}

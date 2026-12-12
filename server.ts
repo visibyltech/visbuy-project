@@ -1636,7 +1636,7 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
       return res.status(409).json({ success: false, error: 'The confirmed payment amount or currency does not match this checkout.' });
     }
     const paymentDoc = getVerifiedPaymentFirestore().collection('paymentVerifications').doc(reference);
-    const paymentRecord = { uid: req.auth!.uid, amountKobo: signed.amountKobo, currency: 'NGN', status: 'success', provider: 'paystack', paymentMode: paymentContext.paymentMode || 'unknown', paymentContext, verifiedAt: new Date().toISOString() };
+    const paymentRecord = { uid: req.auth!.uid, email: String(result.data?.customer?.email || req.auth!.email || ''), customerName: String(result.data?.customer?.first_name || '') + ' ' + String(result.data?.customer?.last_name || ''), amountKobo: signed.amountKobo, amountNgn: signed.amountKobo / 100, currency: 'NGN', status: 'success', provider: 'paystack', reference, transactionId: String(result.data?.id || ''), paidAt: result.data?.paid_at || null, paymentMode: paymentContext.paymentMode || 'unknown', paymentContext, verifiedAt: new Date().toISOString(), source: 'customer-verification' };
     try { await paymentDoc.create(paymentRecord); }
     catch (writeError) {
       const existing = await paymentDoc.get();

@@ -57,17 +57,17 @@ export const AdminDashboardView: React.FC = () => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       if (unsubscribeRole) unsubscribeRole();
       if (!user) { setAdminAccess('denied'); return; }
-      if (['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(user.email?.toLowerCase() || '')) { setAdminAccess('granted'); }
+      if (['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com', 'telvintiveh91@gmail.com'].includes(user.email?.toLowerCase() || '')) { setAdminAccess('granted'); }
       setAdminEmail(user.email || '');
-      if (['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(user.email?.toLowerCase() || '')) {
+      if (['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com', 'telvintiveh91@gmail.com'].includes(user.email?.toLowerCase() || '')) {
         try { await setDoc(doc(db, 'adminUsers', user.uid), { uid: user.uid, email: user.email, role: 'super_admin', updatedAt: new Date().toISOString() }, { merge: true }); } catch (error) { console.error('Super admin bootstrap failed:', error); }
       }
-      const isVerifiedOwner = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(user.email?.toLowerCase() || '');
+      const isVerifiedOwner = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com', 'telvintiveh91@gmail.com'].includes(user.email?.toLowerCase() || '');
       unsubscribeRole = onSnapshot(doc(db, 'adminUsers', user.uid), (snapshot) => setAdminAccess(snapshot.exists() || isVerifiedOwner ? 'granted' : 'denied'), () => setAdminAccess(isVerifiedOwner ? 'granted' : 'denied'));
     });
     return () => { unsubscribeAuth(); if (unsubscribeRole) unsubscribeRole(); };
   }, []);
-  const isSuperAdmin = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'].includes(auth.currentUser?.email?.toLowerCase() || '');
+  const isSuperAdmin = ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com', 'telvintiveh91@gmail.com'].includes(auth.currentUser?.email?.toLowerCase() || '');
   const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'orders' | 'osusu' | 'saveToBuy' | 'applications' | 'team' | 'countries' | 'logs' | 'payments'>('analytics');
   const [osusuApplications, setOsusuApplications] = useState<Array<Record<string, any>>>([]);
   const [paymentRecords, setPaymentRecords] = useState<Array<Record<string, any>>>([]);
@@ -650,31 +650,32 @@ export const AdminDashboardView: React.FC = () => {
               const percent = target > 0 ? Math.min(100, Math.round(deposited / target * 100)) : 0;
               const customer = plan.customer || {};
               const completed = ['COMPLETED','DELIVERED'].includes(String(plan.status));
-              return <article key={plan.id} className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    {plan.productImage ? <img src={plan.productImage} alt="" className="h-14 w-14 rounded-xl object-cover bg-slate-100"/> : null}
-                    <div className="min-w-0"><h3 className="font-bold text-slate-900">{plan.productName || 'Pay Small Small item'}</h3><p className="text-xs text-slate-500">Plan: {plan.id} · {String(plan.frequency || 'daily').toUpperCase()}</p></div>
+              return <details key={plan.id} className="group rounded-xl border border-slate-200 bg-white shadow-sm">
+                <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                  {plan.productImage ? <img src={plan.productImage} alt="" className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 object-cover"/> : <div className="h-12 w-12 shrink-0 rounded-lg bg-slate-100"/>}
+                  <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-bold text-slate-900">{plan.productName || 'Pay Small Small item'}</h3><p className="mt-0.5 text-[11px] text-slate-500">{customer.name || customer.displayName || customer.fullName || customer.email || 'Customer'} · Paid {formatPrice(deposited)} of {formatPrice(target)}</p></div>
+                  <div className="shrink-0 text-right"><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{plan.status || 'SAVING'}</span><div className="mt-1 text-xs font-bold text-slate-500">{percent}% <span className="inline-block transition-transform group-open:rotate-180">⌄</span></div></div>
+                </summary>
+                <div className="space-y-3 border-t border-slate-100 p-3">
+                  <p className="text-[11px] text-slate-500">Plan ID: <span className="break-all font-mono">{plan.id}</span> · {String(plan.frequency || 'daily').toUpperCase()}</p>
+                  <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                    <div><span className="text-xs text-slate-500">Customer</span><p className="font-semibold">{customer.name || customer.displayName || customer.fullName || 'Name not provided'}</p><p className="break-all text-xs text-slate-600">{customer.email || 'Email not provided'}</p></div>
+                    <div><span className="text-xs text-slate-500">Phone / WhatsApp</span><p className="font-semibold">{customer.phone || customer.phoneNumber || customer.whatsapp || 'Not provided'}</p></div>
+                    <div className="sm:col-span-2"><span className="text-xs text-slate-500">Delivery address</span><p className="font-semibold">{[customer.address,customer.city,customer.state,customer.country].filter(Boolean).join(', ') || 'Collect at checkout / confirm with customer'}</p></div>
                   </div>
-                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{plan.status || 'SAVING'}</span>
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-4">
+                    <div><div className="text-[11px] text-slate-500">Product target</div><strong className="text-sm">{formatPrice(target)}</strong></div>
+                    <div><div className="text-[11px] text-slate-500">Paid so far</div><strong className="text-sm text-emerald-700">{formatPrice(deposited)}</strong></div>
+                    <div><div className="text-[11px] text-slate-500">Balance</div><strong className="text-sm">{formatPrice(Math.max(0,target-deposited))}</strong></div>
+                    <div><div className="text-[11px] text-slate-500">Progress</div><strong className="text-sm">{percent}%</strong></div>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-600" style={{width: percent + '%'}}/></div>
+                  <div><div className="mb-2 text-xs font-bold text-slate-700">Verified payment history ({Array.isArray(plan.deposits) ? plan.deposits.length : 0})</div>
+                    {Array.isArray(plan.deposits) && plan.deposits.length ? <div className="space-y-1">{plan.deposits.map((deposit:any) => <div key={deposit.paymentRef || deposit.id} className="rounded-lg border border-slate-100 px-3 py-2 text-xs"><div className="text-slate-600">{deposit.date || 'Verified contribution'}</div><div className="my-1 break-all font-mono text-[10px] text-slate-400">{deposit.paymentRef || 'Reference unavailable'}</div><strong>{formatPrice(Number(deposit.amountUSD || 0))}</strong></div>)}</div> : <p className="text-xs text-slate-500">No verified deposits listed.</p>}
+                  </div>
+                  {completed && <div className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Fully paid — ready for customer contact and delivery processing.</div>}
                 </div>
-                <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                  <div><span className="text-xs text-slate-500">Customer</span><p className="font-semibold">{customer.name || customer.displayName || customer.fullName || 'Name not provided'}</p><p className="break-all text-xs text-slate-600">{customer.email || 'Email not provided'}</p></div>
-                  <div><span className="text-xs text-slate-500">Phone / WhatsApp</span><p className="font-semibold">{customer.phone || customer.phoneNumber || customer.whatsapp || 'Not provided'}</p></div>
-                  <div><span className="text-xs text-slate-500">Delivery address</span><p className="font-semibold">{[customer.address,customer.city,customer.state,customer.country].filter(Boolean).join(', ') || 'Collect at checkout / confirm with customer'}</p></div>
-                </div>
-                <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-4">
-                  <div><div className="text-xs text-slate-500">Product target</div><strong>{formatPrice(target)}</strong></div>
-                  <div><div className="text-xs text-slate-500">Paid so far</div><strong className="text-emerald-700">{formatPrice(deposited)}</strong></div>
-                  <div><div className="text-xs text-slate-500">Balance</div><strong>{formatPrice(Math.max(0,target-deposited))}</strong></div>
-                  <div><div className="text-xs text-slate-500">Progress</div><strong>{percent}%</strong></div>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-600" style={{width: percent + '%'}}/></div>
-                <div><div className="mb-2 text-xs font-bold text-slate-700">Verified payment history ({Array.isArray(plan.deposits) ? plan.deposits.length : 0})</div>
-                  {Array.isArray(plan.deposits) && plan.deposits.length ? <div className="space-y-1">{plan.deposits.map((deposit:any) => <div key={deposit.paymentRef || deposit.id} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2 text-xs"><span>{deposit.date || 'Verified contribution'} · {deposit.paymentRef || 'Reference unavailable'}</span><strong>{formatPrice(Number(deposit.amountUSD || 0))}</strong></div>)}</div> : <p className="text-xs text-slate-500">No verified deposits listed.</p>}
-                </div>
-                {completed && <div className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">Fully paid — ready for customer contact and delivery processing.</div>}
-              </article>;
+              </details>;
             })}</div>
           )}
         </div>
@@ -691,11 +692,13 @@ export const AdminDashboardView: React.FC = () => {
           </div>
           {paymentRecords.length === 0 ? <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-500">No confirmed online payments have been recorded yet.</p> : (
             <div className="space-y-2">{paymentRecords.map((payment) => (
-              <article key={payment.id} className="rounded-xl border border-slate-200 bg-white p-3 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2"><strong>{payment.customerName || payment.email || payment.uid || 'Customer'}</strong><span className="font-bold text-emerald-700">{payment.currency || 'NGN'} {Number(payment.amountNgn ?? Number(payment.amountKobo || 0) / 100).toLocaleString('en-NG')}</span></div>
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500"><span>{String(payment.provider || 'Payment').toUpperCase()}</span><span>{payment.paymentMode || payment.paymentContext?.paymentMode || 'Payment'}</span><span>{payment.status || 'confirmed'}</span><span>{payment.paidAt || payment.verifiedAt || ''}</span></div>
-                <p className="mt-1 break-all text-[11px] text-slate-400">Reference: {payment.id}</p>
-              </article>
+              <details key={payment.id} className="group rounded-xl border border-slate-200 bg-white">
+                <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                  <div className="min-w-0 flex-1"><strong className="block truncate text-sm text-slate-900">{payment.customerName || payment.email || payment.uid || 'Customer'}</strong><span className="text-[11px] text-slate-500">{String(payment.provider || 'Payment').toUpperCase()} · {payment.paymentMode || payment.paymentContext?.paymentMode || 'Payment'}</span></div>
+                  <div className="shrink-0 text-right"><strong className="text-sm text-emerald-700">{payment.currency || 'NGN'} {Number(payment.amountNgn ?? Number(payment.amountKobo || 0) / 100).toLocaleString('en-NG')}</strong><div className="text-[10px] text-slate-400">{payment.status || 'confirmed'} · <span className="inline-block transition-transform group-open:rotate-180">⌄</span></div></div>
+                </summary>
+                <div className="space-y-2 border-t border-slate-100 px-3 py-3 text-xs"><div><span className="text-slate-500">Customer email</span><p className="break-all font-medium">{payment.email || 'Not recorded'}</p></div><div><span className="text-slate-500">Date</span><p>{payment.paidAt || payment.verifiedAt || 'Not recorded'}</p></div><div><span className="text-slate-500">Payment reference</span><p className="mt-1 break-all rounded-lg bg-slate-50 p-2 font-mono text-[10px] leading-5 text-slate-600">{payment.id}</p></div><div><span className="text-slate-500">Product / payment details</span><p className="break-words">{payment.paymentContext?.productName || payment.paymentContext?.description || payment.paymentContext?.paymentMode || 'Details not supplied by checkout'}</p></div></div>
+              </details>
             ))}</div>
           )}
         </div>

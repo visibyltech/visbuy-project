@@ -1375,15 +1375,16 @@ app.get('/api/customer/save-to-buy', requireAuth, async (req: AuthedRequest, res
     const uid = req.auth!.uid;
     const email = String(req.auth?.email || '').trim().toLowerCase();
     const ownPayments = await db.collection('paymentVerifications').where('uid', '==', uid).get();
-    let paymentDocs = ownPayments.docs;
-    // If the customer account was recreated with the same verified email, safely
-    // recover its verified history by exact account email rather than showing zero.
-    if (!paymentDocs.length && email) {
+    const paymentById = new Map<string, any>(ownPayments.docs.map((entry: any) => [entry.id, entry]));
+    // Also recover verified history created under an earlier UID only when the
+    // payment provider's recorded customer email exactly matches this account.
+    if (email) {
       const emailMatches = await db.collection('paymentVerifications').where('email', '==', req.auth!.email).get();
-      paymentDocs = emailMatches.docs.filter((entry: any) =>
-        String(entry.data()?.email || '').trim().toLowerCase() === email
-      );
+      emailMatches.docs.forEach((entry: any) => {
+        if (String(entry.data()?.email || '').trim().toLowerCase() === email) paymentById.set(entry.id, entry);
+      });
     }
+    const paymentDocs = Array.from(paymentById.values());
     const ownerUids = new Set<string>([uid]);
     paymentDocs.forEach((entry: any) => {
       const data = entry.data() || {};

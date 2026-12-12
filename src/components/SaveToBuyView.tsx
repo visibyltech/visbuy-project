@@ -21,9 +21,7 @@ export const SaveToBuyView: React.FC = () => {
     formatPrice,
     currentCountry,
     openPaymentModal,
-    makeSaveDeposit,
     openProductDetail,
-    createSaveToBuyPlan,
   } = useVisbuy();
 
   const [isNewPlanModalOpen, setIsNewPlanModalOpen] = useState(false);

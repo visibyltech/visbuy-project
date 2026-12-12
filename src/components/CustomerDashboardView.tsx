@@ -51,7 +51,7 @@ export const CustomerDashboardView: React.FC = () => {
       const paymentsQuery = query(collection(db, 'paymentVerifications'), where('uid', '==', user.uid));
       stopPayments = onSnapshot(paymentsQuery, (snapshot) => {
         const rows = snapshot.docs.map(entry => ({ id: entry.id, ...entry.data() }));
-        rows.sort((a, b) => String(b.verifiedAt || b.paidAt || '').localeCompare(String(a.verifiedAt || a.paidAt || '')));
+        rows.sort((a: Record<string, any>, b: Record<string, any>) => String(b.verifiedAt || b.paidAt || '').localeCompare(String(a.verifiedAt || a.paidAt || '')));
         setVerifiedPayments(rows);
       }, (error) => console.error('VISBUY verified payment history failed to load:', error));
     });

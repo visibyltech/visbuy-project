@@ -11,6 +11,7 @@ on:
       - 'public/**'
       - 'android-assets/**'
       - 'package.json'
+      - 'tsconfig.json'
       - 'capacitor.config.json'
       - 'server.ts'
       - '.github/workflows/android-apk.yml'

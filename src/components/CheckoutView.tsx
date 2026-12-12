@@ -28,7 +28,6 @@ export const CheckoutView: React.FC = () => {
     toLocalAmount,
     placeOrder,
     openPaymentModal,
-    createSaveToBuyPlan,
     createBnplPlan,
     setActiveView,
   } = useVisbuy();

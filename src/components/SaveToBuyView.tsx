@@ -45,10 +45,9 @@ export const SaveToBuyView: React.FC = () => {
       initialDepositUSD,
       `Pay Small Small · first daily contribution`,
       () => {
-        createSaveToBuyPlan(product, initialDepositUSD, frequency);
         setIsNewPlanModalOpen(false);
       },
-      { cartItems: [{ productId: product.id, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy' }
+      { cartItems: [{ productId: product.id, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy', saveContributionNgn: Math.round(initialDepositUSD * (1500)), saveFrequency: frequency }
     );
   };
 
@@ -227,8 +226,8 @@ export const SaveToBuyView: React.FC = () => {
                           `Pay Small Small contribution: ${plan.productName}`,
                           depositAmountUSD,
                           `Pay Small Small daily contribution (${formatPrice(depositAmountUSD)})`,
-                          () => makeSaveDeposit(plan.id, depositAmountUSD),
-                          { cartItems: [{ productId: plan.productId, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy' }
+                          () => {},
+                          { cartItems: [{ productId: plan.productId, quantity: 1 }], countryCode: currentCountry.code, deliveryMethod: 'DOORSTEP_EXPRESS', paymentMode: 'saveToBuy', saveContributionNgn: 1000, saveFrequency: plan.frequency, saveToBuyPlanId: plan.id }
                         );
                       }}
                       className="py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-all shadow-xs cursor-pointer"

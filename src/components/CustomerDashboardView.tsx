@@ -42,20 +42,38 @@ export const CustomerDashboardView: React.FC = () => {
   } = useVisbuy();
 
   const [verifiedPayments, setVerifiedPayments] = useState<Array<Record<string, any>>>([]);
+  const [customerSaveToBuyPlans, setCustomerSaveToBuyPlans] = useState<Array<Record<string, any>> | null>(null);
+  const [savingsHistoryError, setSavingsHistoryError] = useState('');
+  const dashboardSaveToBuyPlans = customerSaveToBuyPlans ?? saveToBuyPlans;
   useEffect(() => {
-    let stopPayments: (() => void) | undefined;
+    let requestVersion = 0;
     const stopAuth = onAuthStateChanged(auth, (user) => {
-      stopPayments?.();
-      stopPayments = undefined;
-      if (!user) { setVerifiedPayments([]); return; }
-      const paymentsQuery = query(collection(db, 'paymentVerifications'), where('uid', '==', user.uid));
-      stopPayments = onSnapshot(paymentsQuery, (snapshot) => {
-        const rows = snapshot.docs.map(entry => ({ id: entry.id, ...entry.data() }));
-        rows.sort((a: Record<string, any>, b: Record<string, any>) => String(b.verifiedAt || b.paidAt || '').localeCompare(String(a.verifiedAt || a.paidAt || '')));
-        setVerifiedPayments(rows);
-      }, (error) => console.error('VISBUY verified payment history failed to load:', error));
+      const version = ++requestVersion;
+      if (!user) {
+        setVerifiedPayments([]);
+        setCustomerSaveToBuyPlans(null);
+        setSavingsHistoryError('');
+        return;
+      }
+      setSavingsHistoryError('');
+      void user.getIdToken().then((token) => fetch('/api/customer/save-to-buy', {
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }
+      })).then(async (response) => {
+        const contentType = response.headers.get('content-type') || '';
+        const payload = contentType.includes('application/json') ? await response.json() : {};
+        if (!response.ok) throw new Error(payload.error || 'Could not load your verified Pay Small Small history.');
+        return payload;
+      }).then((payload) => {
+        if (version !== requestVersion) return;
+        setCustomerSaveToBuyPlans(Array.isArray(payload.plans) ? payload.plans : []);
+        setVerifiedPayments(Array.isArray(payload.payments) ? payload.payments : []);
+      }).catch((error) => {
+        if (version !== requestVersion) return;
+        console.error('VISBUY customer savings history failed to load:', error);
+        setSavingsHistoryError(error instanceof Error ? error.message : 'Could not load your savings history.');
+      });
     });
-    return () => { stopAuth(); stopPayments?.(); };
+    return () => { requestVersion++; stopAuth(); };
   }, []);
 
   const [authReady, setAuthReady] = useState(false);
@@ -151,7 +169,7 @@ export const CustomerDashboardView: React.FC = () => {
             <div className="text-sm sm:text-lg font-extrabold text-emerald-800 font-mono mt-0.5 break-words">
               {formatPrice(
                 rentSavingsTargets.reduce((s, t) => s + t.savedAmountUSD, 0) +
-                  saveToBuyPlans.reduce((s, p) => s + p.totalDepositedUSD, 0)
+                  dashboardSaveToBuyPlans.reduce((s, p) => s + p.totalDepositedUSD, 0)
               )}
             </div>
           </div>
@@ -204,7 +222,7 @@ export const CustomerDashboardView: React.FC = () => {
           }`}
         >
           <PiggyBank className="w-4 h-4" />
-          <span>Pay Small Small ({saveToBuyPlans.length})</span>
+          <span>Pay Small Small ({dashboardSaveToBuyPlans.length})</span>
         </button>
 
         <button
@@ -420,7 +438,7 @@ export const CustomerDashboardView: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {saveToBuyPlans.map((plan) => {
+            {dashboardSaveToBuyPlans.map((plan) => {
               const pct = Math.round((plan.totalDepositedUSD / plan.totalAmountUSD) * 100);
               return (
                 <div key={plan.id} className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
@@ -456,11 +474,13 @@ export const CustomerDashboardView: React.FC = () => {
           <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-bold text-slate-900">Verified payment history</h3>
-              <span className="text-xs text-slate-500">{verifiedPayments.filter(payment => (payment.paymentMode || payment.paymentContext?.paymentMode) === 'saveToBuy').length} contributions</span>
+              <span className="text-xs text-slate-500">{verifiedPayments.length} contributions</span>
             </div>
-            {verifiedPayments.filter(payment => (payment.paymentMode || payment.paymentContext?.paymentMode) === 'saveToBuy').length === 0
-              ? <p className="text-sm text-slate-500">Your confirmed Pay Small Small payments will appear here.</p>
-              : verifiedPayments.filter(payment => (payment.paymentMode || payment.paymentContext?.paymentMode) === 'saveToBuy').map(payment => (
+            {savingsHistoryError
+              ? <p role="alert" className="text-sm text-red-600">{savingsHistoryError}</p>
+              : verifiedPayments.length === 0
+                ? <p className="text-sm text-slate-500">Your confirmed Pay Small Small payments will appear here.</p>
+                : verifiedPayments.map(payment => (
                 <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-800">Pay Small Small contribution</p>

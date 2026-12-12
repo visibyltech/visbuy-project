@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { useVisbuy } from '../context/VisbuyContext';
 import {
   User,
@@ -40,6 +40,23 @@ export const CustomerDashboardView: React.FC = () => {
     openPaymentModal,
     cancelOrder,
   } = useVisbuy();
+
+  const [verifiedPayments, setVerifiedPayments] = useState<Array<Record<string, any>>>([]);
+  useEffect(() => {
+    let stopPayments: (() => void) | undefined;
+    const stopAuth = onAuthStateChanged(auth, (user) => {
+      stopPayments?.();
+      stopPayments = undefined;
+      if (!user) { setVerifiedPayments([]); return; }
+      const paymentsQuery = query(collection(db, 'paymentVerifications'), where('uid', '==', user.uid));
+      stopPayments = onSnapshot(paymentsQuery, (snapshot) => {
+        const rows = snapshot.docs.map(entry => ({ id: entry.id, ...entry.data() }));
+        rows.sort((a, b) => String(b.verifiedAt || b.paidAt || '').localeCompare(String(a.verifiedAt || a.paidAt || '')));
+        setVerifiedPayments(rows);
+      }, (error) => console.error('VISBUY verified payment history failed to load:', error));
+    });
+    return () => { stopAuth(); stopPayments?.(); };
+  }, []);
 
   const [authReady, setAuthReady] = useState(false);
   const [currentUser, setCurrentUser] = useState(auth.currentUser);
@@ -436,6 +453,27 @@ export const CustomerDashboardView: React.FC = () => {
               );
             })}
           </div>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-bold text-slate-900">Verified payment history</h3>
+              <span className="text-xs text-slate-500">{verifiedPayments.filter(payment => (payment.paymentMode || payment.paymentContext?.paymentMode) === 'saveToBuy').length} contributions</span>
+            </div>
+            {verifiedPayments.filter(payment => (payment.paymentMode || payment.paymentContext?.paymentMode) === 'saveToBuy').length === 0
+              ? <p className="text-sm text-slate-500">Your confirmed Pay Small Small payments will appear here.</p>
+              : verifiedPayments.filter(payment => (payment.paymentMode || payment.paymentContext?.paymentMode) === 'saveToBuy').map(payment => (
+                <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800">Pay Small Small contribution</p>
+                    <p className="text-xs text-slate-500">{payment.provider?.toUpperCase() || 'PAYMENT'} · {payment.paidAt || payment.verifiedAt || 'Confirmed'}</p>
+                    <p className="text-[10px] text-slate-400 break-all">Ref: {payment.reference || payment.id}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold text-emerald-700">₦{Number(payment.amountNgn ?? Number(payment.amountKobo || 0) / 100).toLocaleString('en-NG')}</p>
+                    <p className="text-xs font-semibold text-emerald-700">Successful</p>
+                  </div>
+                </div>
+              ))}
+          </section>
         </div>
       )}
 

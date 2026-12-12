@@ -214,13 +214,6 @@ export const CheckoutView: React.FC = () => {
       `VISBUY Checkout · ${modeLabel} via ${paymentGateway}`,
       (verifiedPayment) => {
 
-        if (selectedPaymentMode === 'saveToBuy') {
-          cart.forEach((item) => {
-            const planProduct = { ...item.product, basePriceUSD: item.product.basePriceUSD * item.quantity };
-            createSaveToBuyPlan(planProduct, firstContributionUSD, saveFrequency);
-          });
-        }
-
         placeOrder({
           customer: {
             name: customerName,

@@ -1481,6 +1481,7 @@ app.post('/api/webhooks/paystack', async (req: any, res: Response) => {
       }
     }
     await applyVerifiedSaveToBuyPayment(db, signed.uid, paymentContext, reference, signed.amountKobo);
+    await notifyVerifiedPayment({ uid: signed.uid, email: String(verified.data?.customer?.email || ''), amountNgn: signed.amountKobo / 100, reference, provider: 'paystack', paymentMode: paymentContext.paymentMode || 'unknown', paymentContext });
     return res.status(200).json({ received: true });
   } catch (error) {
     return res.status(400).json({ received: false, error: error instanceof Error ? error.message : 'Webhook processing failed.' });

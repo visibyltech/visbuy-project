@@ -7,7 +7,7 @@ import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import { X, ShieldCheck, CreditCard, Loader2, ArrowRight, ExternalLink } from 'lucide-react';
 
 export const PaymentModal: React.FC = () => {
-  const { paymentModal, closePaymentModal, currentCountry, formatPrice } = useVisbuy();
+  const { paymentModal, closePaymentModal, currentCountry, formatPrice, activeView } = useVisbuy();
   const checkoutPopup = useRef<Window | null>(null);
   const gateway = paymentModal.paymentContext?.gateway === 'flutterwave' ? 'Flutterwave' : 'Paystack';
   const gatewayPath = gateway.toLowerCase();
@@ -41,7 +41,7 @@ export const PaymentModal: React.FC = () => {
     setIsProcessing(true);
     try {
       const token = await user.getIdToken();
-      const response = await postApi(`/api/payments/${gatewayPath}/initialize`, { amountNgn: Math.round(paymentModal.amountUSD * nigeriaExchangeRate), email, paymentContext: paymentModal.paymentContext }, token);
+      const response = await postApi(`/api/payments/${gatewayPath}/initialize`, { amountNgn: Math.round(paymentModal.amountUSD * nigeriaExchangeRate), email, paymentContext: { ...paymentModal.paymentContext, returnTo: activeView } }, token);
       const responseText = await response.text();
       let result: any;
       try { result = JSON.parse(responseText); } catch {
@@ -62,7 +62,7 @@ export const PaymentModal: React.FC = () => {
     }
   };
 
-  const verifyPayment = async (browserClosed = false) => {
+  const verifyPayment = async (browserClosed = false, transactionId?: string) => {
     const user = auth.currentUser;
     if (!user || !reference) return;
     setIsProcessing(true); setError('');
@@ -90,6 +90,18 @@ export const PaymentModal: React.FC = () => {
   useEffect(() => {
     if (paymentModal.isOpen) { setAuthorizationUrl(''); setReference(''); setError(''); setCancelled(false); }
   }, [paymentModal.isOpen]);
+
+  useEffect(() => {
+    const onPaymentReturn = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.data?.type !== 'visbuy-payment-return') return;
+      if (event.data?.provider !== gatewayPath) return;
+      const returnedReference = String(event.data?.reference || '');
+      if (!reference || (returnedReference && returnedReference !== reference)) return;
+      void verifyPayment(false, String(event.data?.transactionId || '') || undefined);
+    };
+    window.addEventListener('message', onPaymentReturn);
+    return () => window.removeEventListener('message', onPaymentReturn);
+  }, [reference, gatewayPath]);
 
   useEffect(() => {
     if (!reference || !Capacitor.isNativePlatform()) return;

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { Browser } from '@capacitor/browser';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../firebase';
@@ -18,6 +19,7 @@ export const NativePushNotifications: React.FC = () => {
     let registrationListener: { remove: () => Promise<void> } | undefined;
     let actionListener: { remove: () => Promise<void> } | undefined;
     let errorListener: { remove: () => Promise<void> } | undefined;
+    let receivedListener: { remove: () => Promise<void> } | undefined;
 
     const registerToken = async (token: string) => {
       const user = auth.currentUser;
@@ -46,6 +48,15 @@ export const NativePushNotifications: React.FC = () => {
         const allowed = ['marketplace', 'customer-dashboard', 'save-to-buy', 'osusu-hub', 'rent-savings', 'cart', 'notifications'];
         setActiveView(allowed.includes(link) ? link : 'notifications');
       });
+      receivedListener = await PushNotifications.addListener('pushNotificationReceived', notification => {
+        void LocalNotifications.schedule({ notifications: [{
+          id: Math.floor(Date.now() % 2147483000),
+          title: notification.title || 'VISBUY update',
+          body: notification.body || 'You have a new VISBUY notification.',
+          schedule: { at: new Date(Date.now() + 250) },
+          extra: notification.data || {},
+        }] }).catch(error => console.error('VISBUY foreground notification display failed:', error));
+      });
       errorListener = await PushNotifications.addListener('registrationError', error => {
         console.error('VISBUY Firebase Cloud Messaging registration error:', error);
       });
@@ -65,7 +76,7 @@ export const NativePushNotifications: React.FC = () => {
     void start().catch(error => console.error('VISBUY push initialization failed:', error));
     return () => {
       disposed = true; stopAuth?.();
-      void registrationListener?.remove(); void actionListener?.remove(); void errorListener?.remove();
+      void registrationListener?.remove(); void actionListener?.remove(); void errorListener?.remove(); void receivedListener?.remove();
     };
   }, [setActiveView]);
   return null;

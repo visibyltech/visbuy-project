@@ -859,7 +859,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
 
 // Shared warm-instance cache prevents every storefront request from scanning Firestore.
 // CDN caching also reduces duplicate reads across Vercel serverless instances.
-const PRODUCT_CATALOG_CACHE_MS = 120_000;
+const PRODUCT_CATALOG_CACHE_MS = 600_000;
 let productCatalogCache: { products: any[]; cachedAt: number } | null = null;
 let productCatalogLoad: Promise<any[]> | null = null;
 
@@ -892,7 +892,7 @@ async function getCachedProductCatalog(): Promise<any[]> {
 
 // API: serve the shared public catalogue with bounded refreshes and stale-on-error fallback.
 app.get('/api/products', async (req: Request, res: Response) => {
-  res.setHeader('Cache-Control', 'public, s-maxage=120, stale-while-revalidate=300');
+  res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
   try {
     const products = await getCachedProductCatalog();
     let result = products;

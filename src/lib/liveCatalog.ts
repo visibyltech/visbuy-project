@@ -8,7 +8,26 @@ let sharedLoading = true;
 let lastSuccessAt = 0;
 let inFlight: Promise<void> | null = null;
 const listeners = new Set<(state: CatalogState) => void>();
-const CATALOG_FRESH_MS = 120_000;
+const CATALOG_FRESH_MS = 600_000;
+const BROWSER_CACHE_KEY = 'visbuy-catalog-cache-v1';
+const BROWSER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function readBrowserCache(): Product[] {
+  try {
+    if (typeof window === 'undefined') return [];
+    const raw = localStorage.getItem(BROWSER_CACHE_KEY);
+    if (!raw) return [];
+    const cached = JSON.parse(raw) as { savedAt?: number; products?: Product[] };
+    if (!Array.isArray(cached.products) || !cached.savedAt || Date.now() - cached.savedAt > BROWSER_CACHE_MAX_AGE_MS) return [];
+    return cached.products;
+  } catch { return []; }
+}
+
+function writeBrowserCache(products: Product[]) {
+  try {
+    if (typeof window !== 'undefined') localStorage.setItem(BROWSER_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), products }));
+  } catch { /* Browser storage can be full or disabled; the live catalogue still works. */ }
+}
 
 function publish() {
   const state = { products: sharedProducts, loading: sharedLoading, error: sharedError };
@@ -30,8 +49,10 @@ async function fetchCatalog(force = false): Promise<void> {
       sharedProducts = payload.products as Product[];
       lastSuccessAt = Date.now();
       sharedError = '';
+      writeBrowserCache(sharedProducts);
     } catch (cause) {
       // Keep the last known-good products visible during temporary network or quota failures.
+      if (!sharedProducts.length) sharedProducts = readBrowserCache();
       sharedError = cause instanceof Error ? cause.message : 'The VISBUY catalogue could not be loaded.';
     } finally {
       sharedLoading = false;
@@ -45,7 +66,7 @@ async function fetchCatalog(force = false): Promise<void> {
 /** One shared catalogue for storefront, categories, Osusu product lookup and admin inventory. */
 export function useLiveCatalog() {
   const [state, setState] = useState<CatalogState>(() => ({
-    products: sharedProducts,
+    products: sharedProducts.length ? sharedProducts : readBrowserCache(),
     loading: sharedLoading,
     error: sharedError,
   }));

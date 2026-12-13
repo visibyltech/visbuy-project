@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, collectionGroup, doc, getDoc, onSnapshot, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, collectionGroup, doc, getDoc, limit, onSnapshot, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES, AfricanCountry, AFRICAN_COUNTRIES_BY_CODE, formatCurrency, convertAmount } from '../data/africanCountries';
 import { Product } from '../data/products';
@@ -207,7 +207,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Public Osusu listings are loaded from Firestore; never display seeded demo circles.
   const [osusuGroups, setOsusuGroups] = useState<OsusuGroup[]>([]);
   const [selectedOsusuGroup, setSelectedOsusuGroup] = useState<OsusuGroup | null>(null);
-  useEffect(() => onSnapshot(collection(db, 'osusuGroups'), (snapshot) => {
+  useEffect(() => onSnapshot(query(collection(db, 'osusuGroups'), where('status', '==', 'RECRUITING'), limit(100)), (snapshot) => {
     const groups = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as OsusuGroup));
     groups.sort((left, right) => String(left.commencementDate).localeCompare(String(right.commencementDate)));
     setOsusuGroups(groups);

@@ -995,6 +995,35 @@ app.post('/api/notifications/register-device', requireAuth, async (req: AuthedRe
     const tokenRef = db.collection('users').doc(req.auth!.uid).collection('pushTokens').doc(tokenId);
     batch.set(tokenRef, { tokenId, token, platform, updatedAt: new Date().toISOString() }, { merge: true });
     await batch.commit();
+
+    // Deliver any previously persisted but undelivered alerts when this account
+    // registers a device (for example, if payment verification beat FCM setup).
+    const pending = await db.collection('users').doc(req.auth!.uid).collection('notifications')
+      .orderBy('timestamp', 'desc').limit(40).get();
+    const adminApp = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
+    if (adminApp) {
+      for (const entry of pending.docs) {
+        const alert = entry.data();
+        if (alert.pushDeliveredAt || !alert.title || !alert.message) continue;
+        try {
+          const result = await getMessaging(adminApp).send({
+            token,
+            notification: { title: String(alert.title), body: String(alert.message) },
+            android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default' } },
+            data: {
+              type: String(alert.type || 'order'),
+              link: String(alert.link || 'notifications'),
+              notificationId: String(alert.id || entry.id),
+              ...(alert.paymentReference ? { reference: String(alert.paymentReference) } : {}),
+              action: 'open_notifications',
+            },
+          });
+          if (result) await entry.ref.set({ pushDeliveredAt: new Date().toISOString() }, { merge: true });
+        } catch (deliveryError) {
+          console.warn('VISBUY pending notification delivery will retry on next device registration:', entry.id, deliveryError);
+        }
+      }
+    }
     res.json({ registered: true, platform });
   } catch (error) {
     console.error('VISBUY Android device registration failed:', error);
@@ -1169,6 +1198,7 @@ app.get('/api/notifications/process-reminders', async (req: Request, res: Respon
           });
           pushSent += result.successCount;
           pushFailed += result.failureCount;
+          if (result.successCount > 0) await notificationRef.set({ pushDeliveredAt: now.toISOString() }, { merge: true });
           const stale = result.responses
             .map((response, tokenIndex) => ({ response, token: batchTokens[tokenIndex] }))
             .filter(({ response }) => !response.success && [
@@ -1228,45 +1258,50 @@ async function notifyVerifiedPayment(input: {
     link: isSave ? 'save-to-buy' : 'customer-dashboard',
     paymentReference: input.reference
   };
-  let isNewNotification = false;
+  const userRef = db.collection('users').doc(input.uid);
+  const notificationRef = userRef.collection('notifications').doc(notificationId);
   try {
-    await db.collection('users').doc(input.uid).collection('notifications').doc(notificationId).create(notification);
-    isNewNotification = true;
+    await notificationRef.create(notification);
   } catch (error) {
-    const existing = await db.collection('users').doc(input.uid).collection('notifications').doc(notificationId).get();
-    if (!existing.exists) console.error('Could not persist payment notification:', error);
+    const existing = await notificationRef.get();
+    if (!existing.exists) {
+      console.error('Could not persist payment notification:', error);
+      return;
+    }
   }
-  if (isNewNotification) {
-    try {
-      const tokenSnapshot = await db.collection('users').doc(input.uid).collection('pushTokens').get();
-      const tokens = tokenSnapshot.docs.map((entry) => String(entry.data().token || '')).filter(Boolean);
-      if (tokens.length) {
-        const app = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
-        if (!app) throw new Error('Firebase Admin app is not initialized for push delivery.');
-        const delivery = await getMessaging(app).sendEachForMulticast({
-          tokens, notification: { title, body: message },
-          android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default' } },
-          data: { type: isSave ? 'savings' : 'payment', link: 'notifications', reference: input.reference }
-        });
-        const stale = delivery.responses
-          .map((result, index) => ({ result, token: tokens[index] }))
-          .filter(({ result }) => !result.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(String(result.error?.code || '')));
-        if (stale.length) {
-          const batch = db.batch();
-          for (const item of stale) {
-            const tokenId = crypto.createHash('sha256').update(item.token).digest('hex');
-            batch.delete(db.collection('users').doc(input.uid).collection('pushTokens').doc(tokenId));
-          }
-          await batch.commit();
-        }
-        console.info('VISBUY FCM delivery:', { uid: input.uid, successCount: delivery.successCount, failureCount: delivery.failureCount, staleTokenCount: stale.length });
-      } else {
-        console.warn('VISBUY push notification not sent: no registered Android device token for user', input.uid);
-      }
-    } catch (error) { console.error('VISBUY push notification delivery failed:', error); }
-  }
-  // Payment alerts are persisted in VISBUY and delivered through configured native push tokens.
 
+  // A webhook and the customer's return verification can race. Persist the
+  // alert once, but retry FCM delivery until at least one device accepts it.
+  try {
+    const current = await notificationRef.get();
+    if (current.data()?.pushDeliveredAt) return;
+    const tokenSnapshot = await userRef.collection('pushTokens').get();
+    const tokens = [...new Set(tokenSnapshot.docs.map((entry) => String(entry.data().token || '')).filter(Boolean))];
+    if (!tokens.length) {
+      console.warn('VISBUY payment alert is queued until an Android device registers:', input.uid);
+      return;
+    }
+    const adminApp = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
+    if (!adminApp) throw new Error('Firebase Admin app is not initialized for push delivery.');
+    const delivery = await getMessaging(adminApp).sendEachForMulticast({
+      tokens, notification: { title, body: message },
+      android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default' } },
+      data: { type: isSave ? 'savings' : 'payment', link: 'notifications', notificationId, reference: input.reference, action: 'open_notifications' }
+    });
+    const stale = delivery.responses
+      .map((result, index) => ({ result, token: tokens[index] }))
+      .filter(({ result }) => !result.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(String(result.error?.code || '')));
+    if (stale.length) {
+      const batch = db.batch();
+      for (const item of stale) {
+        const tokenId = crypto.createHash('sha256').update(item.token).digest('hex');
+        batch.delete(userRef.collection('pushTokens').doc(tokenId));
+      }
+      await batch.commit();
+    }
+    if (delivery.successCount > 0) await notificationRef.set({ pushDeliveredAt: new Date().toISOString() }, { merge: true });
+    console.info('VISBUY FCM delivery:', { uid: input.uid, successCount: delivery.successCount, failureCount: delivery.failureCount, staleTokenCount: stale.length });
+  } catch (error) { console.error('VISBUY push notification delivery failed:', error); }
 }
 
 app.post('/api/orders/cancel', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -1790,7 +1825,7 @@ app.post('/api/webhooks/flutterwave', async (req: any, res: Response) => {
     const verified = await response.json() as any;
     if (!response.ok || !verified.status || verified.data?.status !== 'successful'
       || verified.data?.tx_ref !== reference || verified.data?.currency !== 'NGN'
-      || Number(verified.data?.amount) < signed.amountKobo / 100) return res.status(400).json({ received: false, error: 'Transaction verification failed.' });
+      || Number(verified.data?.amount) !== signed.amountKobo / 100) return res.status(400).json({ received: false, error: 'Transaction verification failed.' });
     const db = getVerifiedPaymentFirestore();
     const paymentRef = db.collection('paymentVerifications').doc(reference);
     const record = {

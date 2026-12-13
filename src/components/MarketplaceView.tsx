@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useVisbuy } from '../context/VisbuyContext';
 import { PRODUCT_CATEGORIES, Product } from '../data/products';
 import { useLiveCatalog } from '../lib/liveCatalog';
 import { ProductCard } from './ProductCard';
 import { HeroBanner } from './HeroBanner';
-import { ArrowRight, ChevronRight, Clock3, PiggyBank, Users2, Search, SlidersHorizontal, Zap } from 'lucide-react';
+import { ArrowRight, ChevronRight, Clock3, PiggyBank, Users2, Search, SlidersHorizontal, Zap, Download, X } from 'lucide-react';
 
 const ProductRail: React.FC<{ title: string; products: Product[]; subtitle?: string; dark?: boolean; badge?: string; onViewAll?: () => void }> = ({ title, products, subtitle, dark = false, badge, onViewAll }) => {
   if (!products.length) return null;
@@ -27,6 +28,17 @@ const ProductRail: React.FC<{ title: string; products: Product[]; subtitle?: str
 export const MarketplaceView: React.FC = () => {
   const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, sortBy, setSortBy, setActiveView, openProductDetail } = useVisbuy();
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'bnpl' | 'saveToBuy' | 'osusu'>('all');
+  const [appDownload, setAppDownload] = useState<{ version: string; downloadUrl: string } | null>(null);
+  const [hideAppDownload, setHideAppDownload] = useState(false);
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return;
+    let active = true;
+    fetch('/api/app-update', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (active && data?.downloadUrl) setAppDownload({ version: String(data.version || ''), downloadUrl: String(data.downloadUrl) }); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const { products: catalogProducts, loading: catalogLoading, error: catalogError } = useLiveCatalog();
   useEffect(() => {
     const productId = new URLSearchParams(window.location.search).get('product');
@@ -59,7 +71,8 @@ export const MarketplaceView: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f3f5f9] pb-20 md:pb-0">
-      {!isBrowsing && <HeroBanner products={catalogProducts} />}
+      {!isBrowsing && appDownload && !hideAppDownload && <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-2"><div className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs sm:text-sm"><div className="flex min-w-0 items-center gap-2 text-slate-700"><Download className="h-4 w-4 shrink-0 text-blue-700"/><span className="truncate">Get the VISBUY Android app{appDownload.version ? ' · v' + appDownload.version : ''}</span></div><a href={appDownload.downloadUrl} className="shrink-0 rounded-lg bg-blue-700 px-3 py-2 font-semibold text-white">Download app</a><button onClick={() => setHideAppDownload(true)} aria-label="Dismiss app download prompt" className="p-1 text-slate-500"><X className="h-4 w-4"/></button></div></div>}
+      {!isBrowsing && <HeroBanner products={catalogProducts} />
 
       {!isBrowsing && <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-2 sm:pt-4 space-y-3 sm:space-y-5">
         <section id="shop-categories" className="rounded-2xl bg-white border border-slate-200 p-3 sm:p-5">

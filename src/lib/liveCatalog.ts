@@ -46,7 +46,15 @@ async function fetchCatalog(force = false): Promise<void> {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'The VISBUY catalogue could not be loaded.');
       if (!Array.isArray(payload.products)) throw new Error('The VISBUY catalogue response was invalid.');
-      sharedProducts = payload.products as Product[];
+      sharedProducts = (payload.products as Product[]).map((product: any) => {
+        const safe = { ...product };
+        for (const key of ['sourceUrl', 'sourcePriceNgn', 'markupNgn', 'sellingPriceNgn', 'importedAt']) delete safe[key];
+        safe.specifications = Object.fromEntries(Object.entries(safe.specifications || {}).filter(([key, value]) =>
+          !/^(source|sourceurl|importedat|originalprice|markup|sellingprice|sourceavailability|stockcountisplaceholder|repricedat|pricingversion)/i.test(key)
+          && !(typeof value === 'string' && (/^https?:\\/\\//i.test(value) || /jumia/i.test(value)))
+        )) as Record<string, string>;
+        return safe as Product;
+      });
       lastSuccessAt = Date.now();
       sharedError = '';
       writeBrowserCache(sharedProducts);

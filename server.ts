@@ -21,7 +21,7 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 // Allow the native Capacitor WebView and the official storefront to call the same API.
-const allowedOrigins = new Set(['capacitor://localhost', 'https://localhost', 'http://localhost', 'https://shop.visibyltechnologies.biz', 'https://shop.visibyltechnologies.biz']);
+const allowedOrigins = new Set(['capacitor://localhost', 'https://localhost', 'http://localhost', 'https://shop.visibyltechnologies.biz']);
 app.use((req, res, next) => {
   const origin = String(req.headers.origin || '');
   if (allowedOrigins.has(origin)) {

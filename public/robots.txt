@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://visbuy.com/sitemap.xml
+Sitemap: https://shop.visibyltechnologies.biz/sitemap.xml

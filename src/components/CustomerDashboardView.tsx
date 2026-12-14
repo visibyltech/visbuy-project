@@ -38,6 +38,7 @@ export const CustomerDashboardView: React.FC = () => {
     setIsCountryModalOpen,
     setActiveView,
     openPaymentModal,
+    makeSaveDeposit,
     cancelOrder,
   } = useVisbuy();
 
@@ -461,7 +462,27 @@ export const CustomerDashboardView: React.FC = () => {
                   <div className="flex justify-between text-xs text-slate-500 pt-1">
                     <span>{pct}% Completed</span>
                     <button
-                      onClick={() => setActiveView('save-to-buy')}
+                      onClick={() => {
+                        const remainingUSD = Math.max(0, plan.totalAmountUSD - plan.totalDepositedUSD);
+                        const depositAmountUSD = Math.min(remainingUSD, 1000 / currentCountry.exchangeRateToUSD);
+                        if (depositAmountUSD <= 0) return;
+                        const frequency = plan.frequency || 'daily';
+                        const depositNgn = Math.max(1, Math.round(depositAmountUSD * currentCountry.exchangeRateToUSD));
+                        openPaymentModal(
+                          `Pay Small Small contribution: ${plan.productName}`,
+                          depositAmountUSD,
+                          `Pay Small Small ${frequency} contribution`,
+                          () => makeSaveDeposit(plan.id, depositAmountUSD),
+                          {
+                            cartItems: [{ productId: plan.productId, quantity: 1 }],
+                            countryCode: currentCountry.code,
+                            deliveryMethod: 'DOORSTEP_EXPRESS',
+                            paymentMode: 'saveToBuy',
+                            saveContributionNgn: depositNgn,
+                            saveFrequency: frequency,
+                          }
+                        );
+                      }}
                       className="text-[#0047FF] font-semibold hover:underline"
                     >
                       Make Deposit

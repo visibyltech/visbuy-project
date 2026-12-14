@@ -45,7 +45,7 @@ export const NativePushNotifications: React.FC = () => {
           return;
         }
         const link = String(data.link || 'notifications');
-        const allowed = ['marketplace', 'customer-dashboard', 'save-to-buy', 'osusu-hub', 'rent-savings', 'cart', 'notifications'];
+        const allowed = ['marketplace', 'customer-dashboard', 'admin-dashboard', 'save-to-buy', 'osusu-hub', 'rent-savings', 'cart', 'notifications'];
         setActiveView(allowed.includes(link) ? link : 'notifications');
       });
       receivedListener = await PushNotifications.addListener('pushNotificationReceived', notification => {

@@ -24,6 +24,8 @@ import { SupportView } from './components/SupportView';
 import { NativePushNotifications } from './components/NativePushNotifications';
 import { NotificationsView } from './components/NotificationsView';
 import { AppUpdatePrompt } from './components/AppUpdatePrompt';
+import { AffiliateDashboardView } from './components/AffiliateDashboardView';
+import { PaymentSuccessToast } from './components/PaymentSuccessToast';
 
 const MainContent: React.FC = () => {
   const { activeView } = useVisbuy();
@@ -42,6 +44,7 @@ const MainContent: React.FC = () => {
         {activeView === 'order-success' && <OrderSuccessView />}
         {activeView === 'customer-dashboard' && <CustomerDashboardView />}
         {activeView === 'admin-dashboard' && <AdminDashboardView />}
+        {activeView === 'affiliate-dashboard' && <AffiliateDashboardView />}
         {activeView === 'support' && <SupportView />}
         {activeView === 'notifications' && <NotificationsView />}
       </div>
@@ -54,6 +57,7 @@ export default function App() {
   return (
     <VisbuyProvider>
       <NativePushNotifications />
+      <PaymentSuccessToast />
       <AppUpdatePrompt />
       <div className="min-h-screen bg-[#F8FAFC] text-slate-900 font-sans flex flex-col">
         <Navbar />

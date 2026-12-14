@@ -39,7 +39,7 @@ interface VisbuyContextType {
     | 'customer-dashboard'
     | 'admin-dashboard'
     | 'support'
-    | 'notifications';
+    | 'notifications' | 'affiliate-dashboard';
   setActiveView: (view: any) => void;
   selectedProduct: Product | null;
   openProductDetail: (product: Product) => void;
@@ -190,6 +190,16 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.removeEventListener('popstate', handleBrowserBack);
       if (backButtonListener) void backButtonListener.remove();
     };
+  }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = String(params.get('ref') || '').trim().toUpperCase();
+    if (!code) return;
+    localStorage.setItem('visbuy-affiliate-code', code);
+    let visitorId = localStorage.getItem('visbuy-affiliate-visitor');
+    if (!visitorId) { visitorId = crypto.randomUUID(); localStorage.setItem('visbuy-affiliate-visitor', visitorId); }
+    const productId = String(params.get('product') || '');
+    void fetch('/api/affiliate/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, productId, visitorId }) }).catch((error) => console.warn('Affiliate visit tracking unavailable:', error));
   }, []);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState('');

@@ -1247,33 +1247,50 @@ function createAffiliateCode(uid: string) {
   return 'VB' + crypto.createHash('sha256').update(uid).digest('hex').slice(0, 8).toUpperCase();
 }
 async function processAffiliateCommission(db: any, input: { uid: string; reference: string; paymentMode: string; paymentContext: any }) {
-  if (input.paymentMode !== 'payNow') return;
+  if (!['payNow', 'saveToBuy'].includes(input.paymentMode)) return;
   const code = String(input.paymentContext?.affiliateCode || '').trim().toUpperCase();
-  if (!code || !Array.isArray(input.paymentContext?.cartItems)) return;
+  if (!code) return;
   const affiliateSnapshot = await db.collection('affiliates').where('code', '==', code).where('status', '==', 'APPROVED').limit(1).get();
   if (affiliateSnapshot.empty) return;
   const affiliateDoc = affiliateSnapshot.docs[0];
   const affiliate = affiliateDoc.data();
   if (!affiliate.uid || affiliate.uid === input.uid) return;
-  const items = input.paymentContext.cartItems.slice(0, 20);
   let productSubtotalNgn = 0;
   const productLines: Array<{productId:string;name:string;quantity:number;lineValueNgn:number}> = [];
-  for (const item of items) {
-    const productId = String(item.productId || '');
-    const quantity = Number(item.quantity);
-    if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) return;
-    const productSnap = await db.collection('products').doc(productId).get();
-    if (!productSnap.exists) return;
-    const product = productSnap.data();
-    const unitPriceNgn = Number(product.basePriceUSD) * nigeriaCurrency.exchangeRateToUSD;
-    if (!Number.isFinite(unitPriceNgn) || unitPriceNgn <= 0) return;
-    const lineValueNgn = Math.round(unitPriceNgn * quantity);
-    productSubtotalNgn += lineValueNgn;
-    productLines.push({ productId, name: String(product.name || 'VISBUY product'), quantity, lineValueNgn });
+  let commissionKey = input.reference;
+  if (input.paymentMode === 'saveToBuy') {
+    const planId = String(input.paymentContext?.saveToBuyPlanId || ('save-' + input.reference));
+    const planSnapshot = await db.collection('users').doc(input.uid).collection('saveToBuyPlans').doc(planId).get();
+    if (!planSnapshot.exists || planSnapshot.data()?.status !== 'COMPLETED') return;
+    const plan = planSnapshot.data();
+    const productId = String(plan.productId || '');
+    const productSnapshot = await db.collection('products').doc(productId).get();
+    if (!productSnapshot.exists) return;
+    const product = productSnapshot.data();
+    productSubtotalNgn = Math.round(Number(plan.totalAmountUSD || 0) * nigeriaCurrency.exchangeRateToUSD);
+    if (!(productSubtotalNgn > 0)) return;
+    productLines.push({ productId, name: String(product.name || plan.productName || 'VISBUY product'), quantity: 1, lineValueNgn: productSubtotalNgn });
+    commissionKey = 'completed-save-plan:' + planId;
+  } else {
+    if (!Array.isArray(input.paymentContext?.cartItems)) return;
+    const items = input.paymentContext.cartItems.slice(0, 20);
+    for (const item of items) {
+      const productId = String(item.productId || '');
+      const quantity = Number(item.quantity);
+      if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) return;
+      const productSnap = await db.collection('products').doc(productId).get();
+      if (!productSnap.exists) return;
+      const product = productSnap.data();
+      const unitPriceNgn = Number(product.basePriceUSD) * nigeriaCurrency.exchangeRateToUSD;
+      if (!Number.isFinite(unitPriceNgn) || unitPriceNgn <= 0) return;
+      const lineValueNgn = Math.round(unitPriceNgn * quantity);
+      productSubtotalNgn += lineValueNgn;
+      productLines.push({ productId, name: String(product.name || 'VISBUY product'), quantity, lineValueNgn });
+    }
   }
   if (productSubtotalNgn <= 0) return;
   const commissionNgn = Math.round(productSubtotalNgn * AFFILIATE_COMMISSION_RATE * 100) / 100;
-  const commissionId = crypto.createHash('sha256').update('affiliate:' + input.reference).digest('hex');
+  const commissionId = crypto.createHash('sha256').update('affiliate:' + commissionKey).digest('hex');
   const commissionRef = db.collection('affiliateCommissions').doc(commissionId);
   await db.runTransaction(async (tx: any) => {
     const existing = await tx.get(commissionRef);
@@ -1282,7 +1299,7 @@ async function processAffiliateCommission(db: any, input: { uid: string; referen
     const current = currentAffiliate.data();
     tx.create(commissionRef, {
       affiliateUid: affiliate.uid, affiliateCode: code, referredCustomerUid: input.uid,
-      paymentReference: input.reference, productLines, productSubtotalNgn,
+      paymentReference: input.reference, commissionKey, productLines, productSubtotalNgn,
       rate: AFFILIATE_COMMISSION_RATE, commissionNgn, status: 'PENDING',
       createdAt: new Date().toISOString()
     });
@@ -1294,7 +1311,6 @@ async function processAffiliateCommission(db: any, input: { uid: string; referen
     }, { merge: true });
   });
 }
-
 app.post('/api/affiliate/apply', requireAuth, async (req: AuthedRequest, res: Response) => {
   try {
     const db = getVerifiedPaymentFirestore();

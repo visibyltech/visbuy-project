@@ -455,20 +455,29 @@ export const ProductDetailView: React.FC = () => {
         </div>
       </div>
 
-      {/* Specifications & Verified Reviews Section */}
+      {/* Public product specifications: supplier, import and internal pricing metadata are never rendered. */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-8 border-t border-slate-200">
-        {/* Specifications Table */}
-        <div className="lg:col-span-7 space-y-4">
-          <h3 className="text-lg font-bold text-slate-900 font-display">Technical Specifications</h3>
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
-            {Object.entries(selectedProduct.specifications).map(([key, val]) => (
-              <div key={key} className="px-5 py-3 flex flex-col sm:flex-row sm:justify-between text-xs">
-                <span className="font-semibold text-slate-500 w-1/3">{key}</span>
-                <span className="text-slate-900 font-medium sm:w-2/3 mt-0.5 sm:mt-0">{val}</span>
-              </div>
-            ))}
+        {Object.entries(selectedProduct.specifications || {}).filter(([key, value]) => {
+          const internalField = /^(source|sourceurl|importedat|originalprice|markup|sellingprice|sourceavailability|stockcountisplaceholder|repricedat|pricingversion)/i.test(key);
+          const internalValue = typeof value === 'string' && (/^https?:\/\//i.test(value) || /jumia/i.test(value));
+          return !internalField && !internalValue;
+        }).length > 0 && (
+          <div className="lg:col-span-7 space-y-4">
+            <h3 className="text-lg font-bold text-slate-900 font-display">Product Specifications</h3>
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
+              {Object.entries(selectedProduct.specifications || {}).filter(([key, value]) => {
+                const internalField = /^(source|sourceurl|importedat|originalprice|markup|sellingprice|sourceavailability|stockcountisplaceholder|repricedat|pricingversion)/i.test(key);
+                const internalValue = typeof value === 'string' && (/^https?:\/\//i.test(value) || /jumia/i.test(value));
+                return !internalField && !internalValue;
+              }).map(([key, val]) => (
+                <div key={key} className="px-5 py-3 flex flex-col sm:flex-row sm:justify-between text-xs">
+                  <span className="font-semibold text-slate-500 w-1/3">{key}</span>
+                  <span className="text-slate-900 font-medium sm:w-2/3 mt-0.5 sm:mt-0">{val}</span>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Customer Reviews */}
         <div className="lg:col-span-5 space-y-4">

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { App as CapacitorApp } from '@capacitor/app';
-import { collection, collectionGroup, doc, getDoc, limit, onSnapshot, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, collectionGroup, doc, getDoc, getDocs, onSnapshot, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES, AfricanCountry, AFRICAN_COUNTRIES_BY_CODE, formatCurrency, convertAmount } from '../data/africanCountries';
 import { Product } from '../data/products';
@@ -264,21 +264,37 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isCountryModalOpen, setIsCountryModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Subscribe to the shared public Osusu collection and filter locally. This avoids
-  // query/index differences between mobile WebView and desktop browsers.
+  // Read the public Osusu collection without a server-side status filter.
+  // Capacitor Android WebViews have previously failed to deliver the filtered
+  // listener even though the same public collection works in desktop/mobile web.
+  // Filter and sort locally so both clients use exactly the same published records.
   const [osusuGroups, setOsusuGroups] = useState<OsusuGroup[]>([]);
   const [selectedOsusuGroup, setSelectedOsusuGroup] = useState<OsusuGroup | null>(null);
-  useEffect(() => onSnapshot(query(collection(db, 'osusuGroups'), where('status', '==', 'RECRUITING'), limit(300)), (snapshot) => {
-    const groups = snapshot.docs.map((entry) => {
-      const data = entry.data();
-      return { ...data, id: entry.id, members: Array.isArray(data.members) ? data.members : [], maxMembers: Number(data.maxMembers || 0) } as OsusuGroup;
+  useEffect(() => {
+    let active = true;
+    const applySnapshot = (snapshot: any) => {
+      const groups = snapshot.docs
+        .map((entry: any) => {
+          const data = entry.data();
+          return { ...data, id: entry.id, members: Array.isArray(data.members) ? data.members : [], maxMembers: Number(data.maxMembers || 0) } as OsusuGroup;
+        })
+        .filter((group: OsusuGroup) => String(group.status || '').trim().toUpperCase() === 'RECRUITING');
+      groups.sort((left: OsusuGroup, right: OsusuGroup) => String(left.commencementDate || '').localeCompare(String(right.commencementDate || '')));
+      if (active) setOsusuGroups(groups);
+      console.info('VISBUY Osusu recruiting circles loaded:', groups.length, 'Firebase project:', db.app.options.projectId);
+    };
+    const unsubscribe = onSnapshot(collection(db, 'osusuGroups'), applySnapshot, async (error) => {
+      console.error('VISBUY Osusu live listener failed:', error.code, error.message, 'Firebase project:', db.app.options.projectId);
+      // Recover with a one-time collection read if the native live listener fails.
+      try {
+        const snapshot = await getDocs(collection(db, 'osusuGroups'));
+        if (active) applySnapshot(snapshot);
+      } catch (fallbackError) {
+        console.error('VISBUY Osusu fallback read failed:', fallbackError);
+      }
     });
-    groups.sort((left, right) => String(left.commencementDate || '').localeCompare(String(right.commencementDate || '')));
-    setOsusuGroups(groups);
-    console.info('VISBUY Osusu recruiting circles loaded:', groups.length, 'Firebase project:', db.app.options.projectId);
-  }, (error) => {
-    console.error('VISBUY Osusu listings failed to load:', error.code, error.message, 'Firebase project:', db.app.options.projectId);
-  }), []);
+    return () => { active = false; unsubscribe(); };
+  }, []);
 
   // Save to Buy Plans
   const [saveToBuyPlans, setSaveToBuyPlans] = useState<SaveToBuyPlan[]>([]);

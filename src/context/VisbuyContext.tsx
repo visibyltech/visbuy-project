@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
+import { App as CapacitorApp } from '@capacitor/app';
 import { collection, collectionGroup, doc, getDoc, onSnapshot, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES, AfricanCountry, AFRICAN_COUNTRIES_BY_CODE, formatCurrency, convertAmount } from '../data/africanCountries';
@@ -130,10 +131,15 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const initialView = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('returnTo') === 'checkout' ? 'checkout' : 'marketplace';
   const [activeView, setActiveViewState] = useState<VisbuyContextType['activeView']>(initialView);
+  const activeViewRef = useRef<VisbuyContextType['activeView']>(initialView);
+  const navigationStackRef = useRef<VisbuyContextType['activeView'][]>([]);
 
-  // Record in-app screens in browser history so Android/browser Back stays inside VISBUY.
+  // Keep a real in-app route stack and mirror it into browser history for Android Back.
   const setActiveView = (view: VisbuyContextType['activeView']) => {
-    if (view === activeView) return;
+    const currentView = activeViewRef.current;
+    if (view === currentView) return;
+    navigationStackRef.current.push(currentView);
+    activeViewRef.current = view;
     window.history.pushState(
       { ...(window.history.state || {}), visbuyView: view },
       '',
@@ -151,13 +157,37 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.location.href
     );
     const handleBrowserBack = (event: PopStateEvent) => {
-      const previousView = event.state?.visbuyView as VisbuyContextType['activeView'] | undefined;
-      setActiveViewState(previousView || 'marketplace');
+      const stackedView = navigationStackRef.current.pop();
+      const previousView = (event.state?.visbuyView || stackedView || 'marketplace') as VisbuyContextType['activeView'];
+      activeViewRef.current = previousView;
+      setActiveViewState(previousView);
       setIsMobileMenuOpen(false);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('popstate', handleBrowserBack);
-    return () => window.removeEventListener('popstate', handleBrowserBack);
+    let cancelled = false;
+    let backButtonListener: { remove: () => Promise<void> } | undefined;
+    void CapacitorApp.addListener('backButton', () => {
+      if (navigationStackRef.current.length > 0) {
+        window.history.back();
+        return;
+      }
+      if (activeViewRef.current !== 'marketplace') {
+        activeViewRef.current = 'marketplace';
+        setActiveViewState('marketplace');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+      void CapacitorApp.exitApp();
+    }).then((listener) => {
+      if (cancelled) void listener.remove();
+      else backButtonListener = listener;
+    }).catch((error) => console.error('VISBUY native back navigation setup failed:', error));
+    return () => {
+      cancelled = true;
+      window.removeEventListener('popstate', handleBrowserBack);
+      if (backButtonListener) void backButtonListener.remove();
+    };
   }, []);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState('');

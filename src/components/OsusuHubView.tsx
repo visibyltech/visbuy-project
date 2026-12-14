@@ -35,6 +35,7 @@ export const OsusuHubView: React.FC = () => {
   } = useVisbuy();
 
   const [activeTab, setActiveTab] = useState<'browse' | 'dashboard'>('browse');
+  const [isRefreshingGroups, setIsRefreshingGroups] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string>(osusuGroups[0]?.id || '');
   const [isJoinApplicationOpen, setIsJoinApplicationOpen] = useState(false);
   const [applicationFile, setApplicationFile] = useState<File | null>(null);
@@ -64,7 +65,7 @@ export const OsusuHubView: React.FC = () => {
   // Reuse the shared cached catalogue; Osusu must not open another full products listener.
   const { products: catalogProducts } = useLiveCatalog();
   useEffect(() => {
-    if (!catalogProducts.length || !auth.currentUser) return;
+    if (!catalogProducts.length) return;
     const rate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
     const eligibleIds = catalogProducts.filter((product) => Number(product.basePriceUSD) * rate >= 50000).map((product) => product.id);
     void ensureOsusuCircles(eligibleIds).catch((error) => console.error('VISBUY Osusu circles could not be provisioned:', error));
@@ -72,7 +73,8 @@ export const OsusuHubView: React.FC = () => {
 
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
   const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
-  const availableGroups = osusuGroups.filter((group) => group.purposeType === 'rent' || (group.totalPriceUSD * nigeriaExchangeRate >= 50000 && [8, 10].includes(Number(group.maxMembers))) ).filter((group) => group.status === 'RECRUITING' && group.members.length < group.maxMembers - 3);
+  const eligibleProductIds = catalogProducts.filter((product) => Number(product.basePriceUSD) * nigeriaExchangeRate >= 50000).map((product) => product.id);
+  const availableGroups = osusuGroups.filter((group) => group.purposeType === 'rent' || (Number(group.totalPriceUSD) * nigeriaExchangeRate >= 50000 && [8, 10].includes(Number(group.maxMembers))) ).filter((group) => group.status === 'RECRUITING' && (Array.isArray(group.members) ? group.members.length : 0) < Number(group.maxMembers) - 3);
 
   const handleSimulateAlerts = (group: OsusuGroup) => {
     addNotification(
@@ -241,7 +243,7 @@ export const OsusuHubView: React.FC = () => {
                 </div>
               );
             })}
-            {availableGroups.length === 0 && <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center"><Users2 className="w-9 h-9 mx-auto text-slate-400 mb-3"/><h3 className="font-bold text-slate-900">No open Osusu groups yet</h3><p className="text-sm text-slate-500 mt-1">New product and electronics circles will appear here as soon as they are published.</p><button onClick={() => setActiveTab('browse')} className="mt-4 px-4 py-2 rounded-xl bg-[#0047FF] text-white text-sm font-semibold">Browse available groups</button></div>}
+            {availableGroups.length === 0 && <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center"><Users2 className="w-9 h-9 mx-auto text-slate-400 mb-3"/><h3 className="font-bold text-slate-900">No open Osusu groups yet</h3><p className="text-sm text-slate-500 mt-1">We're checking eligible products and preparing available circles. Refresh to check again.</p><button disabled={isRefreshingGroups || eligibleProductIds.length === 0} onClick={async () => { setIsRefreshingGroups(true); try { await ensureOsusuCircles(eligibleProductIds); } catch (error) { window.alert(error instanceof Error ? error.message : 'Could not refresh Osusu groups.'); } finally { setIsRefreshingGroups(false); } }} className="mt-4 px-4 py-2 rounded-xl bg-[#0047FF] text-white text-sm font-semibold disabled:opacity-50">{isRefreshingGroups ? 'Checking groups…' : 'Refresh available groups'}</button></div>}
           </div>
         </div>
       )}

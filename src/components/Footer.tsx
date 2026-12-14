@@ -1,9 +1,11 @@
 import React from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useVisbuy } from '../context/VisbuyContext';
 import { ShieldCheck, Globe, Lock, HelpCircle, Heart, Download } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   const { currentCountry, setIsCountryModalOpen, setActiveView } = useVisbuy();
+  const isNativeApp = Capacitor.isNativePlatform();
 
   return (
     <footer className="bg-[#0A1931] text-slate-400 text-xs border-t border-slate-800">
@@ -121,14 +123,16 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Android app download */}
-          <div className="space-y-3">
-            <h4 className="text-sm font-bold text-white uppercase tracking-wider font-display">Get the VISBUY App</h4>
-            <p className="text-xs leading-relaxed text-slate-400">Download the official Android app and install it on your phone.</p>
-            <a href="/api/app-download" className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-500 transition-colors">
-              <Download className="h-4 w-4" /> Download Android App
-            </a>
-          </div>
+          {/* The download promotion belongs on the website, never inside the installed app. */}
+          {!isNativeApp && (
+            <div className="space-y-3">
+              <h4 className="text-sm font-bold text-white uppercase tracking-wider font-display">Get the VISBUY App</h4>
+              <p className="text-xs leading-relaxed text-slate-400">Download the official Android app and install it on your phone.</p>
+              <a href="/api/app-download" className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-500 transition-colors">
+                <Download className="h-4 w-4" /> Download Android App
+              </a>
+            </div>
+          )}
 
           {/* Customer Contact */}
           <div className="space-y-3">

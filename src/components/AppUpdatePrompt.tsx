@@ -100,7 +100,7 @@ export const AppUpdatePrompt: React.FC = () => {
             <h2 id="visbuy-update-title" className="text-sm font-extrabold leading-tight text-slate-900">VISBUY {update.version}</h2>
           </div>
         </div>
-        <p className="mt-2 text-[11px] leading-4 text-slate-600">{update.notes?.trim() || 'A newer version of VISBUY is ready.'}</p>
+        <p className="mt-2 line-clamp-2 text-[11px] leading-4 text-slate-600">{update.notes?.trim() || 'A newer version of VISBUY is ready.'}</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button onClick={downloadThisVersion} className="flex items-center justify-center gap-1 rounded-lg bg-blue-700 px-2 py-2 text-[11px] font-bold text-white">
             <Download className="h-3.5 w-3.5"/>Update now

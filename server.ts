@@ -1392,6 +1392,7 @@ async function notifyVerifiedPayment(input: {
   provider: 'paystack' | 'flutterwave'; paymentMode: string; paymentContext: any;
 }) {
   const db = getVerifiedPaymentFirestore();
+  try { await processAffiliateCommission(db, input); } catch (error) { console.error('VISBUY affiliate commission processing failed:', error); }
   const isSave = input.paymentMode === 'saveToBuy';
   const title = isSave ? 'Pay Small Small payment received' : 'Payment confirmed';
   const message = isSave
@@ -1448,6 +1449,32 @@ async function notifyVerifiedPayment(input: {
     if (delivery.successCount > 0) await notificationRef.set({ pushDeliveredAt: new Date().toISOString() }, { merge: true });
     console.info('VISBUY FCM delivery:', { uid: input.uid, successCount: delivery.successCount, failureCount: delivery.failureCount, staleTokenCount: stale.length });
   } catch (error) { console.error('VISBUY push notification delivery failed:', error); }
+
+  // Send the merchant a system notification for every verified customer payment.
+  try {
+    const admins = await db.collection('adminUsers').get();
+    for (const adminDoc of admins.docs) {
+      const adminUid = adminDoc.id;
+      const adminNotificationId = 'merchant-payment-' + crypto.createHash('sha256').update(input.reference + ':' + adminUid).digest('hex').slice(0, 32);
+      const adminUserRef = db.collection('users').doc(adminUid);
+      const adminNotificationRef = adminUserRef.collection('notifications').doc(adminNotificationId);
+      const adminTitle = 'New VISBUY payment received';
+      const adminMessage = '₦' + input.amountNgn.toLocaleString('en-NG') + ' payment received via ' + input.provider + ' (' + input.paymentMode + ').';
+      await adminNotificationRef.set({ id: adminNotificationId, title: adminTitle, message: adminMessage, type: 'order', timestamp: new Date().toISOString(), read: false, link: 'admin-dashboard', paymentReference: input.reference }, { merge: true });
+      const tokenDocs = await adminUserRef.collection('pushTokens').get();
+      const adminTokens = [...new Set(tokenDocs.docs.map((entry:any) => String(entry.data().token || '')).filter(Boolean))];
+      const adminApp = getAdminApps().find((entry) => entry.name === 'visbuy-admin');
+      if (adminTokens.length && adminApp) {
+        const delivery = await getMessaging(adminApp).sendEachForMulticast({
+          tokens: adminTokens, notification: { title: adminTitle, body: adminMessage },
+          android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default', icon: 'ic_launcher', color: '#0637B8' } },
+          data: { type: 'payment', link: 'admin-dashboard', notificationId: adminNotificationId, reference: input.reference }
+        });
+        if (delivery.successCount > 0) await adminNotificationRef.set({ pushDeliveredAt: new Date().toISOString() }, { merge: true });
+        console.info('VISBUY merchant payment alert:', { adminUid, successCount: delivery.successCount, failureCount: delivery.failureCount });
+      }
+    }
+  } catch (adminAlertError) { console.error('VISBUY merchant payment alert failed:', adminAlertError); }
 }
 
 app.post('/api/orders/cancel', requireAuth, async (req: AuthedRequest, res: Response) => {

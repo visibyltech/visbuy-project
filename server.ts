@@ -21,7 +21,7 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 // Allow the native Capacitor WebView and the official storefront to call the same API.
-const allowedOrigins = new Set(['capacitor://localhost', 'https://localhost', 'http://localhost', 'https://visbuy-project.vercel.app']);
+const allowedOrigins = new Set(['capacitor://localhost', 'https://localhost', 'http://localhost', 'https://shop.visibyltechnologies.biz', 'https://shop.visibyltechnologies.biz']);
 app.use((req, res, next) => {
   const origin = String(req.headers.origin || '');
   if (allowedOrigins.has(origin)) {
@@ -1919,7 +1919,7 @@ app.post('/api/payments/paystack/initialize', requireAuth, async (req: AuthedReq
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: 'https://visbuy-project.vercel.app/payment-return.html?provider=paystack' }),
+      body: JSON.stringify({ email, amount: amountKobo, currency: 'NGN', reference, callback_url: 'https://shop.visibyltechnologies.biz/payment-return.html?provider=paystack' }),
     });
     const data = await response.json() as any;
     if (!response.ok || !data.status || !data.data?.authorization_url) return res.status(502).json({ error: data.message || 'Paystack could not initialize this payment.' });
@@ -2124,7 +2124,7 @@ app.post('/api/payments/flutterwave/initialize', requireAuth, async (req: Authed
     const response = await fetch('https://api.flutterwave.com/v3/payments', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: 'https://visbuy-project.vercel.app/payment-return.html?provider=flutterwave', customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
+      body: JSON.stringify({ tx_ref: reference, amount: amountKobo / 100, currency: 'NGN', redirect_url: 'https://shop.visibyltechnologies.biz/payment-return.html?provider=flutterwave', customer: { email }, customizations: { title: 'VISBUY Secure Checkout' } }),
     });
     const data = await response.json() as any;
     if (!response.ok || !data.status || !data.data?.link) return res.status(502).json({ error: data.message || 'Flutterwave could not initialize this payment.' });

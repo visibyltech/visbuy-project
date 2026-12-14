@@ -264,14 +264,22 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isCountryModalOpen, setIsCountryModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Public Osusu listings are loaded from Firestore; never display seeded demo circles.
+  // Subscribe to the shared public Osusu collection and filter locally. This avoids
+  // query/index differences between mobile WebView and desktop browsers.
   const [osusuGroups, setOsusuGroups] = useState<OsusuGroup[]>([]);
   const [selectedOsusuGroup, setSelectedOsusuGroup] = useState<OsusuGroup | null>(null);
-  useEffect(() => onSnapshot(query(collection(db, 'osusuGroups'), where('status', '==', 'RECRUITING'), limit(100)), (snapshot) => {
-    const groups = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as OsusuGroup));
-    groups.sort((left, right) => String(left.commencementDate).localeCompare(String(right.commencementDate)));
+  useEffect(() => onSnapshot(query(collection(db, 'osusuGroups'), limit(300)), (snapshot) => {
+    const groups = snapshot.docs
+      .map((entry) => {
+        const data = entry.data();
+        return { ...data, id: entry.id, members: Array.isArray(data.members) ? data.members : [], maxMembers: Number(data.maxMembers || 0) } as OsusuGroup;
+      })
+      .filter((group) => group.status === 'RECRUITING');
+    groups.sort((left, right) => String(left.commencementDate || '').localeCompare(String(right.commencementDate || '')));
     setOsusuGroups(groups);
-  }, (error) => console.error('VISBUY Osusu listings failed to load:', error)), []);
+  }, (error) => {
+    console.error('VISBUY Osusu listings failed to load:', error);
+  }), []);
 
   // Save to Buy Plans
   const [saveToBuyPlans, setSaveToBuyPlans] = useState<SaveToBuyPlan[]>([]);

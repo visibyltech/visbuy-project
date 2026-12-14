@@ -3,8 +3,6 @@ import { addDoc, collection, getDocs, query, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { OsusuGroup } from '../types/visbuy';
-import { useLiveCatalog } from '../lib/liveCatalog';
-import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {
   Users2,
   Calendar,
@@ -60,13 +58,10 @@ export const OsusuHubView: React.FC = () => {
     finally { setApplicationBusy(false); }
   };
 
-  // Osusu listings are shared Firestore records. Browsing must never depend on
-  // a customer-side provisioning request or admin-only server credentials.
-  const { products: catalogProducts } = useLiveCatalog();
-
+  // Show every published recruiting circle. Product-price and product-type filters
+  // belong to circle creation, not the customer browse screen.
   const selectedGroup = osusuGroups.find((g) => g.id === selectedGroupId) || osusuGroups[0];
-  const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
-  const availableGroups = osusuGroups.filter((group) => group.purposeType === 'rent' || (Number(group.totalPriceUSD) * nigeriaExchangeRate >= 50000 && [8, 10].includes(Number(group.maxMembers))) ).filter((group) => group.status === 'RECRUITING' && (Array.isArray(group.members) ? group.members.length : 0) < Number(group.maxMembers) - 3);
+  const availableGroups = osusuGroups.filter((group) => group.status === 'RECRUITING');
 
   const handleSimulateAlerts = (group: OsusuGroup) => {
     addNotification(
@@ -79,7 +74,7 @@ export const OsusuHubView: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 md:py-10 space-y-8">
       {/* Hero Header */}
-      <div className="bg-gradient-to-r from-[#0030B8] to-[#0047FF] rounded-3xl text-white p-6 sm:p-10 shadow-xl relative overflow-hidden">
+      <div className="bg-gradient-to-r from-[#0030B8] to-[#0047FF] rounded-3xl text-white p-4 sm:p-6 shadow-xl relative overflow-hidden">
         <div className="absolute right-0 top-0 w-1/3 h-full opacity-15 pointer-events-none">
           <img
             src="/src/assets/images/osusu_group_trust_1793992278732.jpg"
@@ -88,25 +83,20 @@ export const OsusuHubView: React.FC = () => {
           />
         </div>
 
-        <div className="relative z-10 max-w-2xl space-y-4">
+        <div className="relative z-10 max-w-2xl space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 backdrop-blur-md rounded-full text-xs font-semibold text-blue-100">
             <Users2 className="w-3.5 h-3.5 text-blue-200" />
             <span>Digital Osusu & Rotating Group Savings</span>
           </div>
 
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight font-display text-balance">
+          <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight font-display text-balance">
             Own High-Value Products Together with Osusu.
           </h1>
 
-          <p className="text-sm sm:text-base text-blue-100 leading-relaxed">
-            The centuries-old African communal practice (Ajo, Esusu, Chama, Tontine) modernized with bank-grade escrows,
-            automated rotation tracking, verified delivery, and dispute protection.
-          </p>
-
-          <div className="flex flex-wrap gap-3 pt-2">
+          <div className="flex flex-wrap gap-2 pt-1">
             <button
               onClick={() => setActiveTab('browse')}
-              className={`px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === 'browse'
                   ? 'bg-white text-[#0047FF] shadow-sm'
                   : 'bg-white/10 hover:bg-white/20 text-white'

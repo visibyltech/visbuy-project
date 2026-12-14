@@ -131,7 +131,6 @@ export const OsusuHubView: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {availableGroups.map((group) => {
               const spacesLeft = Math.max(0, group.maxMembers - 3 - group.members.length);
-              const product = catalogProducts.find((item) => item.id === group.productId);
               return (
                 <div
                   key={group.id}
@@ -213,14 +212,6 @@ export const OsusuHubView: React.FC = () => {
                     >
                       Open Dashboard
                     </button>
-                    {product && (
-                      <button
-                        onClick={() => openProductDetail(product)}
-                        className="py-2 px-3 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-all cursor-pointer"
-                      >
-                        Product
-                      </button>
-                    )}
                   </div>
                 </div>
               );

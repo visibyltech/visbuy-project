@@ -50,7 +50,7 @@ export const ProductDetailView: React.FC = () => {
   const [saveAmountNgn, setSaveAmountNgn] = useState('1000');
   const shareProduct = async () => {
     const productCode = selectedProduct.id.replace(/^jumia-/i, '');
-    const shareUrl = new URL('/?product=' + encodeURIComponent(productCode), 'https://visbuy-project.vercel.app');
+    const shareUrl = new URL('/?product=' + encodeURIComponent(productCode), 'https://shop.visibyltechnologies.biz');
     const affiliateCode = localStorage.getItem('visbuy-affiliate-code');
     if (affiliateCode) shareUrl.searchParams.set('ref', affiliateCode);
     const url = shareUrl.toString();

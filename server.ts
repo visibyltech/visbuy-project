@@ -1277,7 +1277,9 @@ async function processAffiliateCommission(db: any, input: { uid: string; referen
   const commissionRef = db.collection('affiliateCommissions').doc(commissionId);
   await db.runTransaction(async (tx: any) => {
     const existing = await tx.get(commissionRef);
-    if (existing.exists) return;
+    const currentAffiliate = await tx.get(affiliateDoc.ref);
+    if (existing.exists || !currentAffiliate.exists || currentAffiliate.data()?.status !== 'APPROVED') return;
+    const current = currentAffiliate.data();
     tx.create(commissionRef, {
       affiliateUid: affiliate.uid, affiliateCode: code, referredCustomerUid: input.uid,
       paymentReference: input.reference, productLines, productSubtotalNgn,
@@ -1285,9 +1287,9 @@ async function processAffiliateCommission(db: any, input: { uid: string; referen
       createdAt: new Date().toISOString()
     });
     tx.set(affiliateDoc.ref, {
-      totalSalesNgn: Number(affiliate.totalSalesNgn || 0) + productSubtotalNgn,
-      totalCommissionNgn: Number(affiliate.totalCommissionNgn || 0) + commissionNgn,
-      pendingCommissionNgn: Number(affiliate.pendingCommissionNgn || 0) + commissionNgn,
+      totalSalesNgn: Number(current.totalSalesNgn || 0) + productSubtotalNgn,
+      totalCommissionNgn: Number(current.totalCommissionNgn || 0) + commissionNgn,
+      pendingCommissionNgn: Number(current.pendingCommissionNgn || 0) + commissionNgn,
       updatedAt: new Date().toISOString()
     }, { merge: true });
   });
@@ -1377,8 +1379,10 @@ app.post('/api/admin/affiliates/payout', requireAuth, async (req: AuthedRequest,
     await db.runTransaction(async (tx:any) => {
       const payout = await tx.get(payoutRef); if (!payout.exists || payout.data()?.status !== 'REQUESTED') throw new Error('Payout is no longer pending.');
       const data = payout.data(); const affiliateRef = db.collection('affiliates').doc(data.affiliateUid);
+      const affiliateSnap = await tx.get(affiliateRef);
+      const affiliateData = affiliateSnap.data() || {};
       tx.update(payoutRef,{status,processedAt:new Date().toISOString(),processedBy:req.auth!.uid});
-      tx.set(affiliateRef,{payoutRequestedNgn: Math.max(0,Number((await tx.get(affiliateRef)).data()?.payoutRequestedNgn||0)-Number(data.amountNgn)),...(status==='PAID'?{paidCommissionNgn: Number((await tx.get(affiliateRef)).data()?.paidCommissionNgn||0)+Number(data.amountNgn)}:{pendingCommissionNgn: Number((await tx.get(affiliateRef)).data()?.pendingCommissionNgn||0)+Number(data.amountNgn)})},{merge:true});
+      tx.set(affiliateRef,{payoutRequestedNgn: Math.max(0,Number(affiliateData.payoutRequestedNgn||0)-Number(data.amountNgn)),...(status==='PAID'?{paidCommissionNgn: Number(affiliateData.paidCommissionNgn||0)+Number(data.amountNgn)}:{pendingCommissionNgn: Number(affiliateData.pendingCommissionNgn||0)+Number(data.amountNgn)})},{merge:true});
     });
     return res.json({success:true});
   } catch (error) { return res.status(400).json({error:error instanceof Error?error.message:'Payout processing failed.'}); }

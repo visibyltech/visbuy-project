@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndP
 import { auth, db } from '../firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { useVisbuy } from '../context/VisbuyContext';
+import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {
   User,
   Package,
@@ -38,9 +39,9 @@ export const CustomerDashboardView: React.FC = () => {
     setIsCountryModalOpen,
     setActiveView,
     openPaymentModal,
-    makeSaveDeposit,
     cancelOrder,
   } = useVisbuy();
+  const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
 
   const [verifiedPayments, setVerifiedPayments] = useState<Array<Record<string, any>>>([]);
   const [customerSaveToBuyPlans, setCustomerSaveToBuyPlans] = useState<Array<Record<string, any>> | null>(null);
@@ -464,15 +465,15 @@ export const CustomerDashboardView: React.FC = () => {
                     <button
                       onClick={() => {
                         const remainingUSD = Math.max(0, plan.totalAmountUSD - plan.totalDepositedUSD);
-                        const depositAmountUSD = Math.min(remainingUSD, 1000 / currentCountry.exchangeRateToUSD);
+                        const depositAmountUSD = Math.min(remainingUSD, 1000 / nigeriaExchangeRate);
                         if (depositAmountUSD <= 0) return;
                         const frequency = plan.frequency || 'daily';
-                        const depositNgn = Math.max(1, Math.round(depositAmountUSD * currentCountry.exchangeRateToUSD));
+                        const depositNgn = Math.round(depositAmountUSD * nigeriaExchangeRate);
                         openPaymentModal(
                           `Pay Small Small contribution: ${plan.productName}`,
                           depositAmountUSD,
                           `Pay Small Small ${frequency} contribution`,
-                          () => makeSaveDeposit(plan.id, depositAmountUSD),
+                          () => {},
                           {
                             cartItems: [{ productId: plan.productId, quantity: 1 }],
                             countryCode: currentCountry.code,
@@ -480,6 +481,7 @@ export const CustomerDashboardView: React.FC = () => {
                             paymentMode: 'saveToBuy',
                             saveContributionNgn: depositNgn,
                             saveFrequency: frequency,
+                            saveToBuyPlanId: plan.id,
                           }
                         );
                       }}

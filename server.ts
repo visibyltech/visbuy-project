@@ -1476,7 +1476,9 @@ async function notifyVerifiedPayment(input: {
       const adminNotificationRef = adminUserRef.collection('notifications').doc(adminNotificationId);
       const adminTitle = 'New VISBUY payment received';
       const adminMessage = '₦' + input.amountNgn.toLocaleString('en-NG') + ' payment received via ' + input.provider + ' (' + input.paymentMode + ').';
+      const priorAlert = await adminNotificationRef.get();
       await adminNotificationRef.set({ id: adminNotificationId, title: adminTitle, message: adminMessage, type: 'order', timestamp: new Date().toISOString(), read: false, link: 'admin-dashboard', paymentReference: input.reference }, { merge: true });
+      if (priorAlert.data()?.pushDeliveredAt) continue;
       const tokenDocs = await adminUserRef.collection('pushTokens').get();
       const adminTokens = [...new Set(tokenDocs.docs.map((entry:any) => String(entry.data().token || '')).filter(Boolean))];
       const adminApp = getAdminApps().find((entry) => entry.name === 'visbuy-admin');

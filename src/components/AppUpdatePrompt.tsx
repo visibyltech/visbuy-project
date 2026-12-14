@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Browser } from '@capacitor/browser';
-import { Download, X, Smartphone } from 'lucide-react';
+import { Download, Smartphone } from 'lucide-react';
 
 import appPackage from '../../package.json';
 
@@ -91,20 +91,22 @@ export const AppUpdatePrompt: React.FC = () => {
 
   if (!update || dismissed) return null;
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 px-4 py-6">
-      <section role="dialog" aria-modal="true" aria-labelledby="visbuy-update-title" className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-700"><Smartphone className="h-6 w-6"/></div>
-          <button onClick={dismissThisVersion} aria-label="Close update notice" className="rounded-full p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5"/></button>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 px-3 py-4">
+      <section role="dialog" aria-modal="true" aria-labelledby="visbuy-update-title" className="w-full max-w-[280px] rounded-2xl bg-white p-3 shadow-xl">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700"><Smartphone className="h-4 w-4"/></div>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-blue-700">Update available</p>
+            <h2 id="visbuy-update-title" className="text-sm font-extrabold leading-tight text-slate-900">VISBUY {update.version}</h2>
+          </div>
         </div>
-        <p className="mt-4 text-xs font-bold uppercase tracking-widest text-blue-700">New version available</p>
-        <h2 id="visbuy-update-title" className="mt-1 text-2xl font-extrabold text-slate-900">Update VISBUY to {update.version}</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600">{update.notes?.trim() || 'This update includes improvements and fixes for your VISBUY app.'}</p>
-        <button onClick={downloadThisVersion} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3.5 font-bold text-white">
-          <Download className="h-5 w-5"/>Download update
-        </button>
-        <p className="mt-3 text-xs leading-5 text-slate-500">Android will ask you to confirm installation after the APK downloads. VISBUY cannot silently install an app update without your approval.</p>
-        <button onClick={dismissThisVersion} className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-500">Remind me later</button>
+        <p className="mt-2 text-[11px] leading-4 text-slate-600">{update.notes?.trim() || 'A newer version of VISBUY is ready.'}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button onClick={downloadThisVersion} className="flex items-center justify-center gap-1 rounded-lg bg-blue-700 px-2 py-2 text-[11px] font-bold text-white">
+            <Download className="h-3.5 w-3.5"/>Update now
+          </button>
+          <button onClick={dismissThisVersion} className="rounded-lg border border-slate-200 px-2 py-2 text-[11px] font-semibold text-slate-600">Remind me later</button>
+        </div>
       </section>
     </div>
   );

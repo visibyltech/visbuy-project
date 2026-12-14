@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useVisbuy } from '../context/VisbuyContext';
 import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {

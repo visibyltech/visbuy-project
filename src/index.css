@@ -41,7 +41,7 @@ body {
 
 /* Respect Android edge-to-edge system insets in the installed app. */
 .native-app body {
-  padding-top: env(safe-area-inset-top) !important;
+  padding-top: max(env(safe-area-inset-top), 28px) !important;
   padding-bottom: env(safe-area-inset-bottom);
   min-height: 100dvh;
 }

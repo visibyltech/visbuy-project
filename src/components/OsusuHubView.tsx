@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { addDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import React, { useEffect, useState } from 'react';
+import { addDoc, collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { useVisbuy } from '../context/VisbuyContext';
 import { OsusuGroup } from '../types/visbuy';
@@ -38,11 +38,39 @@ export const OsusuHubView: React.FC = () => {
   const [applicationPosition, setApplicationPosition] = useState<number | null>(null);
   const [applicationBusy, setApplicationBusy] = useState(false);
   const [applicationError, setApplicationError] = useState('');
+  const [profileLegalName, setProfileLegalName] = useState('');
+  const [applicationAddress, setApplicationAddress] = useState('');
+  const [applicationSecondPhone, setApplicationSecondPhone] = useState('');
+  const [applicationIdType, setApplicationIdType] = useState('National Identification Number (NIN) slip/card');
+  const [nameMatchConfirmed, setNameMatchConfirmed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadProfileName = async () => {
+      const user = auth.currentUser;
+      if (!user) return;
+      try {
+        const profile = await getDoc(doc(db, 'users', user.uid));
+        const savedName = String(profile.data()?.displayName || user.displayName || '').trim();
+        if (active) setProfileLegalName(savedName);
+      } catch (error) {
+        console.error('Could not load Osusu applicant profile name:', error);
+        if (active) setProfileLegalName(String(user.displayName || '').trim());
+      }
+    };
+    void loadProfileName();
+    return () => { active = false; };
+  }, [isJoinApplicationOpen]);
+
   const submitJoinApplication = async (event: React.FormEvent) => {
     event.preventDefault(); setApplicationError('');
     const user = auth.currentUser;
     if (!user) { setApplicationError('Please sign in before applying.'); return; }
     if (!selectedGroup || !applicationPosition) { setApplicationError('Select an available Osusu position first.'); return; }
+    if (!profileLegalName) { setApplicationError('Add your full legal name to your VISBUY profile before applying.'); return; }
+    if (!applicationAddress.trim()) { setApplicationError('Enter your current residential address.'); return; }
+    if (!/^\\+?[0-9\\s()-]{7,20}$/.test(applicationSecondPhone.trim())) { setApplicationError('Enter a valid second phone number.'); return; }
+    if (!nameMatchConfirmed) { setApplicationError('Confirm that the name on your ID matches your VISBUY profile.'); return; }
     if (!applicationFile) { setApplicationError('Upload a clear photo or PDF of your government-issued ID card.'); return; }
     if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(applicationFile.type) || applicationFile.size > 5 * 1024 * 1024) { setApplicationError('Use a JPEG, PNG, WebP or PDF file up to 5 MB.'); return; }
     setApplicationBusy(true);
@@ -51,9 +79,9 @@ export const OsusuHubView: React.FC = () => {
       const uploaded = await fetch('/api/osusu/identity/upload', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': applicationFile.type, 'X-File-Name': encodeURIComponent(applicationFile.name), 'X-Osusu-Group': selectedGroup.id }, body: applicationFile });
       const upload = await uploaded.json();
       if (!uploaded.ok || !upload.key) throw new Error(upload.error || 'Your ID card could not be stored securely.');
-      await addDoc(collection(db, 'osusuApplications'), { uid: user.uid, email: user.email || '', applicantName: user.displayName || user.email || 'VISBUY member', groupId: selectedGroup.id, groupTitle: selectedGroup.title, position: applicationPosition, idCardKey: upload.key, status: 'PENDING', submittedAt: new Date().toISOString() });
-      setIsJoinApplicationOpen(false); setApplicationFile(null); setApplicationPosition(null);
-      window.alert('Your Osusu application and ID card have been submitted securely. The VISBUY team will review your identity before confirming membership.');
+      await addDoc(collection(db, 'osusuApplications'), { uid: user.uid, email: user.email || '', applicantName: profileLegalName, profileLegalName, address: applicationAddress.trim(), secondPhoneNumber: applicationSecondPhone.trim(), idType: applicationIdType, nameMatchConfirmed: true, groupId: selectedGroup.id, groupTitle: selectedGroup.title, position: applicationPosition, idCardKey: upload.key, status: 'PENDING', submittedAt: new Date().toISOString() });
+      setIsJoinApplicationOpen(false); setApplicationFile(null); setApplicationPosition(null); setApplicationAddress(''); setApplicationSecondPhone(''); setNameMatchConfirmed(false);
+      window.alert('Your Osusu verification details and ID card have been submitted securely. The VISBUY team will review them before confirming membership.');
     } catch (error) { setApplicationError(error instanceof Error ? error.message : 'Could not submit your Osusu application.'); }
     finally { setApplicationBusy(false); }
   };
@@ -449,11 +477,29 @@ export const OsusuHubView: React.FC = () => {
           <form onSubmit={submitJoinApplication} className="w-full max-w-lg bg-white rounded-3xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-start justify-between gap-4"><div><h2 className="text-xl font-bold text-slate-900">Osusu Membership Application</h2><p className="text-sm text-slate-500 mt-1">{selectedGroup.title} · Slot #{applicationPosition}</p></div><button type="button" onClick={() => setIsJoinApplicationOpen(false)} className="text-slate-500 text-xl" aria-label="Close">×</button></div>
             <div className="rounded-xl bg-blue-50 border border-blue-100 p-3 text-sm text-blue-900">Identity verification is required before anyone can join an Osusu circle. Your ID card is stored in a private Cloudflare R2 bucket and is not published with your profile.</div>
-            <label className="block text-sm font-semibold text-slate-700">Upload government-issued ID card (JPEG, PNG, WebP or PDF; max 5 MB)
-              <input required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setApplicationFile(e.target.files?.[0] || null)} className="block w-full mt-2 text-sm border border-slate-200 rounded-xl p-3" />
-            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">Full legal name (from your VISBUY profile)
+                <input readOnly value={profileLegalName || 'Loading profile name…'} className="block w-full mt-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700" />
+                <span className="mt-1 block text-xs font-normal text-slate-500">Your ID must show this same name. Update your account profile first if it is incorrect.</span>
+              </label>
+              <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">Residential address
+                <textarea required value={applicationAddress} onChange={e => setApplicationAddress(e.target.value)} rows={2} placeholder="House number, street, area, city, state" className="block w-full mt-1.5 rounded-xl border border-slate-200 px-3 py-3 text-sm" />
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">Second phone number
+                <input required type="tel" value={applicationSecondPhone} onChange={e => setApplicationSecondPhone(e.target.value)} placeholder="+234…" className="block w-full mt-1.5 rounded-xl border border-slate-200 px-3 py-3 text-sm" />
+              </label>
+              <label className="block text-sm font-semibold text-slate-700">ID type
+                <select value={applicationIdType} onChange={e => setApplicationIdType(e.target.value)} className="block w-full mt-1.5 rounded-xl border border-slate-200 px-3 py-3 text-sm">
+                  <option>National Identification Number (NIN) slip/card</option><option>International Passport</option><option>Driver’s Licence</option><option>Voter’s Card</option>
+                </select>
+              </label>
+              <label className="block text-sm font-semibold text-slate-700 sm:col-span-2">Upload government-issued ID card (JPEG, PNG, WebP or PDF; max 5 MB)
+                <input required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setApplicationFile(e.target.files?.[0] || null)} className="block w-full mt-1.5 text-sm border border-slate-200 rounded-xl p-3" />
+              </label>
+            </div>
+            <label className="flex items-start gap-2 text-xs text-slate-600"><input required type="checkbox" checked={nameMatchConfirmed} onChange={e => setNameMatchConfirmed(e.target.checked)} className="mt-0.5" /><span>I confirm that the full name on my uploaded ID matches the full legal name shown on my VISBUY profile.</span></label>
             {applicationError && <p role="alert" className="text-sm text-red-600">{applicationError}</p>}
-            <div className="flex gap-3"><button type="button" onClick={() => setIsJoinApplicationOpen(false)} className="flex-1 rounded-xl border border-slate-200 py-3 text-sm font-semibold">Cancel</button><button disabled={applicationBusy} className="flex-1 rounded-xl bg-[#0047FF] text-white py-3 text-sm font-semibold disabled:opacity-60">{applicationBusy ? 'Submitting securely…' : 'Submit ID for verification'}</button></div>
+            <div className="flex gap-3"><button type="button" onClick={() => setIsJoinApplicationOpen(false)} className="flex-1 rounded-xl border border-slate-200 py-3 text-sm font-semibold">Cancel</button><button disabled={applicationBusy} className="flex-1 rounded-xl bg-[#0047FF] text-white py-3 text-sm font-semibold disabled:opacity-60">{applicationBusy ? 'Submitting securely…' : 'Submit verification details'}</button></div>
           </form>
         </div>
       )}

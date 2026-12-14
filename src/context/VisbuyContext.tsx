@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { collection, collectionGroup, doc, getDoc, getDocs, onSnapshot, query, runTransaction, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { ALL_54_AFRICAN_COUNTRIES, AfricanCountry, AFRICAN_COUNTRIES_BY_CODE, formatCurrency, convertAmount } from '../data/africanCountries';
@@ -283,13 +284,30 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (active) setOsusuGroups(groups);
       console.info('VISBUY Osusu recruiting circles loaded:', groups.length, 'Firebase project:', db.app.options.projectId);
     };
-    // Fetch the published circles immediately instead of waiting for the first
-    // realtime snapshot. This is important in Capacitor Android WebViews, where
-    // the Firestore listen handshake can be delayed while the website succeeds.
-    void getDocs(collection(db, 'osusuGroups'))
-      .then((snapshot) => { if (active) applySnapshot(snapshot); })
-      .catch((error) => console.error('VISBUY Osusu initial collection read failed:', error.code, error.message, 'Firebase project:', db.app.options.projectId));
+    // Native Android loads published circles from the same production API as
+    // the storefront, avoiding WebView-specific Firestore transport differences.
+    if (Capacitor.isNativePlatform()) {
+      const controller = new AbortController();
+      const loadNativeCircles = async () => {
+        try {
+          const response = await fetch('https://shop.visibyltechnologies.biz/api/osusu/groups', {
+            method: 'GET', cache: 'no-store', signal: controller.signal,
+            headers: { Accept: 'application/json' },
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || 'The Osusu circles could not be loaded.');
+          const groups = Array.isArray(result.groups) ? result.groups : [];
+          const snapshotLike = { docs: groups.map((group: any) => ({ id: String(group.id), data: () => group })) };
+          if (active) applySnapshot(snapshotLike);
+        } catch (error) {
+          if (!controller.signal.aborted) console.error('VISBUY Android Osusu API read failed:', error);
+        }
+      };
+      void loadNativeCircles();
+      return () => { active = false; controller.abort(); };
+    }
 
+    // Website keeps the Firestore realtime listener.
     const unsubscribe = onSnapshot(collection(db, 'osusuGroups'), applySnapshot, async (error) => {
       console.error('VISBUY Osusu live listener failed:', error.code, error.message, 'Firebase project:', db.app.options.projectId);
       try {

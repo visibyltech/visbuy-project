@@ -1241,6 +1241,148 @@ app.get('/api/notifications/process-reminders', async (req: Request, res: Respon
   }
 });
 
+
+const AFFILIATE_COMMISSION_RATE = 0.03;
+function createAffiliateCode(uid: string) {
+  return 'VB' + crypto.createHash('sha256').update(uid).digest('hex').slice(0, 8).toUpperCase();
+}
+async function processAffiliateCommission(db: any, input: { uid: string; reference: string; paymentMode: string; paymentContext: any }) {
+  if (input.paymentMode !== 'payNow') return;
+  const code = String(input.paymentContext?.affiliateCode || '').trim().toUpperCase();
+  if (!code || !Array.isArray(input.paymentContext?.cartItems)) return;
+  const affiliateSnapshot = await db.collection('affiliates').where('code', '==', code).where('status', '==', 'APPROVED').limit(1).get();
+  if (affiliateSnapshot.empty) return;
+  const affiliateDoc = affiliateSnapshot.docs[0];
+  const affiliate = affiliateDoc.data();
+  if (!affiliate.uid || affiliate.uid === input.uid) return;
+  const items = input.paymentContext.cartItems.slice(0, 20);
+  let productSubtotalNgn = 0;
+  const productLines: Array<{productId:string;name:string;quantity:number;lineValueNgn:number}> = [];
+  for (const item of items) {
+    const productId = String(item.productId || '');
+    const quantity = Number(item.quantity);
+    if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) return;
+    const productSnap = await db.collection('products').doc(productId).get();
+    if (!productSnap.exists) return;
+    const product = productSnap.data();
+    const unitPriceNgn = Number(product.basePriceUSD) * nigeriaCurrency.exchangeRateToUSD;
+    if (!Number.isFinite(unitPriceNgn) || unitPriceNgn <= 0) return;
+    const lineValueNgn = Math.round(unitPriceNgn * quantity);
+    productSubtotalNgn += lineValueNgn;
+    productLines.push({ productId, name: String(product.name || 'VISBUY product'), quantity, lineValueNgn });
+  }
+  if (productSubtotalNgn <= 0) return;
+  const commissionNgn = Math.round(productSubtotalNgn * AFFILIATE_COMMISSION_RATE * 100) / 100;
+  const commissionId = crypto.createHash('sha256').update('affiliate:' + input.reference).digest('hex');
+  const commissionRef = db.collection('affiliateCommissions').doc(commissionId);
+  await db.runTransaction(async (tx: any) => {
+    const existing = await tx.get(commissionRef);
+    if (existing.exists) return;
+    tx.create(commissionRef, {
+      affiliateUid: affiliate.uid, affiliateCode: code, referredCustomerUid: input.uid,
+      paymentReference: input.reference, productLines, productSubtotalNgn,
+      rate: AFFILIATE_COMMISSION_RATE, commissionNgn, status: 'PENDING',
+      createdAt: new Date().toISOString()
+    });
+    tx.set(affiliateDoc.ref, {
+      totalSalesNgn: Number(affiliate.totalSalesNgn || 0) + productSubtotalNgn,
+      totalCommissionNgn: Number(affiliate.totalCommissionNgn || 0) + commissionNgn,
+      pendingCommissionNgn: Number(affiliate.pendingCommissionNgn || 0) + commissionNgn,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+  });
+}
+
+app.post('/api/affiliate/apply', requireAuth, async (req: AuthedRequest, res: Response) => {
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const ref = db.collection('affiliates').doc(req.auth!.uid);
+    const existing = await ref.get();
+    if (existing.exists) return res.json({ success: true, affiliate: existing.data() });
+    const code = createAffiliateCode(req.auth!.uid);
+    const profile = { uid: req.auth!.uid, email: req.auth!.email, code, status: 'PENDING', commissionRate: AFFILIATE_COMMISSION_RATE, totalSalesNgn: 0, totalCommissionNgn: 0, pendingCommissionNgn: 0, paidCommissionNgn: 0, createdAt: new Date().toISOString() };
+    await ref.create(profile);
+    return res.status(201).json({ success: true, affiliate: profile });
+  } catch (error) { return res.status(500).json({ error: error instanceof Error ? error.message : 'Affiliate application failed.' }); }
+});
+app.get('/api/affiliate/dashboard', requireAuth, async (req: AuthedRequest, res: Response) => {
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const profile = await db.collection('affiliates').doc(req.auth!.uid).get();
+    const [commissions, payouts, clicks] = await Promise.all([
+      db.collection('affiliateCommissions').where('affiliateUid', '==', req.auth!.uid).limit(500).get(),
+      db.collection('affiliatePayouts').where('affiliateUid', '==', req.auth!.uid).limit(100).get(),
+      db.collection('affiliateClicks').where('affiliateUid', '==', req.auth!.uid).limit(500).get()
+    ]);
+    return res.json({ affiliate: profile.exists ? profile.data() : null, commissions: commissions.docs.map((d:any)=>({id:d.id,...d.data()})), payouts: payouts.docs.map((d:any)=>({id:d.id,...d.data()})), clicks: clicks.size });
+  } catch (error) { return res.status(500).json({ error: error instanceof Error ? error.message : 'Could not load affiliate dashboard.' }); }
+});
+app.post('/api/affiliate/track', async (req: Request, res: Response) => {
+  const code = String(req.body?.code || '').trim().toUpperCase();
+  const productId = String(req.body?.productId || '').slice(0, 180);
+  const visitorId = String(req.body?.visitorId || '').slice(0, 100);
+  if (!code || !visitorId) return res.status(400).json({ error: 'Affiliate code and visitor ID are required.' });
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const snapshot = await db.collection('affiliates').where('code','==',code).where('status','==','APPROVED').limit(1).get();
+    if (snapshot.empty) return res.status(404).json({ tracked: false });
+    const affiliate = snapshot.docs[0].data();
+    await db.collection('affiliateClicks').doc(crypto.createHash('sha256').update(code+':'+visitorId).digest('hex')).set({ affiliateUid: affiliate.uid, code, productId, visitorId, createdAt: new Date().toISOString() }, { merge: true });
+    return res.json({ tracked: true });
+  } catch (error) { return res.status(500).json({ error: 'Could not track affiliate visit.' }); }
+});
+app.post('/api/affiliate/payout-request', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const amountNgn = Math.round(Number(req.body?.amountNgn) * 100) / 100;
+  const bankDetails = String(req.body?.bankDetails || '').trim().slice(0, 500);
+  if (!Number.isFinite(amountNgn) || amountNgn < 1000 || !bankDetails) return res.status(400).json({ error: 'Enter a payout of at least ₦1,000 and your bank details.' });
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const affiliateRef = db.collection('affiliates').doc(req.auth!.uid);
+    const payoutRef = db.collection('affiliatePayouts').doc();
+    await db.runTransaction(async (tx:any) => {
+      const snap = await tx.get(affiliateRef);
+      if (!snap.exists || snap.data()?.status !== 'APPROVED') throw new Error('An approved affiliate account is required.');
+      const profile = snap.data();
+      const available = Number(profile.pendingCommissionNgn || 0);
+      if (amountNgn > available) throw new Error('Requested payout exceeds your pending commission balance.');
+      tx.create(payoutRef, { affiliateUid: req.auth!.uid, amountNgn, bankDetails, status: 'REQUESTED', createdAt: new Date().toISOString() });
+      tx.update(affiliateRef, { pendingCommissionNgn: available - amountNgn, payoutRequestedNgn: Number(profile.payoutRequestedNgn || 0) + amountNgn });
+    });
+    return res.status(201).json({ success: true, payoutId: payoutRef.id });
+  } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Payout request failed.' }); }
+});
+app.get('/api/admin/affiliates', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!await isAuthorizedAdminRequest(req)) return res.status(403).json({ error: 'Administrator access required.' });
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const [affiliates, payouts] = await Promise.all([db.collection('affiliates').limit(500).get(), db.collection('affiliatePayouts').limit(500).get()]);
+    return res.json({ affiliates: affiliates.docs.map((d:any)=>({id:d.id,...d.data()})), payouts: payouts.docs.map((d:any)=>({id:d.id,...d.data()})) });
+  } catch (error) { return res.status(500).json({ error: 'Could not load affiliate records.' }); }
+});
+app.post('/api/admin/affiliates/review', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!await isAuthorizedAdminRequest(req)) return res.status(403).json({ error: 'Administrator access required.' });
+  const uid = String(req.body?.uid || '');
+  const status = String(req.body?.status || '');
+  if (!uid || !['APPROVED','REJECTED','SUSPENDED'].includes(status)) return res.status(400).json({ error: 'Invalid affiliate review request.' });
+  try { await getVerifiedPaymentFirestore().collection('affiliates').doc(uid).set({ status, reviewedAt: new Date().toISOString(), reviewedBy: req.auth!.uid }, { merge: true }); return res.json({ success: true }); }
+  catch { return res.status(500).json({ error: 'Could not update affiliate status.' }); }
+});
+app.post('/api/admin/affiliates/payout', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!await isAuthorizedAdminRequest(req)) return res.status(403).json({ error: 'Administrator access required.' });
+  const payoutId = String(req.body?.payoutId || '');
+  const status = String(req.body?.status || '');
+  if (!payoutId || !['PAID','REJECTED'].includes(status)) return res.status(400).json({ error: 'Invalid payout update.' });
+  try {
+    const db = getVerifiedPaymentFirestore(); const payoutRef = db.collection('affiliatePayouts').doc(payoutId);
+    await db.runTransaction(async (tx:any) => {
+      const payout = await tx.get(payoutRef); if (!payout.exists || payout.data()?.status !== 'REQUESTED') throw new Error('Payout is no longer pending.');
+      const data = payout.data(); const affiliateRef = db.collection('affiliates').doc(data.affiliateUid);
+      tx.update(payoutRef,{status,processedAt:new Date().toISOString(),processedBy:req.auth!.uid});
+      tx.set(affiliateRef,{payoutRequestedNgn: Math.max(0,Number((await tx.get(affiliateRef)).data()?.payoutRequestedNgn||0)-Number(data.amountNgn)),...(status==='PAID'?{paidCommissionNgn: Number((await tx.get(affiliateRef)).data()?.paidCommissionNgn||0)+Number(data.amountNgn)}:{pendingCommissionNgn: Number((await tx.get(affiliateRef)).data()?.pendingCommissionNgn||0)+Number(data.amountNgn)})},{merge:true});
+    });
+    return res.json({success:true});
+  } catch (error) { return res.status(400).json({error:error instanceof Error?error.message:'Payout processing failed.'}); }
+});
 async function notifyVerifiedPayment(input: {
   uid: string; email: string; amountNgn: number; reference: string;
   provider: 'paystack' | 'flutterwave'; paymentMode: string; paymentContext: any;

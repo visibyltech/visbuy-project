@@ -276,7 +276,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const groups = snapshot.docs
         .map((entry: any) => {
           const data = entry.data();
-          return { ...data, id: entry.id, members: Array.isArray(data.members) ? data.members : [], maxMembers: Number(data.maxMembers || 0) } as OsusuGroup;
+          return { ...data, id: entry.id, status: String(data.status || '').trim().toUpperCase(), members: Array.isArray(data.members) ? data.members : [], maxMembers: Number(data.maxMembers || 0) } as OsusuGroup;
         })
         .filter((group: OsusuGroup) => String(group.status || '').trim().toUpperCase() === 'RECRUITING');
       groups.sort((left: OsusuGroup, right: OsusuGroup) => String(left.commencementDate || '').localeCompare(String(right.commencementDate || '')));

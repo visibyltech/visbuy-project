@@ -138,16 +138,17 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const setActiveView = (view: VisbuyContextType['activeView']) => {
     const currentView = activeViewRef.current;
     if (view === currentView) return;
-    navigationStackRef.current.push(currentView);
     activeViewRef.current = view;
-    // Remove stale product deep-link parameters when returning to the marketplace.
     const nextUrl = new URL(window.location.href);
-    if (view === 'marketplace') nextUrl.searchParams.delete('product');
-    window.history.pushState(
-      { ...(window.history.state || {}), visbuyView: view },
-      '',
-      nextUrl.toString()
-    );
+    if (view === 'marketplace') {
+      // Returning home is an immediate in-app route change, not another history entry.
+      navigationStackRef.current = [];
+      nextUrl.searchParams.delete('product');
+      window.history.replaceState({ ...(window.history.state || {}), visbuyView: 'marketplace' }, '', nextUrl.toString());
+    } else {
+      navigationStackRef.current.push(currentView);
+      window.history.pushState({ ...(window.history.state || {}), visbuyView: view }, '', nextUrl.toString());
+    }
     setActiveViewState(view);
     setIsMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -162,6 +163,12 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const handleBrowserBack = (event: PopStateEvent) => {
       const stackedView = navigationStackRef.current.pop();
       const previousView = (event.state?.visbuyView || stackedView || 'marketplace') as VisbuyContextType['activeView'];
+      if (previousView === 'product-detail' && !new URLSearchParams(window.location.search).has('product')) {
+        activeViewRef.current = 'marketplace';
+        setActiveViewState('marketplace');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
       activeViewRef.current = previousView;
       setActiveViewState(previousView);
       setIsMobileMenuOpen(false);
@@ -174,13 +181,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     void CapacitorApp.addListener('backButton', () => {
       // Product pages always have a deterministic route back to the marketplace.
       if (activeViewRef.current === 'product-detail') {
-        navigationStackRef.current = [];
-        activeViewRef.current = 'marketplace';
-        const homeUrl = new URL(window.location.href);
-        homeUrl.searchParams.delete('product');
-        window.history.replaceState({ ...(window.history.state || {}), visbuyView: 'marketplace' }, '', homeUrl.toString());
-        setActiveViewState('marketplace');
-        window.scrollTo({ top: 0, behavior: 'auto' });
+        setActiveView('marketplace');
         return;
       }
       if (navigationStackRef.current.length > 0) {
@@ -450,9 +451,9 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setSelectedProduct(product);
     const url = new URL(window.location.href);
     url.searchParams.set('product', product.id.replace(/^jumia-/i, ''));
-    window.history.replaceState({ ...(window.history.state || {}), visbuyView: 'product-detail' }, '', url.toString());
+    window.history.replaceState({ ...(window.history.state || {}), product: true }, '', url.toString());
     setActiveView('product-detail');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const addToCart = (

@@ -1483,7 +1483,7 @@ async function notifyVerifiedPayment(input: {
       if (adminTokens.length && adminApp) {
         const delivery = await getMessaging(adminApp).sendEachForMulticast({
           tokens: adminTokens, notification: { title: adminTitle, body: adminMessage },
-          android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default', icon: 'ic_launcher', color: '#0637B8' } },
+          android: { priority: 'high', notification: { channelId: 'visbuy_updates', sound: 'default', color: '#0637B8' } },
           data: { type: 'payment', link: 'admin-dashboard', notificationId: adminNotificationId, reference: input.reference }
         });
         if (delivery.successCount > 0) await adminNotificationRef.set({ pushDeliveredAt: new Date().toISOString() }, { merge: true });

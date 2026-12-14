@@ -283,9 +283,15 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (active) setOsusuGroups(groups);
       console.info('VISBUY Osusu recruiting circles loaded:', groups.length, 'Firebase project:', db.app.options.projectId);
     };
+    // Fetch the published circles immediately instead of waiting for the first
+    // realtime snapshot. This is important in Capacitor Android WebViews, where
+    // the Firestore listen handshake can be delayed while the website succeeds.
+    void getDocs(collection(db, 'osusuGroups'))
+      .then((snapshot) => { if (active) applySnapshot(snapshot); })
+      .catch((error) => console.error('VISBUY Osusu initial collection read failed:', error.code, error.message, 'Firebase project:', db.app.options.projectId));
+
     const unsubscribe = onSnapshot(collection(db, 'osusuGroups'), applySnapshot, async (error) => {
       console.error('VISBUY Osusu live listener failed:', error.code, error.message, 'Firebase project:', db.app.options.projectId);
-      // Recover with a one-time collection read if the native live listener fails.
       try {
         const snapshot = await getDocs(collection(db, 'osusuGroups'));
         if (active) applySnapshot(snapshot);

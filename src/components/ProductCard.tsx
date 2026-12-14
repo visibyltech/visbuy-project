@@ -17,7 +17,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
         <button onClick={(e) => { e.stopPropagation(); toggleWishlist(product.id); }} className={'absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center shadow-sm ' + (isWishlisted ? 'bg-rose-50 text-rose-600' : 'bg-white/95 text-slate-600')} aria-label="Save to wishlist"><Heart className={'w-4 h-4 ' + (isWishlisted ? 'fill-rose-600' : '')}/></button>
       </div>
       <div className="p-2.5 flex flex-1 flex-col">
-        <div className="text-[9px] text-slate-500 font-bold uppercase tracking-wide truncate mb-0.5">{product.brand}</div>
+        <div className="text-[9px] text-slate-500 font-bold uppercase tracking-wide truncate mb-0.5">{product.brand.toLowerCase() === 'jumia' ? 'VISBUY' : product.brand}</div>
         <h3 onClick={() => openProductDetail(product)} className="text-xs font-semibold text-slate-800 leading-snug line-clamp-2 min-h-[2rem] cursor-pointer hover:text-[#0757ee]">{product.name}</h3>
         {shortDetail ? <p className="mt-0.5 text-[10px] text-slate-500 line-clamp-1">{shortDetail}</p> : null}
         <div className="mt-1.5 text-sm font-extrabold text-slate-900 tabular-nums">{formatPrice(product.basePriceUSD)}</div>

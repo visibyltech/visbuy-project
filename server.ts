@@ -2222,6 +2222,22 @@ async function isAuthorizedAdminRequest(req: AuthedRequest): Promise<boolean> {
   const response = await fetch(url, { headers: { Authorization: 'Bearer ' + req.auth.idToken } });
   return response.ok;
 }
+// Public read endpoint for published Osusu circles. Android WebView uses
+// this production API rather than native Firestore realtime transport.
+app.get('/api/osusu/groups', async (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  try {
+    const adminDb = getVerifiedPaymentFirestore();
+    const snapshot = await adminDb.collection('osusuGroups').where('status', '==', 'RECRUITING').get();
+    const groups = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id }));
+    groups.sort((left: any, right: any) => String(left.commencementDate || '').localeCompare(String(right.commencementDate || '')));
+    return res.json({ success: true, count: groups.length, groups });
+  } catch (error) {
+    console.error('VISBUY public Osusu groups API failed:', error);
+    return res.status(503).json({ error: 'Available Osusu circles are temporarily unavailable.' });
+  }
+});
+
 app.post('/api/osusu/provision', requireAuth, async (req: AuthedRequest, res: Response) => {
   const productIds: string[] = Array.isArray(req.body?.productIds)
     ? Array.from(new Set<string>(req.body.productIds.map((value: unknown) => String(value || '').trim()).filter((value: string) => Boolean(value))))

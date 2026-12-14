@@ -41,7 +41,7 @@ export const PaymentModal: React.FC = () => {
     setIsProcessing(true);
     try {
       const token = await user.getIdToken();
-      const response = await postApi(`/api/payments/${gatewayPath}/initialize`, { amountNgn: Math.round(paymentModal.amountUSD * nigeriaExchangeRate), email, paymentContext: { ...paymentModal.paymentContext, returnTo: activeView } }, token);
+      const response = await postApi(`/api/payments/${gatewayPath}/initialize`, { amountNgn: Math.round(paymentModal.amountUSD * nigeriaExchangeRate), email, paymentContext: { ...paymentModal.paymentContext, affiliateCode: localStorage.getItem('visbuy-affiliate-code') || undefined, returnTo: activeView } }, token);
       const responseText = await response.text();
       let result: any;
       try { result = JSON.parse(responseText); } catch {

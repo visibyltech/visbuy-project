@@ -268,17 +268,16 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // query/index differences between mobile WebView and desktop browsers.
   const [osusuGroups, setOsusuGroups] = useState<OsusuGroup[]>([]);
   const [selectedOsusuGroup, setSelectedOsusuGroup] = useState<OsusuGroup | null>(null);
-  useEffect(() => onSnapshot(query(collection(db, 'osusuGroups'), limit(300)), (snapshot) => {
-    const groups = snapshot.docs
-      .map((entry) => {
-        const data = entry.data();
-        return { ...data, id: entry.id, members: Array.isArray(data.members) ? data.members : [], maxMembers: Number(data.maxMembers || 0) } as OsusuGroup;
-      })
-      .filter((group) => group.status === 'RECRUITING');
+  useEffect(() => onSnapshot(query(collection(db, 'osusuGroups'), where('status', '==', 'RECRUITING'), limit(300)), (snapshot) => {
+    const groups = snapshot.docs.map((entry) => {
+      const data = entry.data();
+      return { ...data, id: entry.id, members: Array.isArray(data.members) ? data.members : [], maxMembers: Number(data.maxMembers || 0) } as OsusuGroup;
+    });
     groups.sort((left, right) => String(left.commencementDate || '').localeCompare(String(right.commencementDate || '')));
     setOsusuGroups(groups);
+    console.info('VISBUY Osusu recruiting circles loaded:', groups.length, 'Firebase project:', db.app.options.projectId);
   }, (error) => {
-    console.error('VISBUY Osusu listings failed to load:', error);
+    console.error('VISBUY Osusu listings failed to load:', error.code, error.message, 'Firebase project:', db.app.options.projectId);
   }), []);
 
   // Save to Buy Plans

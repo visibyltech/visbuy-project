@@ -77,6 +77,7 @@ export const Navbar: React.FC = () => {
             <button onClick={() => setActiveView('osusu-hub')} className="hover:text-[#0757ee]">Osusu</button>
             <button onClick={() => setActiveView('save-to-buy')} className="hover:text-[#0757ee]">Pay Small Small</button>
             <button onClick={() => setActiveView('rent-savings')} className="hover:text-[#0757ee]">Rent Savings</button>
+            <button onClick={() => setActiveView('affiliate-dashboard')} className="hover:text-[#0757ee]">Affiliate</button>
           </div>
 
           <div className="hidden md:block flex-1 max-w-xl relative">

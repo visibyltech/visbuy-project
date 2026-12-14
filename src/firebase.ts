@@ -1,7 +1,8 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
+import { Capacitor } from '@capacitor/core';
 
 // Firebase web configuration for the VISBUY project.
 // These client configuration values identify the Firebase project; access is
@@ -17,7 +18,11 @@ const firebaseConfig = {
 
 export const firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(firebaseApp);
-export const db = getFirestore(firebaseApp);
+// Android WebView can drop Firestore's streaming Listen transport. Force HTTP long-polling
+// only in the native shell; keep the normal streaming transport on the website.
+export const db = Capacitor.isNativePlatform()
+  ? initializeFirestore(firebaseApp, { experimentalForceLongPolling: true })
+  : getFirestore(firebaseApp);
 export const storage = getStorage(firebaseApp);
 
 export default firebaseApp;

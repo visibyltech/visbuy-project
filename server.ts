@@ -879,7 +879,7 @@ async function getCachedProductCatalog(): Promise<any[]> {
         for (const key of ['sourceUrl', 'sourcePriceNgn', 'markupNgn', 'sellingPriceNgn', 'importedAt']) delete safe[key];
         safe.specifications = Object.fromEntries(Object.entries(safe.specifications || {}).filter(([key, value]) =>
           !/^(source|sourceurl|importedat|originalprice|markup|sellingprice|sourceavailability|stockcountisplaceholder|repricedat|pricingversion)/i.test(key)
-          && !(typeof value === 'string' && (/^https?:\\/\\//i.test(value) || /jumia/i.test(value)))
+          && !(typeof value === 'string' && (/^https?:\/\//i.test(value) || /jumia/i.test(value)))
         ));
         return safe;
       });

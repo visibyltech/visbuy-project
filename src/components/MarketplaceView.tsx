@@ -43,7 +43,7 @@ export const MarketplaceView: React.FC = () => {
   useEffect(() => {
     const productId = new URLSearchParams(window.location.search).get('product');
     if (!productId || !catalogProducts.length) return;
-    const product = catalogProducts.find((item) => item.id === productId);
+    const product = catalogProducts.find((item) => item.id === productId || item.id.replace(/^jumia-/i, '') === productId);
     if (product) openProductDetail(product);
   }, [catalogProducts, openProductDetail]);
 

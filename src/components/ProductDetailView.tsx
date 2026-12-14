@@ -16,7 +16,7 @@ import {
   Lock,
   ChevronRight,
   Info,
-  Copy,
+  Share2,
 } from 'lucide-react';
 
 export const ProductDetailView: React.FC = () => {
@@ -49,10 +49,21 @@ export const ProductDetailView: React.FC = () => {
   const [selectedPaymentTab, setSelectedPaymentTab] = useState<'payNow' | 'bnpl' | 'saveToBuy' | 'osusu'>('payNow');
   const [saveFrequency, setSaveFrequency] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [saveAmountNgn, setSaveAmountNgn] = useState('1000');
-  const copyProductLink = async () => {
-    const url = new URL(window.location.href); url.search = ''; url.searchParams.set('product', selectedProduct.id);
-    try { await navigator.clipboard.writeText(url.toString()); window.alert('Product link copied. Share it with your customers.'); }
-    catch { window.prompt('Copy this product link:', url.toString()); }
+  const shareProduct = async () => {
+    const productCode = selectedProduct.id.replace(/^jumia-/i, '');
+    const url = new URL('/?product=' + encodeURIComponent(productCode), 'https://visbuy-project.vercel.app').toString();
+    const shareData = { title: selectedProduct.name + ' | VISBUY', text: 'View this product on VISBUY', url };
+    try {
+      if (typeof navigator.share === 'function') await navigator.share(shareData);
+      else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        window.alert('VISBUY product link copied.');
+      } else window.prompt('Copy this VISBUY product link:', url);
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      try { await navigator.clipboard.writeText(url); window.alert('VISBUY product link copied.'); }
+      catch { window.prompt('Copy this VISBUY product link:', url); }
+    }
   };
 
 
@@ -147,7 +158,7 @@ export const ProductDetailView: React.FC = () => {
         <div className="lg:col-span-6 space-y-6">
           <div>
             <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
-              <span className="font-bold text-[#0047FF] uppercase tracking-wider">{selectedProduct.brand}</span>
+              <span className="font-bold text-[#0047FF] uppercase tracking-wider">{selectedProduct.brand.toLowerCase() === 'jumia' ? 'VISBUY' : selectedProduct.brand}</span>
               <span className="text-emerald-700 font-semibold flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 In Stock ({selectedProduct.stockCount} units available)
@@ -183,7 +194,7 @@ export const ProductDetailView: React.FC = () => {
                 (${selectedProduct.basePriceUSD.toFixed(2)} USD)
               </span>
             </div>
-            <button type="button" onClick={copyProductLink} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-[#0757ee] hover:bg-blue-50"><Copy className="w-4 h-4"/> Copy product link</button>
+            <button type="button" onClick={shareProduct} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-[#0757ee] hover:bg-blue-50"><Share2 className="w-4 h-4"/> Share Product</button>
           </div>
 
           {/* 4 PAYMENT TABS MODULE */}

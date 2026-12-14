@@ -7,7 +7,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   const { formatPrice, openProductDetail, addToCart, wishlist, toggleWishlist } = useVisbuy();
   const isWishlisted = wishlist.includes(product.id);
   const image = product.images.find(src => src.startsWith('http')) || product.images[0];
-  const shortDetail = product.specifications && Object.values(product.specifications).find(value => typeof value === 'string' && value.trim() && !/source|imported|price|stock/i.test(value)) as string | undefined;
+  const shortDetail = product.specifications && Object.entries(product.specifications).find(([key, value]) => !/^(source|sourceurl|importedat|originalprice|markup|sellingprice|sourceavailability|stockcountisplaceholder|repricedat|pricingversion)/i.test(key) && typeof value === 'string' && value.trim() && !/^https?:\/\//i.test(value) && !/jumia/i.test(value))?.[1] as string | undefined;
 
   return (
     <article className="group min-w-0 h-full bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md hover:border-blue-200 transition-all flex flex-col">

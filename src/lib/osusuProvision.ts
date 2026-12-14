@@ -27,7 +27,9 @@ export async function ensureOsusuCircles(productIds: string[]): Promise<void> {
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || 'Could not prepare Osusu circles.');
-        batch.forEach(id => completed.add(id));
+        // Do not permanently cache an empty result: the product document may still be syncing
+        // from the storefront import when the customer first opens Osusu.
+        if (Number(result.eligibleProducts) > 0) batch.forEach(id => completed.add(id));
       })();
       pending.set(key, task);
     }

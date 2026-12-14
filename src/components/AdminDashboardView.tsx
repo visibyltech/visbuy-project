@@ -361,11 +361,7 @@ export const AdminDashboardView: React.FC = () => {
               const productRef = doc(db, 'products', product.id);
               await setDoc(productRef, {
                 ...product,
-                sourceUrl: result.sourceUrl,
-                sourcePriceNgn: result.sourcePriceNgn,
-                markupNgn: result.markupNgn,
-                sellingPriceNgn: result.sellingPriceNgn,
-                importedAt: new Date().toISOString(),
+                specifications: {},
                 published: true
               }, { merge: false });
               setProductList(previous => [product, ...previous.filter(item => item.id !== product.id)]);

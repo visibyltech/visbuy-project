@@ -140,10 +140,13 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (view === currentView) return;
     navigationStackRef.current.push(currentView);
     activeViewRef.current = view;
+    // Remove stale product deep-link parameters when returning to the marketplace.
+    const nextUrl = new URL(window.location.href);
+    if (view === 'marketplace') nextUrl.searchParams.delete('product');
     window.history.pushState(
       { ...(window.history.state || {}), visbuyView: view },
       '',
-      window.location.href
+      nextUrl.toString()
     );
     setActiveViewState(view);
     setIsMobileMenuOpen(false);
@@ -169,12 +172,26 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     let cancelled = false;
     let backButtonListener: { remove: () => Promise<void> } | undefined;
     void CapacitorApp.addListener('backButton', () => {
+      // Product pages always have a deterministic route back to the marketplace.
+      if (activeViewRef.current === 'product-detail') {
+        navigationStackRef.current = [];
+        activeViewRef.current = 'marketplace';
+        const homeUrl = new URL(window.location.href);
+        homeUrl.searchParams.delete('product');
+        window.history.replaceState({ ...(window.history.state || {}), visbuyView: 'marketplace' }, '', homeUrl.toString());
+        setActiveViewState('marketplace');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
       if (navigationStackRef.current.length > 0) {
         window.history.back();
         return;
       }
       if (activeViewRef.current !== 'marketplace') {
         activeViewRef.current = 'marketplace';
+        const homeUrl = new URL(window.location.href);
+        homeUrl.searchParams.delete('product');
+        window.history.replaceState({ ...(window.history.state || {}), visbuyView: 'marketplace' }, '', homeUrl.toString());
         setActiveViewState('marketplace');
         window.scrollTo({ top: 0, behavior: 'auto' });
         return;

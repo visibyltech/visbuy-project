@@ -158,7 +158,7 @@ export const ProductDetailView: React.FC = () => {
         <div className="lg:col-span-6 space-y-6">
           <div>
             <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
-              <span className="font-bold text-[#0047FF] uppercase tracking-wider">{selectedProduct.brand}</span>
+              <span className="font-bold text-[#0047FF] uppercase tracking-wider">{selectedProduct.brand.toLowerCase() === 'jumia' ? 'VISBUY' : selectedProduct.brand}</span>
               <span className="text-emerald-700 font-semibold flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 In Stock ({selectedProduct.stockCount} units available)

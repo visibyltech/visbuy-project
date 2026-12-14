@@ -457,10 +457,14 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const openProductDetail = (product: Product) => {
     setSelectedProduct(product);
+    const currentView = activeViewRef.current;
     const url = new URL(window.location.href);
     url.searchParams.set('product', product.id.replace(/^jumia-/i, ''));
-    window.history.replaceState({ ...(window.history.state || {}), product: true }, '', url.toString());
-    setActiveView('product-detail');
+    navigationStackRef.current.push(currentView);
+    activeViewRef.current = 'product-detail';
+    window.history.pushState({ ...(window.history.state || {}), visbuyView: 'product-detail' }, '', url.toString());
+    setActiveViewState('product-detail');
+    setIsMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 

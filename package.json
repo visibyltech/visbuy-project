@@ -32,7 +32,8 @@
     "@capacitor/local-notifications": "^7.0.3",
     "@capacitor/android": "^7.4.3",
     "@capacitor/status-bar": "^7.0.3",
-    "@capacitor/browser": "^7.0.3"
+    "@capacitor/browser": "^7.0.3",
+    "@capacitor/app": "^7.0.1"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

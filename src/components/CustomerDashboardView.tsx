@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndP
 import { auth, db } from '../firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { useVisbuy } from '../context/VisbuyContext';
+import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
 import {
   User,
   Package,
@@ -40,6 +41,7 @@ export const CustomerDashboardView: React.FC = () => {
     openPaymentModal,
     cancelOrder,
   } = useVisbuy();
+  const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
 
   const [verifiedPayments, setVerifiedPayments] = useState<Array<Record<string, any>>>([]);
   const [customerSaveToBuyPlans, setCustomerSaveToBuyPlans] = useState<Array<Record<string, any>> | null>(null);
@@ -461,7 +463,28 @@ export const CustomerDashboardView: React.FC = () => {
                   <div className="flex justify-between text-xs text-slate-500 pt-1">
                     <span>{pct}% Completed</span>
                     <button
-                      onClick={() => setActiveView('save-to-buy')}
+                      onClick={() => {
+                        const remainingUSD = Math.max(0, plan.totalAmountUSD - plan.totalDepositedUSD);
+                        const depositAmountUSD = Math.min(remainingUSD, 1000 / nigeriaExchangeRate);
+                        if (depositAmountUSD <= 0) return;
+                        const frequency = plan.frequency || 'daily';
+                        const depositNgn = Math.round(depositAmountUSD * nigeriaExchangeRate);
+                        openPaymentModal(
+                          `Pay Small Small contribution: ${plan.productName}`,
+                          depositAmountUSD,
+                          `Pay Small Small ${frequency} contribution`,
+                          () => {},
+                          {
+                            cartItems: [{ productId: plan.productId, quantity: 1 }],
+                            countryCode: currentCountry.code,
+                            deliveryMethod: 'DOORSTEP_EXPRESS',
+                            paymentMode: 'saveToBuy',
+                            saveContributionNgn: depositNgn,
+                            saveFrequency: frequency,
+                            saveToBuyPlanId: plan.id,
+                          }
+                        );
+                      }}
                       className="text-[#0047FF] font-semibold hover:underline"
                     >
                       Make Deposit

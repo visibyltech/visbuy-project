@@ -39,7 +39,7 @@ interface VisbuyContextType {
     | 'customer-dashboard'
     | 'admin-dashboard'
     | 'support'
-    | 'notifications';
+    | 'notifications' | 'affiliate-dashboard';
   setActiveView: (view: any) => void;
   selectedProduct: Product | null;
   openProductDetail: (product: Product) => void;

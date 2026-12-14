@@ -78,7 +78,7 @@ jobs:
           text = path.read_text()
           marker = '<meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@mipmap/ic_launcher" />'
           if marker not in text:
-              text = text.replace('</application>', '        ' + marker + '\\n    </application>')
+              text = text.replace('</application>', '        ' + marker + '\n    </application>')
           path.write_text(text)
           print('Configured the VISBUY launcher logo as the default FCM notification icon.')
           PY

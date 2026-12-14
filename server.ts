@@ -847,11 +847,11 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
       name, brand, category, basePriceUSD: Number((sellingPriceNgn / exchangeRate).toFixed(2)),
       rating: Number(product?.aggregateRating?.ratingValue || 0), ratingCount: Number(product?.aggregateRating?.reviewCount || 0),
       stockCount: [5, 10, 15, 20, 25][Math.floor(Math.random() * 5)], images: storedImages, description,
-      specifications: { Source: 'Jumia Nigeria', SourceUrl: finalUrl.toString(), ImportedAt: new Date().toISOString(), OriginalPriceNGN: String(priceNgn), MarkupNGN: String(markupNgn), SellingPriceNGN: String(sellingPriceNgn), SourceAvailability: availability || 'InStock', StockCountIsPlaceholder: 'false' },
+      specifications: {},
       paymentOptions: { payNow: true, bnpl: false, saveToBuy: true, osusu: true },
       saveToBuyMinDepositPercent: 30, isFeatured: false, isPopular: false,
     };
-    return res.json({ success: true, product: imported, sourcePriceNgn: priceNgn, markupNgn, sellingPriceNgn, sourceUrl: finalUrl.toString() });
+    return res.json({ success: true, product: imported });
   } catch (error) {
     return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not retrieve the Jumia product page.' });
   }
@@ -873,7 +873,16 @@ async function getCachedProductCatalog(): Promise<any[]> {
     try {
       const db = getVerifiedPaymentFirestore();
       const snapshot = await db.collection('products').get();
-      const products = snapshot.docs.map((document: any) => ({ ...document.data(), id: document.id }));
+      const products = snapshot.docs.map((document: any) => {
+        const data = document.data();
+        const safe = { ...data, id: document.id };
+        for (const key of ['sourceUrl', 'sourcePriceNgn', 'markupNgn', 'sellingPriceNgn', 'importedAt']) delete safe[key];
+        safe.specifications = Object.fromEntries(Object.entries(safe.specifications || {}).filter(([key, value]) =>
+          !/^(source|sourceurl|importedat|originalprice|markup|sellingprice|sourceavailability|stockcountisplaceholder|repricedat|pricingversion)/i.test(key)
+          && !(typeof value === 'string' && (/^https?:\\/\\//i.test(value) || /jumia/i.test(value)))
+        ));
+        return safe;
+      });
       productCatalogCache = { products, cachedAt: Date.now() };
       return products;
     } catch (error) {
@@ -892,7 +901,7 @@ async function getCachedProductCatalog(): Promise<any[]> {
 
 // API: serve the shared public catalogue with bounded refreshes and stale-on-error fallback.
 app.get('/api/products', async (req: Request, res: Response) => {
-  res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const products = await getCachedProductCatalog();
     let result = products;

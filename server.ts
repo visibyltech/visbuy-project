@@ -718,6 +718,9 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     return res.status(400).json({ error: 'Only public product pages on jumia.com.ng are supported.' });
   }
   try {
+    const rawProductId = 'jumia-' + crypto.createHash('sha1').update(parsed.toString()).digest('hex').slice(0, 14);
+    const rawExistingProduct = await getVerifiedPaymentFirestore().collection('products').doc(rawProductId).get();
+    if (rawExistingProduct.exists) return res.json({ success: true, existing: true, productId: rawProductId });
     const page = await fetch(parsed.toString(), {
       headers: { 'User-Agent': 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz; contact: https://visibyltechnologies.biz)', Accept: 'text/html,application/xhtml+xml' },
       redirect: 'error',

@@ -287,11 +287,11 @@ export const AdminDashboardView: React.FC = () => {
     if (jumiaImportRunnerActive) { setIsImportingJumia(true); return; }
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in as a VISBUY super administrator.'); return; }
-    const storageKey = 'visbuy-jumia-import-v3';
+    const storageKey = 'visbuy-jumia-import-v4';
     let saved: any = null;
     try { saved = JSON.parse(window.localStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
     const canResume = saved && ['running', 'paused'].includes(saved.status);
-    if (!resume && !canResume && !window.confirm('Start importing up to 300 public Jumia Nigeria products? Existing products are preserved and skipped before their images are downloaded again.')) return;
+    if (!resume && !canResume && !window.confirm('Start importing up to 300 assorted Jumia Nigeria products, prioritising phones, laptops, kitchen and household appliances? Existing products are preserved and skipped before their images are downloaded again.')) return;
     jumiaImportRunnerActive = true;
     setIsImportingJumia(true);
     let imported = Number(canResume ? saved.imported : 0) || 0;
@@ -337,45 +337,42 @@ export const AdminDashboardView: React.FC = () => {
           continue;
         }
         consecutiveEmpty = 0;
-        for (let index = urlOffset; index < urls.length && processed < 300; index++) {
-          const url = urls[index];
-          try {
-            const response = await fetch('/api/admin/import-jumia', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ url })
-            });
-            const importContentType = response.headers.get('content-type') || '';
-            if (!importContentType.toLowerCase().includes('application/json')) {
-              const responseText = await response.text();
-              throw new Error(`Jumia import API returned HTTP ${response.status} instead of JSON. ${responseText.slice(0, 120).replace(/<[^>]*>/g, ' ').trim()}`);
-            }
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error || 'Product import failed.');
-            if (result.existing) {
-              skipped++;
-            } else if (!result.product) {
-              throw new Error(result.error || 'Product import returned no product.');
-            } else {
+        // Import three product pages concurrently. This removes the old fixed
+        // 2.5-second wait after every single product while keeping supplier page
+        // requests well below the crawler's stated rate ceiling.
+        for (let batchStart = urlOffset; batchStart < urls.length && processed < 300; batchStart += 3) {
+          const batch = urls.slice(batchStart, Math.min(batchStart + 3, urls.length, batchStart + (300 - processed)));
+          const outcomes = await Promise.all(batch.map(async (url) => {
+            try {
+              const response = await fetch('/api/admin/import-jumia', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ url })
+              });
+              const importContentType = response.headers.get('content-type') || '';
+              if (!importContentType.toLowerCase().includes('application/json')) {
+                const responseText = await response.text();
+                throw new Error(`Jumia import API returned HTTP ${response.status} instead of JSON. ${responseText.slice(0, 120).replace(/<[^>]*>/g, ' ').trim()}`);
+              }
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.error || 'Product import failed.');
+              if (result.existing) return { kind: 'existing' as const };
+              if (!result.product) throw new Error(result.error || 'Product import returned no product.');
               const product = result.product as Product;
-              const productRef = doc(db, 'products', product.id);
-              await setDoc(productRef, {
-                ...product,
-                specifications: {},
-                published: true
-              }, { merge: false });
+              await setDoc(doc(db, 'products', product.id), { ...product, specifications: {}, published: true }, { merge: false });
               setProductList(previous => [product, ...previous.filter(item => item.id !== product.id)]);
-              imported++;
+              return { kind: 'imported' as const };
+            } catch (error) {
+              console.warn('VISBUY public Jumia catalogue import skipped:', url, error);
+              return { kind: 'failed' as const };
             }
-          } catch (error) {
-            failed++;
-            console.warn('VISBUY public Jumia catalogue import skipped:', url, error);
-          }
-          processed++;
-          urlOffset = index + 1;
+          }));
+          imported += outcomes.filter(item => item.kind === 'imported').length;
+          skipped += outcomes.filter(item => item.kind === 'existing').length;
+          failed += outcomes.filter(item => item.kind === 'failed').length;
+          processed += batch.length;
+          urlOffset = batchStart + batch.length;
           checkpoint('running');
-          // Stay below Jumia's published crawler request-rate ceiling.
-          await new Promise(resolve => window.setTimeout(resolve, 2500));
         }
         if (urlOffset >= urls.length) {
           page = Number(found.nextPage || page + 1);

@@ -833,7 +833,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
       : priceNgn <= 300000 ? 40000
       : priceNgn < 500000 ? interpolateMarkup(priceNgn, 300001, 499999, 50000, 55000)
       : priceNgn <= 800000 ? 100000
-      : priceNgn <= 1500000 ? 150000
+      : priceNgn < 1000000 ? 150000
       : 200000;
     const sellingPriceNgn = priceNgn + markupNgn;
     const importedAt = new Date().toISOString();

@@ -287,7 +287,7 @@ export const AdminDashboardView: React.FC = () => {
     if (jumiaImportRunnerActive) { setIsImportingJumia(true); return; }
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in as a VISBUY super administrator.'); return; }
-    const storageKey = 'visbuy-jumia-import-v6';
+    const storageKey = 'visbuy-jumia-import-v7';
     let saved: any = null;
     try { saved = JSON.parse(window.localStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
     const canResume = saved && ['running', 'paused'].includes(saved.status);
@@ -300,11 +300,11 @@ export const AdminDashboardView: React.FC = () => {
     let processed = Number(canResume ? saved.processed : 0) || 0;
     let categoryIndex = Number(canResume ? saved.categoryIndex : 0) || 0;
     let page = Number(canResume ? saved.page : 1) || 1;
+    const seen = new Set<string>(Array.isArray(saved?.seenUrls) ? saved.seenUrls : []);
     let urlOffset = Number(canResume ? saved.urlOffset : 0) || 0;
     let consecutiveEmpty = 0;
-    const seen = new Set<string>();
     const checkpoint = (status: string) => {
-      const value = { version: 2, status, imported, skipped, failed, processed, categoryIndex, page, urlOffset, updatedAt: new Date().toISOString() };
+      const value = { version: 3, status, imported, skipped, failed, processed, categoryIndex, page, urlOffset, seenUrls: Array.from(seen), updatedAt: new Date().toISOString() };
       try { window.localStorage.setItem(storageKey, JSON.stringify(value)); } catch (error) { console.warn('Could not persist Jumia import checkpoint:', error); }
       setJumiaImportProgress({ imported, skipped, failed });
     };
@@ -325,7 +325,7 @@ export const AdminDashboardView: React.FC = () => {
         }
         const found = await discovery.json();
         if (!discovery.ok) throw new Error(found.error || 'Jumia public category page could not be read.');
-        const urls: string[] = Array.isArray(found.urls) ? found.urls.filter((url: string) => !seen.has(url)) : [];
+        const urls: string[] = Array.isArray(found.urls) ? Array.from(new Set(found.urls.filter((url: string) => typeof url === 'string' && !seen.has(url)))) : [];
         urls.forEach(url => seen.add(url));
         if (!urls.length) {
           consecutiveEmpty++;
@@ -338,7 +338,7 @@ export const AdminDashboardView: React.FC = () => {
           continue;
         }
         consecutiveEmpty = 0;
-        // Import five product pages concurrently. This removes the old fixed
+        // Import five unique product pages concurrently. This removes the old fixed
         // 2.5-second wait after every single product while keeping supplier page
         // requests well below the crawler's stated rate ceiling.
         for (let batchStart = urlOffset; batchStart < urls.length && processed < 1000; batchStart += 5) {
@@ -396,7 +396,7 @@ export const AdminDashboardView: React.FC = () => {
   };
 
   useEffect(() => {
-    const storageKey = 'visbuy-jumia-import-v6';
+    const storageKey = 'visbuy-jumia-import-v7';
     const syncCheckpoint = () => {
       try {
         const saved = JSON.parse(window.localStorage.getItem(storageKey) || 'null');
@@ -488,76 +488,50 @@ export const AdminDashboardView: React.FC = () => {
   if (adminAccess === 'checking') return <div className="max-w-xl mx-auto p-10 text-center text-slate-600">Checking administrator access…</div>;
   if (adminAccess !== 'granted') return <div className="max-w-xl mx-auto p-10 text-center space-y-3"><Shield className="w-10 h-10 mx-auto text-red-500"/><h2 className="text-xl font-bold">Administrator access required</h2><p className="text-sm text-slate-600">Sign in with an account that has been granted VISBUY administrator access.</p></div>;
 
-  const totalGMV_USD = orders.reduce((sum, order) => sum + (order.paymentStatus === 'PAID' ? order.totalUSD : 0), 0);
+  const totalGMV_USD = orders.reduce((sum, order) => sum + (String(order.paymentStatus).toUpperCase() === 'PAID' ? Number(order.totalUSD || 0) : 0), 0);
+  const totalPaySmallSmallUSD = adminSavePlans.reduce((sum, plan) => sum + Math.max(0, Number(plan.totalDepositedUSD || 0)), 0);
+  const ngnPerUsd = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
+  const getProductCostNgn = (product: Product) => {
+    const specs = product.specifications || {};
+    const direct = Number((product as any).sourcePriceNgn || (product as any).costPriceNgn || specs.OriginalPriceNGN || specs.CostPriceNGN || 0);
+    return Number.isFinite(direct) && direct > 0 ? direct : 0;
+  };
+  const inventorySellingValueUSD = productList.reduce((sum, product) => sum + Math.max(0, Number(product.basePriceUSD || 0)), 0);
+  const costTrackedProducts = productList.filter((product) => getProductCostNgn(product) > 0).length;
+  const inventoryKnownCostUSD = productList.reduce((sum, product) => sum + getProductCostNgn(product) / ngnPerUsd, 0);
+  const inventoryKnownSellingUSD = productList.reduce((sum, product) => sum + (getProductCostNgn(product) > 0 ? Math.max(0, Number(product.basePriceUSD || 0)) : 0), 0);
+  const inventoryKnownGrossProfitUSD = inventoryKnownSellingUSD - inventoryKnownCostUSD;
   const paymentModeCount = (mode: string) => orders.filter((order) => order.items.some((item) => item.selectedPaymentMode === mode)).length;
   const activeOsusuVolumeUSD = osusuGroups.reduce((sum, g) => sum + g.totalPriceUSD, 0);
   const lockedRentSavingsUSD = rentSavingsTargets.reduce((sum, t) => sum + t.savedAmountUSD, 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 md:py-10 space-y-8">
-      {/* Top Admin Header */}
-      <div className="bg-[#0A1931] text-white p-6 sm:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Shield className="w-5 h-5 text-[#0047FF]" />
-            <span className="text-xs font-bold text-blue-300 tracking-wider uppercase font-mono">
-              VISBUY Core Administration Portal
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold font-display">
-            Pan-African Operations & Governance
-          </h1>
-          <p className="text-xs text-slate-300">
-            Multi-vendor architecture, 54-country financial ledgers, Osusu escrows, and carrier dispatching.
-          </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-200 pb-4">
+        <div>
+          <div className="flex items-center gap-2 text-blue-700"><Shield className="w-5 h-5" /><span className="text-xs font-bold tracking-wider uppercase">VISBUY Administration</span></div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">Super Admin Dashboard</h1>
+          <p className="text-xs text-slate-500">Sales, inventory value, customer savings and profit visibility.</p>
         </div>
-
-        <div className="text-xs text-blue-100 text-right"><div>Authenticated administrator</div><div className="font-semibold">{adminEmail}</div></div>
+        <div className="text-xs text-slate-500 sm:text-right">Signed in as <strong className="text-slate-700">{adminEmail}</strong></div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
-            <span className="font-semibold leading-tight">Gross Merchandise Value</span>
-            <TrendingUp className="w-4 h-4 text-emerald-600" />
+      {/* Financial and inventory KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+        {[
+          { label: 'Total sales revenue', value: formatPrice(totalGMV_USD), note: 'Confirmed paid orders only', color: 'text-emerald-700' },
+          { label: 'Pay Small Small collected', value: formatPrice(totalPaySmallSmallUSD), note: 'Customer deposits recorded across plans', color: 'text-blue-700' },
+          { label: 'Inventory selling value', value: formatPrice(inventorySellingValueUSD), note: productList.length + ' listed products · current selling prices', color: 'text-slate-900' },
+          { label: 'Inventory cost value', value: formatPrice(inventoryKnownCostUSD), note: costTrackedProducts + ' of ' + productList.length + ' products have a recorded source cost', color: 'text-amber-700' },
+          { label: 'Estimated gross profit on stock', value: formatPrice(inventoryKnownGrossProfitUSD), note: 'Only products with a recorded cost price; not net profit', color: 'text-emerald-700' },
+          { label: 'Products in inventory', value: productList.length.toLocaleString('en-NG'), note: 'Published catalogue products', color: 'text-slate-900' },
+        ].map((metric) => (
+          <div key={metric.label} className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <div className="text-xs font-semibold text-slate-500 mb-2">{metric.label}</div>
+            <div className={`text-xl sm:text-2xl font-extrabold font-mono break-words ${metric.color}`}>{metric.value}</div>
+            <div className="text-[11px] text-slate-500 mt-2 leading-4">{metric.note}</div>
           </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">
-            {formatPrice(totalGMV_USD)}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-semibold">From recorded paid orders</div>
-        </div>
-
-        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
-            <span className="font-semibold">Active Osusu Group Pools</span>
-            <Users2 className="w-4 h-4 text-[#0047FF]" />
-          </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">
-            {formatPrice(activeOsusuVolumeUSD)}
-          </div>
-          <div className="text-[11px] text-blue-700 mt-1 font-semibold">{osusuGroups.length} active circles</div>
-        </div>
-
-        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
-            <span className="font-semibold">Locked Rent Savings Vaults</span>
-            <DollarSign className="w-4 h-4 text-indigo-600" />
-          </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">
-            {formatPrice(lockedRentSavingsUSD)}
-          </div>
-          <div className="text-[11px] text-indigo-700 mt-1 font-semibold">{rentSavingsTargets.length} active vaults</div>
-        </div>
-
-        <div className="bg-white p-3 sm:p-5 rounded-2xl border border-slate-200 shadow-xs min-w-0">
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
-            <span className="font-semibold">Pan-African Coverage</span>
-            <Globe className="w-4 h-4 text-amber-600" />
-          </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-mono">54</div>
-          <div className="text-[11px] text-slate-500 mt-1">Configured country and currency options</div>
-        </div>
+        ))}
       </div>
 
       {/* Admin Tabs */}

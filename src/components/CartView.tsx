@@ -62,7 +62,7 @@ export const CartView: React.FC = () => {
             >
               <div className="flex items-center gap-4 min-w-0">
                 <img
-                  src={item.product.images[0]}
+                  src={(Array.isArray(item.product.images) && item.product.images[0]) || '/placeholder-product.png'}
                   alt={item.product.name}
                   className="w-20 h-20 rounded-xl object-cover bg-slate-100 shrink-0"
                 />

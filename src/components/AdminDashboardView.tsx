@@ -326,7 +326,6 @@ export const AdminDashboardView: React.FC = () => {
         const found = await discovery.json();
         if (!discovery.ok) throw new Error(found.error || 'Jumia public category page could not be read.');
         const urls: string[] = Array.isArray(found.urls) ? Array.from(new Set(found.urls.filter((url: string) => typeof url === 'string' && !seen.has(url)))) : [];
-        urls.forEach(url => seen.add(url));
         if (!urls.length) {
           consecutiveEmpty++;
           const nextCategoryIndex = Number(found.nextCategoryIndex ?? categoryIndex);
@@ -368,6 +367,7 @@ export const AdminDashboardView: React.FC = () => {
               return { kind: 'failed' as const };
             }
           }));
+          batch.forEach((url) => seen.add(url));
           imported += outcomes.filter(item => item.kind === 'imported').length;
           skipped += outcomes.filter(item => item.kind === 'existing').length;
           failed += outcomes.filter(item => item.kind === 'failed').length;
@@ -767,12 +767,12 @@ export const AdminDashboardView: React.FC = () => {
               <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700"><Package className="h-5 w-5" /></div>
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-slate-900">Jumia Nigeria catalogue import</h3>
-                <p className="mt-1 text-sm leading-5 text-slate-600">Import up to 1,000 assorted products across phones, TVs, home theatre, cookers, kitchenware and household appliances. The importer rotates categories after every page to prevent one category dominating. Existing products are preserved; groceries are excluded and available gallery images are saved to Cloudflare R2.</p>
+                <p className="mt-1 text-sm leading-5 text-slate-600">Import up to 1,000 assorted products across phones, TVs, home theatre, cookers, kitchenware and household appliances. The importer rotates categories after every page to prevent one category dominating. Existing products are preserved. Repeated Jumia URLs across category pages are counted once; groceries are excluded and product images are saved to Cloudflare R2.</p>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl bg-blue-50 p-3"><div className="text-lg font-extrabold text-blue-800 tabular-nums">{jumiaImportProgress.imported}</div><div className="text-[11px] text-slate-600">Imported</div></div>
-              <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-extrabold text-slate-800 tabular-nums">{jumiaImportProgress.skipped}</div><div className="text-[11px] text-slate-600">Already existed</div></div>
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-extrabold text-slate-800 tabular-nums">{jumiaImportProgress.skipped}</div><div className="text-[11px] text-slate-600">Duplicates skipped</div></div>
               <div className="rounded-xl bg-amber-50 p-3"><div className="text-lg font-extrabold text-amber-800 tabular-nums">{jumiaImportProgress.failed}</div><div className="text-[11px] text-slate-600">Unavailable</div></div>
             </div>
             <button onClick={() => void importJumiaProduct()} disabled={isImportingJumia} className="w-full rounded-xl bg-[#0047FF] px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">

@@ -287,7 +287,7 @@ export const AdminDashboardView: React.FC = () => {
     if (jumiaImportRunnerActive) { setIsImportingJumia(true); return; }
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in as a VISBUY super administrator.'); return; }
-    const storageKey = 'visbuy-jumia-import-v5';
+    const storageKey = 'visbuy-jumia-import-v6';
     let saved: any = null;
     try { saved = JSON.parse(window.localStorage.getItem(storageKey) || 'null'); } catch { saved = null; }
     const canResume = saved && ['running', 'paused'].includes(saved.status);
@@ -396,7 +396,7 @@ export const AdminDashboardView: React.FC = () => {
   };
 
   useEffect(() => {
-    const storageKey = 'visbuy-jumia-import-v2';
+    const storageKey = 'visbuy-jumia-import-v6';
     const syncCheckpoint = () => {
       try {
         const saved = JSON.parse(window.localStorage.getItem(storageKey) || 'null');

@@ -316,7 +316,7 @@ export const AdminDashboardView: React.FC = () => {
     let categoryIndex = Number(canResume ? saved.categoryIndex : 0) || 0;
     let page = Number(canResume ? saved.page : 1) || 1;
     const seen = new Set<string>(Array.isArray(saved?.seenUrls) ? saved.seenUrls : []);
-    let urlOffset = Number(canResume ? saved.urlOffset : 0) || 0;
+    let urlOffset = 0; // Resume from the first URL not already recorded in the persistent seen set.
     let consecutiveEmpty = 0;
     const checkpoint = (status: string) => {
       const value = { version: 3, status, imported, skipped, failed, processed, categoryIndex, page, urlOffset, seenUrls: Array.from(seen), updatedAt: new Date().toISOString() };

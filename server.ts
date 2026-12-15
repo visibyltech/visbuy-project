@@ -727,7 +727,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const page = await fetch(parsed.toString(), {
       headers: { 'User-Agent': 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz; contact: https://visibyltechnologies.biz)', Accept: 'text/html,application/xhtml+xml' },
       redirect: 'error',
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(10000),
     });
     const finalUrl = new URL(page.url);
     if (!['jumia.com.ng', 'www.jumia.com.ng'].includes(finalUrl.hostname)) return res.status(400).json({ error: 'Jumia redirected to an unsupported domain.' });
@@ -800,7 +800,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const r2 = new S3Client({ region: 'auto', endpoint: R2_ENDPOINT || 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com', credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY } });
     const storedImages = (await Promise.all(validGallery.map(async (sourceImage) => {
       try {
-        const imageResponse = await fetch(sourceImage, { headers: { 'User-Agent': 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz)' }, signal: AbortSignal.timeout(8000), redirect: 'follow' });
+        const imageResponse = await fetch(sourceImage, { headers: { 'User-Agent': 'VISBUY-Catalogue-Importer/1.0 (+https://visibyltechnologies.biz)' }, signal: AbortSignal.timeout(5000), redirect: 'follow' });
         const finalImageUrl = new URL(imageResponse.url);
         if (!imageResponse.ok || finalImageUrl.protocol !== 'https:' || !(finalImageUrl.hostname === 'jumia.is' || finalImageUrl.hostname.endsWith('.jumia.is'))) return null;
         const imageType = (imageResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
@@ -842,12 +842,14 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
       : priceNgn <= 1500000 ? 150000
       : 200000;
     const sellingPriceNgn = priceNgn + markupNgn;
+    const importedAt = new Date().toISOString();
     const imported = {
       id: 'jumia-' + crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0, 14),
       name, brand, category, basePriceUSD: Number((sellingPriceNgn / exchangeRate).toFixed(2)),
+      sourcePriceNgn: priceNgn, markupNgn, sellingPriceNgn, importedAt,
       rating: Number(product?.aggregateRating?.ratingValue || 0), ratingCount: Number(product?.aggregateRating?.reviewCount || 0),
       stockCount: [5, 10, 15, 20, 25][Math.floor(Math.random() * 5)], images: storedImages, description,
-      specifications: {},
+      specifications: { Source: 'Jumia Nigeria', SourceUrl: finalUrl.toString(), ImportedAt: importedAt, OriginalPriceNGN: String(priceNgn), MarkupNGN: String(markupNgn), SellingPriceNGN: String(sellingPriceNgn), SourceAvailability: availability || 'InStock', StockCountIsPlaceholder: 'true' },
       paymentOptions: { payNow: true, bnpl: false, saveToBuy: true, osusu: true },
       saveToBuyMinDepositPercent: 30, isFeatured: false, isPopular: false,
     };

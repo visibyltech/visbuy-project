@@ -287,6 +287,7 @@ export const ProductDetailView: React.FC = () => {
 
                 <div className="flex gap-3">
                   <button
+                    type="button"
                     onClick={() => {
                       addToCart(selectedProduct, 'payNow');
                       setActiveView('checkout');
@@ -312,7 +313,7 @@ export const ProductDetailView: React.FC = () => {
                   <div className="font-bold">Buy Now, Pay Later with Credably</div>
                   <p className="mt-1">Continue to checkout to submit your application. Credably checks eligibility and presents any available repayment terms. VISBUY does not collect a down payment for this application.</p>
                 </div>
-                <button onClick={() => { addToCart(selectedProduct, 'bnpl'); setActiveView('cart'); }} className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-indigo-700">Continue with Credably</button>
+                <button type="button" onClick={() => { addToCart(selectedProduct, 'bnpl'); setActiveView('checkout'); }} className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-indigo-700">Continue with Credably</button>
               </div>
             )}
 

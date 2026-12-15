@@ -726,6 +726,9 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const finalUrl = new URL(page.url);
     if (!['jumia.com.ng', 'www.jumia.com.ng'].includes(finalUrl.hostname)) return res.status(400).json({ error: 'Jumia redirected to an unsupported domain.' });
     if (!page.ok) return res.status(502).json({ error: 'Jumia returned HTTP ' + page.status + '. The page may block automated imports; try a different public product page.' });
+    const productId = 'jumia-' + crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0, 14);
+    const existingProduct = await getVerifiedPaymentFirestore().collection('products').doc(productId).get();
+    if (existingProduct.exists) return res.json({ success: true, existing: true, productId });
     const html = await page.text();
     const scripts = Array.from(html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi));
     const flatten = (value: any): any[] => Array.isArray(value) ? value.flatMap(flatten) : value && typeof value === 'object' ? [value, ...Object.values(value).flatMap(flatten)] : [];
@@ -838,7 +841,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
     const sellingPriceNgn = priceNgn + markupNgn;
     const importedAt = new Date().toISOString();
     const imported = {
-      id: 'jumia-' + crypto.createHash('sha1').update(finalUrl.toString()).digest('hex').slice(0, 14),
+      id: productId,
       name, brand, category, basePriceUSD: Number((sellingPriceNgn / exchangeRate).toFixed(2)),
       sourcePriceNgn: priceNgn, markupNgn, sellingPriceNgn, importedAt,
       rating: Number(product?.aggregateRating?.ratingValue || 0), ratingCount: Number(product?.aggregateRating?.reviewCount || 0),

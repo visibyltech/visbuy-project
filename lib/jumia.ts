@@ -74,8 +74,9 @@ export async function discover(req:any,res:any){
     // up to 50 pages of the first category (televisions) before moving on.
     // A page-by-page rotation gives phones, kitchen, audio and appliances equal
     // opportunities to enter the catalogue.
-    const nextCi=ci+1;
-    return send(res,200,{success:true,category:categories[ci],urls:list,nextCategoryIndex:nextCi,nextPage:1,done:nextCi>=categories.length});
+    const nextCi=(ci+1)%categories.length;
+     const nextPage=nextCi===0?page+1:1;
+     return send(res,200,{success:true,category:categories[ci],urls:list,nextCategoryIndex:nextCi,nextPage,done:nextPage>50});
   }catch(e:any){return send(res,e.message?.includes('Authentication')||e.message?.includes('Firebase')||e.message?.includes('administrator')?401:502,{error:e.message||'Catalogue discovery failed'});}
 }
 function flatten(v:any):any[]{return Array.isArray(v)?v.flatMap(flatten):v&&typeof v==='object'?[v,...Object.values(v).flatMap(flatten)]:[];}

@@ -338,11 +338,11 @@ export const AdminDashboardView: React.FC = () => {
           continue;
         }
         consecutiveEmpty = 0;
-        // Import three product pages concurrently. This removes the old fixed
+        // Import five product pages concurrently. This removes the old fixed
         // 2.5-second wait after every single product while keeping supplier page
         // requests well below the crawler's stated rate ceiling.
-        for (let batchStart = urlOffset; batchStart < urls.length && processed < 1000; batchStart += 3) {
-          const batch = urls.slice(batchStart, Math.min(batchStart + 3, urls.length, batchStart + (1000 - processed)));
+        for (let batchStart = urlOffset; batchStart < urls.length && processed < 1000; batchStart += 5) {
+          const batch = urls.slice(batchStart, Math.min(batchStart + 5, urls.length, batchStart + (1000 - processed)));
           const outcomes = await Promise.all(batch.map(async (url) => {
             try {
               const response = await fetch('/api/admin/import-jumia', {
@@ -793,7 +793,7 @@ export const AdminDashboardView: React.FC = () => {
               <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700"><Package className="h-5 w-5" /></div>
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-slate-900">Jumia Nigeria catalogue import</h3>
-                <p className="mt-1 text-sm leading-5 text-slate-600">Import up to 300 assorted products across phones, TVs, home theatre, cookers, kitchenware and household appliances. The importer rotates categories after every page to prevent one category dominating. Existing products are preserved; groceries are excluded and available gallery images are saved to Cloudflare R2.</p>
+                <p className="mt-1 text-sm leading-5 text-slate-600">Import up to 1,000 assorted products across phones, TVs, home theatre, cookers, kitchenware and household appliances. The importer rotates categories after every page to prevent one category dominating. Existing products are preserved; groceries are excluded and available gallery images are saved to Cloudflare R2.</p>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2 text-center">

@@ -40,7 +40,7 @@ async function adminEmail(req: any): Promise<string> {
 function send(res:any,status:number,data:any){return res.status(status).json(data);}
 
 function attr(tag:string,key:string){return tag.match(new RegExp('\\b'+key+'=["\']([^"\']*)["\']','i'))?.[1]?.replace(/&amp;/g,'&') || '';}
-const categories=['televisions','home-theatre','phones-tablets','laptops','computers-tablets','cooking-appliances-gas-cookers','kitchen-utensils-gadgets','home-kitchen-dining','generators-portable-power','home-improvement-appliances','electronics','home-decor'];
+const categories=['phones-tablets','laptops','computers-tablets','cooking-appliances-gas-cookers','kitchen-utensils-gadgets','home-kitchen-dining','generators-portable-power','home-improvement-appliances','electronics','home-decor','home-theatre','televisions'];
 export async function discover(req:any,res:any){
   if (req.method === 'GET' && req.query?.probe === '1') {
     try {

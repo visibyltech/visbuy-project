@@ -245,7 +245,14 @@ export const CheckoutView: React.FC = () => {
     );
   };
 
-  if (!authResolved) return <div className="max-w-xl mx-auto p-10 text-center text-slate-500">Checking your VISBUY account…</div>;
+  if (cart.length === 0) return (
+    <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
+      <h1 className="text-2xl font-bold text-slate-900">Your checkout is ready</h1>
+      <p className="text-sm text-slate-600">There is no product in your cart yet. Return to the store and add a product to continue.</p>
+      <button type="button" onClick={() => setActiveView('marketplace')} className="rounded-xl bg-[#0047FF] px-6 py-3 font-semibold text-white">Continue shopping</button>
+    </div>
+  );
+    if (!authResolved) return <div className="max-w-xl mx-auto p-10 text-center text-slate-500">Checking your VISBUY account…</div>;
   if (!auth.currentUser) return (
     <div className="max-w-md mx-auto px-4 py-14">
       <div className="bg-white border border-slate-200 rounded-3xl p-7 sm:p-9 shadow-sm text-center space-y-4">

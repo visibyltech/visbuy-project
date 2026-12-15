@@ -496,10 +496,10 @@ export const AdminDashboardView: React.FC = () => {
     const direct = Number((product as any).sourcePriceNgn || (product as any).costPriceNgn || specs.OriginalPriceNGN || specs.CostPriceNGN || 0);
     return Number.isFinite(direct) && direct > 0 ? direct : 0;
   };
-  const inventorySellingValueUSD = productList.reduce((sum, product) => sum + Math.max(0, Number(product.basePriceUSD || 0)), 0);
+  const inventorySellingValueUSD = productList.reduce((sum, product) => sum + Math.max(0, Number(product.basePriceUSD || 0)) * Math.max(0, Number(product.stockCount || 0)), 0);
   const costTrackedProducts = productList.filter((product) => getProductCostNgn(product) > 0).length;
-  const inventoryKnownCostUSD = productList.reduce((sum, product) => sum + getProductCostNgn(product) / ngnPerUsd, 0);
-  const inventoryKnownSellingUSD = productList.reduce((sum, product) => sum + (getProductCostNgn(product) > 0 ? Math.max(0, Number(product.basePriceUSD || 0)) : 0), 0);
+  const inventoryKnownCostUSD = productList.reduce((sum, product) => sum + (getProductCostNgn(product) / ngnPerUsd) * Math.max(0, Number(product.stockCount || 0)), 0);
+  const inventoryKnownSellingUSD = productList.reduce((sum, product) => sum + (getProductCostNgn(product) > 0 ? Math.max(0, Number(product.basePriceUSD || 0)) * Math.max(0, Number(product.stockCount || 0)) : 0), 0);
   const inventoryKnownGrossProfitUSD = inventoryKnownSellingUSD - inventoryKnownCostUSD;
   const paymentModeCount = (mode: string) => orders.filter((order) => order.items.some((item) => item.selectedPaymentMode === mode)).length;
   const activeOsusuVolumeUSD = osusuGroups.reduce((sum, g) => sum + g.totalPriceUSD, 0);
@@ -521,8 +521,8 @@ export const AdminDashboardView: React.FC = () => {
         {[
           { label: 'Total sales revenue', value: formatPrice(totalGMV_USD), note: 'Confirmed paid orders only', color: 'text-emerald-700' },
           { label: 'Pay Small Small collected', value: formatPrice(totalPaySmallSmallUSD), note: 'Customer deposits recorded across plans', color: 'text-blue-700' },
-          { label: 'Inventory selling value', value: formatPrice(inventorySellingValueUSD), note: productList.length + ' listed products · current selling prices', color: 'text-slate-900' },
-          { label: 'Inventory cost value', value: formatPrice(inventoryKnownCostUSD), note: costTrackedProducts + ' of ' + productList.length + ' products have a recorded source cost', color: 'text-amber-700' },
+          { label: 'Inventory selling value', value: formatPrice(inventorySellingValueUSD), note: 'Selling price × available stock quantity', color: 'text-slate-900' },
+          { label: 'Inventory cost value', value: formatPrice(inventoryKnownCostUSD), note: costTrackedProducts + ' of ' + productList.length + ' products have a recorded unit cost; multiplied by stock', color: 'text-amber-700' },
           { label: 'Estimated gross profit on stock', value: formatPrice(inventoryKnownGrossProfitUSD), note: 'Only products with a recorded cost price; not net profit', color: 'text-emerald-700' },
           { label: 'Products in inventory', value: productList.length.toLocaleString('en-NG'), note: 'Published catalogue products', color: 'text-slate-900' },
         ].map((metric) => (
@@ -813,7 +813,7 @@ export const AdminDashboardView: React.FC = () => {
                   <summary className="flex cursor-pointer list-none items-center gap-2.5 p-2.5 [&::-webkit-details-marker]:hidden">
                     <img src={prod.images?.[0] || ''} alt={prod.name} onError={(event) => { event.currentTarget.style.visibility='hidden'; }} className="h-11 w-11 shrink-0 rounded-lg border border-slate-100 bg-slate-50 object-contain"/>
                     <div className="min-w-0 flex-1"><h3 className="truncate text-xs font-bold text-slate-900">{prod.name}</h3><p className="truncate text-[10px] text-slate-500">{prod.brand || 'Unbranded'} · {prod.category}</p></div>
-                    <div className="shrink-0 text-right"><strong className="block text-xs">{formatPrice(prod.basePriceUSD)}</strong><span className="text-[10px] text-slate-500">Stock {prod.stockCount ?? 0} · <span className="inline-block transition-transform group-open:rotate-180">⌄</span></span></div>
+                    <div className="shrink-0 text-right"><strong className="block text-xs text-slate-900">Sell {formatPrice(prod.basePriceUSD)}</strong><span className="block text-[10px] text-slate-500">{getProductCostNgn(prod) > 0 ? 'Cost ₦' + getProductCostNgn(prod).toLocaleString('en-NG') : 'Cost not recorded'}</span><span className="text-[10px] text-slate-500">Stock {prod.stockCount ?? 0} · <span className="inline-block transition-transform group-open:rotate-180">⌄</span></span></div>
                   </summary>
                   <div className="space-y-2 border-t border-slate-100 p-3">
                     <p className="text-xs text-slate-600">{prod.description || 'No product description added.'}</p>
@@ -844,7 +844,7 @@ export const AdminDashboardView: React.FC = () => {
               const updated = { ...editingProduct, name: editingProduct.name.trim(), brand: editingProduct.brand.trim(), description: editingProduct.description.trim(), stockCount: Math.max(0, Number(editingProduct.stockCount) || 0), basePriceUSD: Math.max(0, Number(editingProduct.basePriceUSD) || 0), images: Array.isArray(editingProduct.images) ? editingProduct.images : [] };
               if (!updated.name) { window.alert('Product name is required.'); return; }
               try {
-                await updateDoc(doc(db, 'products', updated.id), { name: updated.name, brand: updated.brand, category: updated.category, description: updated.description, basePriceUSD: updated.basePriceUSD, stockCount: updated.stockCount });
+                await updateDoc(doc(db, 'products', updated.id), { name: updated.name, brand: updated.brand, category: updated.category, description: updated.description, basePriceUSD: updated.basePriceUSD, sourcePriceNgn: Number((updated as any).sourcePriceNgn || 0), stockCount: updated.stockCount });
                 setProductList((previous) => previous.map((item) => item.id === updated.id ? updated : item));
                 addNotification('Product updated', updated.name + ' was updated in the catalogue.', 'order');
                 setEditingProduct(null);
@@ -855,8 +855,9 @@ export const AdminDashboardView: React.FC = () => {
                 <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Brand</label><input value={editingProduct.brand || ''} onChange={(event) => setEditingProduct({ ...editingProduct, brand: event.target.value })} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" /></div>
                 <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Category</label><select value={editingProduct.category} onChange={(event) => setEditingProduct({ ...editingProduct, category: event.target.value as Product['category'] })} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-blue-400"><option>Phones &amp; Tablets</option><option>Computers &amp; Laptops</option><option>Electronics &amp; Audio</option><option>Home Appliances</option><option>Furniture</option><option>Fashion &amp; Shoes</option><option>Beauty &amp; Care</option><option>Baby Products</option><option>Sports &amp; Fitness</option></select></div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Price (USD base)</label><input type="number" min="0" step="0.01" value={editingProduct.basePriceUSD} onChange={(event) => setEditingProduct({ ...editingProduct, basePriceUSD: Number(event.target.value) })} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400" /></div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Selling price (USD base)</label><input type="number" min="0" step="0.01" value={editingProduct.basePriceUSD} onChange={(event) => setEditingProduct({ ...editingProduct, basePriceUSD: Number(event.target.value) })} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400" /></div>
+                <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Cost price (NGN)</label><input type="number" min="0" step="1" value={Number((editingProduct as any).sourcePriceNgn || (editingProduct as any).costPriceNgn || editingProduct.specifications?.OriginalPriceNGN || 0)} onChange={(event) => setEditingProduct({ ...editingProduct, sourcePriceNgn: Math.max(0, Number(event.target.value) || 0) } as Product)} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400" placeholder="Enter purchase cost" /></div>
                 <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Stock quantity</label><input type="number" min="0" step="1" value={editingProduct.stockCount} onChange={(event) => setEditingProduct({ ...editingProduct, stockCount: Number(event.target.value) })} className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400" /></div>
               </div>
               <div><label className="mb-1.5 block text-xs font-semibold text-slate-700">Description</label><textarea rows={4} value={editingProduct.description || ''} onChange={(event) => setEditingProduct({ ...editingProduct, description: event.target.value })} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-400" /></div>

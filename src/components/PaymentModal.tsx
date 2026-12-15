@@ -17,7 +17,8 @@ export const PaymentModal: React.FC = () => {
   const [error, setError] = useState('');
   const [cancelled, setCancelled] = useState(false);
   const postApi = async (path: string, body: Record<string, unknown>, token: string) => {
-    const url = (Capacitor.isNativePlatform() ? 'https://visbuy-project.vercel.app' : '') + path;
+    // All customer-facing payment requests must use VISBUY's official live domain.
+    const url = (Capacitor.isNativePlatform() ? 'https://shop.visibyltechnologies.biz' : '') + path;
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
     if (Capacitor.isNativePlatform()) {
       const response = await CapacitorHttp.post({ url, headers, data: body, responseType: 'json' });
@@ -48,7 +49,15 @@ export const PaymentModal: React.FC = () => {
         throw new Error(`${gateway} endpoint returned HTTP ${response.status} without JSON: ${responseText.slice(0, 180).replace(/<[^>]*>/g, ' ').trim() || 'The payment route is unavailable.'}`);
       }
       if (!response.ok || !result.authorizationUrl || !result.reference) throw new Error(result.error || `${gateway} could not start this payment.`);
-      setAuthorizationUrl(result.authorizationUrl);
+      let hostedCheckout: URL;
+      try { hostedCheckout = new URL(String(result.authorizationUrl)); } catch { throw new Error(`${gateway} returned an invalid checkout address. No payment was started.`); }
+      const allowedCheckoutHost = gatewayPath === 'paystack'
+        ? hostedCheckout.hostname === 'checkout.paystack.com'
+        : hostedCheckout.hostname === 'checkout.flutterwave.com';
+      if (hostedCheckout.protocol !== 'https:' || !allowedCheckoutHost) {
+        throw new Error(`${gateway} did not return its official secure checkout page. Please try again or contact VISBUY support.`);
+      }
+      setAuthorizationUrl(hostedCheckout.toString());
       setReference(result.reference);
       if (Capacitor.isNativePlatform()) {
         await Browser.open({ url: result.authorizationUrl });

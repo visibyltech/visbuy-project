@@ -791,7 +791,7 @@ app.post('/api/admin/import-jumia', requireAuth, async (req: AuthedRequest, res:
       return res.status(422).json({ error: 'Jumia did not expose a usable product title, image and price in its public page data. This page needs manual product entry.' });
     }
     // Copy the product image into the merchant's R2 bucket instead of hotlinking Jumia.
-    const validGallery = Array.from(new Set(galleryCandidates.map((entry: string) => { try { const url = new URL(entry); return url.protocol === 'https:' && (url.hostname === 'jumia.is' || url.hostname.endsWith('.jumia.is')) ? url.toString() : ''; } catch { return ''; } }).filter(Boolean))).slice(0, 6);
+    const validGallery = Array.from(new Set(galleryCandidates.map((entry: string) => { try { const url = new URL(entry); return url.protocol === 'https:' && (url.hostname === 'jumia.is' || url.hostname.endsWith('.jumia.is')) ? url.toString() : ''; } catch { return ''; } }).filter(Boolean))).slice(0, 1);
     if (!validGallery.length) return res.status(422).json({ error: 'Jumia did not provide supported secure product gallery images.' });
     const { R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL, R2_ENDPOINT } = process.env;
     if (!R2_ACCOUNT_ID || !R2_BUCKET_NAME || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_PUBLIC_URL) {

@@ -608,9 +608,9 @@ app.post('/api/admin/discover-jumia-bulk', requireAuth, async (req: AuthedReques
   }
   // Public category pages only. VISBUY identifies itself and honours Jumia's published robots.txt policy.
   const categories = [
-    'televisions', 'home-theatre-systems', 'phones-tablets', 'computing',
-    'laptops', 'kitchen-dining', 'generators', 'electronics',
-    'home-appliances', 'small-appliances', 'home-office', 'home-decor'
+    'phones-tablets', 'laptops', 'computing', 'kitchen-dining',
+    'small-appliances', 'home-appliances', 'generators', 'electronics',
+    'home-office', 'home-decor', 'home-theatre-systems', 'televisions'
   ];
   const categoryIndex = Math.max(0, Math.min(categories.length - 1, Number(req.body?.categoryIndex) || 0));
   const pageNumber = Math.max(1, Math.min(50, Number(req.body?.page) || 1));
@@ -642,17 +642,11 @@ app.post('/api/admin/discover-jumia-bulk', requireAuth, async (req: AuthedReques
       } catch { /* ignore malformed and external links */ }
     }
     const list = Array.from(urls);
-    const reachedCategoryLimit = pageNumber >= 50;
-    if (!list.length) {
-      const nextCategoryIndex = categoryIndex + 1;
-      return res.json({ success: true, category: categoryPath, urls: [], nextCategoryIndex, nextPage: 1, done: nextCategoryIndex >= categories.length });
-    }
-    return res.json({
-      success: true, category: categoryPath, urls: list,
-      nextCategoryIndex: reachedCategoryLimit ? categoryIndex + 1 : categoryIndex,
-      nextPage: reachedCategoryLimit ? 1 : pageNumber + 1,
-      done: reachedCategoryLimit && categoryIndex + 1 >= categories.length
-    });
+    // Rotate category on every page so TVs cannot consume the whole import run.
+    const nextCategoryIndex = (categoryIndex + 1) % categories.length;
+    const nextPage = nextCategoryIndex === 0 ? pageNumber + 1 : 1;
+    const done = nextPage > 50;
+    return res.json({ success: true, category: categoryPath, urls: list, nextCategoryIndex, nextPage, done });
   } catch (error) {
     return res.status(502).json({ error: error instanceof Error ? error.message : 'Could not read the public Jumia category page.' });
   }

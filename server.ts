@@ -684,7 +684,7 @@ app.post('/api/admin/reprice-existing-jumia', requireAuth, async (req: AuthedReq
         : original <= 300000 ? 40000
         : original < 500000 ? interpolate(original, 300001, 499999, 50000, 55000)
         : original <= 800000 ? 100000
-        : original <= 1500000 ? 150000
+        : original < 1000000 ? 150000
         : 200000;
       candidates.push({ ref: docSnap.ref, data, original, markup, selling: original + markup });
     }

@@ -294,7 +294,10 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const groups = snapshot.docs
         .map((entry: any) => {
           const data = entry.data();
-          return { ...data, id: entry.id, status: String(data.status || '').trim().toUpperCase(), members: Array.isArray(data.members) ? data.members : [], maxMembers: Number(data.maxMembers || 0) } as OsusuGroup;
+          const maxMembers = Number(data.maxMembers || 0);
+          const reservedSlots = maxMembers === 8 ? [1] : (Array.isArray(data.reservedSlots) && [2, 3].includes(data.reservedSlots.length) ? data.reservedSlots.map(Number) : [1, 2, 3]);
+          const participantCapacity = Math.max(1, maxMembers - reservedSlots.length);
+          return { ...data, id: entry.id, status: String(data.status || '').trim().toUpperCase(), members: Array.isArray(data.members) ? data.members : [], maxMembers, reservedSlots, contributionPerCycleUSD: Number((Number(data.totalPriceUSD || 0) / participantCapacity).toFixed(2)) } as OsusuGroup;
         })
         .filter((group: OsusuGroup) => String(group.status || '').trim().toUpperCase() === 'RECRUITING');
       groups.sort((left: OsusuGroup, right: OsusuGroup) => String(left.commencementDate || '').localeCompare(String(right.commencementDate || '')));

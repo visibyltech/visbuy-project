@@ -607,7 +607,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const snapshot = await transaction.get(groupRef);
         if (!snapshot.exists()) throw new Error('This Osusu group is no longer available.');
         const group = snapshot.data() as OsusuGroup;
-        const reservedSlots = Array.isArray(group.reservedSlots) && [1, 2, 3].includes(group.reservedSlots.length) ? group.reservedSlots : (Number(group.maxMembers) === 8 ? [1] : [1, 2, 3]);
+        const reservedSlots = Number(group.maxMembers) === 8 ? [1] : (Array.isArray(group.reservedSlots) && [2, 3].includes(group.reservedSlots.length) ? group.reservedSlots : [1, 2, 3]);
         const participantCapacity = Math.max(0, Number(group.maxMembers) - reservedSlots.length);
         if (![8, 10].includes(Number(group.maxMembers))) throw new Error('This Osusu circle has an unsupported group size.');
         if (group.status !== 'RECRUITING' || group.members.length >= participantCapacity) throw new Error('This group is already full or has stopped accepting members.');

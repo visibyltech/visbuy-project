@@ -1965,11 +1965,13 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
         const members = Array.isArray(group.members) ? group.members : [];
         if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
         const position = Number(paymentContext.osusuPosition);
-        if (group.status !== 'RECRUITING' || ![8, 10].includes(Number(group.maxMembers)) || Number(group.totalPriceUSD) * nigeriaCurrency.exchangeRateToUSD < 50000 || members.length >= Number(group.maxMembers) - 3 || position < 4 || position > Number(group.maxMembers) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
-          throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Paystack reference.');
+        const reservedSlots = Number(group.maxMembers) === 8 ? [1] : (Array.isArray(group.reservedSlots) && [2, 3].includes(group.reservedSlots.length) ? group.reservedSlots.map(Number) : [1, 2, 3]);
+        const participantCapacity = Number(group.maxMembers) - reservedSlots.length;
+        if (group.status !== 'RECRUITING' || ![8, 10].includes(Number(group.maxMembers)) || Number(group.totalPriceUSD) * nigeriaCurrency.exchangeRateToUSD < 50000 || members.length >= participantCapacity || !Number.isInteger(position) || position < 1 || position > Number(group.maxMembers) || reservedSlots.includes(position) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
+          throw new Error('This Osusu position is reserved or no longer available. Contact VISBUY support with your Paystack reference.');
         }
         const nextMembers = [...members, { userId: req.auth!.uid, name: req.auth!.email, avatar: '', countryCode: 'NG', allocationPosition: position, paymentStatus: 'PAID', deliveryStatus: 'AWAITING_CYCLE', joinedAt: new Date().toISOString(), paymentReference: reference }];
-        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= Number(group.maxMembers) - 3 ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
+        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= participantCapacity ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
       });
     }
     await notifyVerifiedPayment({ uid: signed.uid, email: req.auth!.email, amountNgn: signed.amountKobo / 100, reference, provider: 'paystack', paymentMode: paymentContext.paymentMode || 'unknown', paymentContext });
@@ -2188,12 +2190,13 @@ app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequ
         const members = Array.isArray(group.members) ? group.members : [];
         if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
         const position = Number(signed.paymentContext.osusuPosition);
-        if (position < 4 || position > Number(group.maxMembers)) throw new Error('Slots #1–#3 are reserved. Select a position from #4 onward.');
-        if (group.status !== 'RECRUITING' || ![8, 10].includes(Number(group.maxMembers)) || Number(group.totalPriceUSD) * nigeriaCurrency.exchangeRateToUSD < 50000 || members.length >= Number(group.maxMembers) - 3 || position < 4 || position > Number(group.maxMembers) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
-          throw new Error('This Osusu position is no longer available. Contact VISBUY support with your Flutterwave reference.');
+        const reservedSlots = Number(group.maxMembers) === 8 ? [1] : (Array.isArray(group.reservedSlots) && [2, 3].includes(group.reservedSlots.length) ? group.reservedSlots.map(Number) : [1, 2, 3]);
+        const participantCapacity = Number(group.maxMembers) - reservedSlots.length;
+        if (group.status !== 'RECRUITING' || ![8, 10].includes(Number(group.maxMembers)) || Number(group.totalPriceUSD) * nigeriaCurrency.exchangeRateToUSD < 50000 || members.length >= participantCapacity || !Number.isInteger(position) || position < 1 || position > Number(group.maxMembers) || reservedSlots.includes(position) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
+          throw new Error('This Osusu position is reserved or no longer available. Contact VISBUY support with your Flutterwave reference.');
         }
         const nextMembers = [...members, { userId: req.auth!.uid, name: req.auth!.email, avatar: '', countryCode: 'NG', allocationPosition: position, paymentStatus: 'PAID', deliveryStatus: 'AWAITING_CYCLE', joinedAt: new Date().toISOString(), paymentReference: reference }];
-        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= Number(group.maxMembers) - 3 ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
+        transaction.update(groupRef, { members: nextMembers, status: nextMembers.length >= participantCapacity ? 'ACTIVE' : 'RECRUITING', updatedAt: new Date().toISOString() });
       });
     }
     await notifyVerifiedPayment({ uid: signed.uid, email: req.auth!.email, amountNgn: signed.amountKobo / 100, reference, provider: 'flutterwave', paymentMode: signed.paymentContext?.paymentMode || 'unknown', paymentContext: signed.paymentContext || {} });
@@ -2262,12 +2265,18 @@ app.post('/api/osusu/provision', requireAuth, async (req: AuthedRequest, res: Re
         if (existingKeys.has(maxMembers + ':' + frequency)) continue;
         const label = frequency === 'biweekly' ? 'Every 2 Weeks' : frequency === 'weekly' ? 'Weekly' : 'Monthly';
         const id = 'auto-' + crypto.createHash('sha256').update(productDoc.id).digest('hex').slice(0, 24) + '-' + maxMembers + '-' + frequency;
+        const reservedCount = maxMembers === 8 ? 1 : crypto.randomInt(2, 4);
+        const positions = Array.from({ length: maxMembers }, (_, index) => index + 1);
+        for (let i = positions.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [positions[i], positions[j]] = [positions[j], positions[i]]; }
+        const reservedSlots = positions.slice(0, reservedCount).sort((a, b) => a - b);
+        const participantCapacity = maxMembers - reservedSlots.length;
+        const firstParticipantPosition = positions.find((position) => !reservedSlots.includes(position)) || 1;
         const group = {
           id, purposeType: 'product', title: productName.slice(0, 28) + ' · ' + maxMembers + ' Members · ' + label,
-          productId: productDoc.id, productName, productImage, totalPriceUSD: priceUSD, maxMembers, reservedSlots: [1, 2, 3],
-          contributionPerCycleUSD: Number((priceUSD / maxMembers).toFixed(2)), frequency,
+          productId: productDoc.id, productName, productImage, totalPriceUSD: priceUSD, maxMembers, reservedSlots,
+          contributionPerCycleUSD: Number((priceUSD / participantCapacity).toFixed(2)), frequency,
           commencementDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
-          status: 'RECRUITING', currentCycle: 4, totalCycles: maxMembers - 3, members: [],
+          status: 'RECRUITING', currentCycle: firstParticipantPosition, totalCycles: participantCapacity, members: [],
           disputeOpen: false, countryCode: 'NG', creatorUid: 'visbuy-system', createdAt: new Date().toISOString(), autoProvisioned: true,
         };
         try { await adminDb.collection('osusuGroups').doc(id).create(group); created++; }

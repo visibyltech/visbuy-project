@@ -19,9 +19,9 @@ import {
 } from 'lucide-react';
 
 const getReservedSlots = (group: OsusuGroup): number[] => {
+  if (Number(group.maxMembers) === 8) return [1];
   const configured = Array.isArray(group.reservedSlots) ? group.reservedSlots.map(Number).filter((slot) => Number.isInteger(slot) && slot >= 1 && slot <= Number(group.maxMembers)) : [];
-  if ([1, 2, 3].includes(configured.length)) return configured;
-  return Number(group.maxMembers) === 8 ? [1] : [1, 2, 3];
+  return configured.length === 2 || configured.length === 3 ? configured : [1, 2, 3];
 };
 
 export const OsusuHubView: React.FC = () => {

@@ -330,7 +330,7 @@ export const AdminDashboardView: React.FC = () => {
         if (!urls.length) {
           consecutiveEmpty++;
           const nextCategoryIndex = Number(found.nextCategoryIndex ?? categoryIndex);
-          page = nextCategoryIndex === categoryIndex ? Number(found.nextPage ?? page + 1) : 1;
+          page = Number(found.nextPage ?? page + 1);
           categoryIndex = nextCategoryIndex;
           urlOffset = 0;
           checkpoint('running');

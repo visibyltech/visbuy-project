@@ -18,6 +18,12 @@ import {
   Share2,
 } from 'lucide-react';
 
+const getReservedSlots = (group: OsusuGroup): number[] => {
+  if (Number(group.maxMembers) === 8) return [1];
+  const configured = Array.isArray(group.reservedSlots) ? group.reservedSlots.map(Number).filter((slot) => Number.isInteger(slot) && slot >= 1 && slot <= Number(group.maxMembers)) : [];
+  return configured.length === 2 || configured.length === 3 ? configured : [1, 2, 3];
+};
+
 export const OsusuHubView: React.FC = () => {
   const {
     osusuGroups,
@@ -158,7 +164,9 @@ export const OsusuHubView: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {availableGroups.map((group) => {
-              const spacesLeft = Math.max(0, group.maxMembers - 3 - group.members.length);
+              const reservedSlots = getReservedSlots(group);
+              const participantCapacity = group.maxMembers - reservedSlots.length;
+              const spacesLeft = Math.max(0, participantCapacity - group.members.length);
               return (
                 <div
                   key={group.id}
@@ -210,7 +218,7 @@ export const OsusuHubView: React.FC = () => {
                         {Array.from({ length: group.maxMembers }).map((_, idx) => {
                           const pos = idx + 1;
                           const member = group.members.find((m) => m.allocationPosition === pos);
-                          const reserved = pos <= 3;
+                          const reserved = reservedSlots.includes(pos);
                           return (
                             <div
                               key={pos}
@@ -305,7 +313,7 @@ export const OsusuHubView: React.FC = () => {
                   <p className="text-xs text-slate-500">Each member receives product delivery during their designated cycle.</p>
                 </div>
                 <span className="text-xs font-bold text-[#0047FF] font-mono">
-                  {selectedGroup.members.length} / {selectedGroup.maxMembers - 3} Participant Slots Filled
+                  {selectedGroup.members.length} / {selectedGroup.maxMembers - getReservedSlots(selectedGroup).length} Participant Slots Filled
                 </span>
               </div>
 
@@ -380,14 +388,15 @@ export const OsusuHubView: React.FC = () => {
               </div>
 
               {/* Open spots notice */}
-              {selectedGroup.members.length < selectedGroup.maxMembers && (
+              {selectedGroup.members.length < selectedGroup.maxMembers - getReservedSlots(selectedGroup).length && (
                 <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-300 flex items-center justify-between">
                   <div className="text-xs text-slate-600">
-                    <strong>{Math.max(0, selectedGroup.maxMembers - 3 - selectedGroup.members.length)} participant slot(s) remaining</strong>. Choose any open allocation position.
+                    <strong>{Math.max(0, selectedGroup.maxMembers - getReservedSlots(selectedGroup).length - selectedGroup.members.length)} participant slot(s) remaining</strong>. Choose any open allocation position.
                   </div>
                   <button
                     onClick={() => {
-                      const nextPos = Array.from({ length: selectedGroup.maxMembers - 3 }, (_, index) => index + 4).find((slot) => !selectedGroup.members.some((member) => member.allocationPosition === slot));
+                      const reservedSlots = getReservedSlots(selectedGroup);
+                      const nextPos = Array.from({ length: selectedGroup.maxMembers }, (_, index) => index + 1).find((slot) => !reservedSlots.includes(slot) && !selectedGroup.members.some((member) => member.allocationPosition === slot));
                       if (!nextPos) { window.alert('This group is full.'); return; }
                       const user = auth.currentUser;
                       if (!user) { window.alert('Please sign in or create a VISBUY account before applying to join an Osusu circle.'); setActiveView('customer-dashboard'); return; }
@@ -461,7 +470,7 @@ export const OsusuHubView: React.FC = () => {
                   <span>VISBUY Osusu Guarantee & Rules</span>
                 </div>
                 <ul className="space-y-1.5 text-[11px] leading-relaxed list-disc pl-4 text-slate-600">
-                  <li><strong>Rotating Allocation:</strong> Slots #1–#3 are reserved. The first participating member in Slot #4 receives the first product allocation, followed by Slots #5 onward.</li>
+                  <li><strong>Rotating Allocation:</strong> Reserved positions are selected when a circle is created. Eight-member circles reserve one position; ten-member circles reserve two or three positions. All remaining positions are available to verified participants.</li>
                   <li><strong>Missed Payments:</strong> 3-day grace period before automatic replacement from waitlist.</li>
                   <li><strong>Escrow Guarantee:</strong> Products are pre-reserved in VISBUY inventory before cycle 1 starts.</li>
                   <li><strong>Dispute Resolution:</strong> Visibyl Technologies acts as licensed escrow arbiter.</li>

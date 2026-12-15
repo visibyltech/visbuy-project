@@ -233,7 +233,14 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setCartHydrated(false);
       if (!user) {
-        setCart([]);
+        try {
+          const guestSaved = sessionStorage.getItem('visbuy-guest-cart-v1');
+          const guestCart = guestSaved ? JSON.parse(guestSaved) : [];
+          setCart(Array.isArray(guestCart) ? guestCart : []);
+        } catch (error) {
+          console.error('VISBUY guest cart could not be restored:', error);
+          setCart([]);
+        }
         setCartHydrated(true);
         return;
       }

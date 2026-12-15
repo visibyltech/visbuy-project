@@ -221,6 +221,21 @@ export const AdminDashboardView: React.FC = () => {
     if (liveProductList.length > 0 || (!liveCatalogLoading && !liveCatalogError)) setProductList(liveProductList);
   }, [liveProductList, liveCatalogLoading, liveCatalogError]);
 
+  // Admin-only inventory read: the public catalogue intentionally strips supplier cost
+  // metadata, so fetch full product documents after admin authentication for accurate
+  // cost, selling-price and margin reporting.
+  useEffect(() => {
+    if (adminAccess !== 'granted') return;
+    let cancelled = false;
+    getDocs(collection(db, 'products')).then((snapshot) => {
+      if (cancelled) return;
+      setProductList(snapshot.docs.map((productDoc) => ({ ...productDoc.data(), id: productDoc.id } as Product)));
+    }).catch((error) => {
+      console.error('VISBUY admin inventory cost data could not be loaded:', error);
+    });
+    return () => { cancelled = true; };
+  }, [adminAccess]);
+
   // Provision one 8-position and one 10-position public Osusu circle for every eligible live product.
   // Deterministic IDs make this safe to rerun without creating duplicate circles.
   useEffect(() => {

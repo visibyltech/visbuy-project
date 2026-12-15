@@ -110,6 +110,10 @@ export const CustomerDashboardView: React.FC = () => {
         const credential = await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword);
         await setDoc(doc(db, 'users', credential.user.uid), { uid: credential.user.uid, email: credential.user.email || authEmail.trim(), displayName: credential.user.displayName || '', createdAt: credential.user.metadata.creationTime || new Date().toISOString(), updatedAt: new Date().toISOString() }, { merge: true });
       }
+      if (sessionStorage.getItem('visbuy-checkout-return') === '1') {
+        sessionStorage.removeItem('visbuy-checkout-return');
+        setActiveView('checkout');
+      }
     } catch (error) { setAuthError(error instanceof Error ? error.message : 'Authentication failed.'); }
     finally { setAuthBusy(false); }
   };

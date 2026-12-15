@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { auth } from '../firebase';
@@ -31,6 +32,9 @@ export const CheckoutView: React.FC = () => {
     createBnplPlan,
     setActiveView,
   } = useVisbuy();
+
+  const [authResolved, setAuthResolved] = useState(Boolean(auth.currentUser));
+  useEffect(() => onAuthStateChanged(auth, () => setAuthResolved(true)), []);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<PaymentMode>(cart[0]?.selectedPaymentMode || 'payNow');
@@ -240,6 +244,19 @@ export const CheckoutView: React.FC = () => {
       { cartItems: cart.map((item) => ({ productId: item.product.id, quantity: item.quantity })), countryCode: currentCountry.code, deliveryMethod, paymentMode: selectedPaymentMode, saveContributionNgn: selectedPaymentMode === 'saveToBuy' ? Math.round(firstContributionUSD * nigeriaExchangeRate) : undefined, saveFrequency, stateOrRegion: stateRegion, gateway: checkoutMethod === 'flutterwave' ? 'flutterwave' : 'paystack' }
     );
   };
+
+  if (!authResolved) return <div className="max-w-xl mx-auto p-10 text-center text-slate-500">Checking your VISBUY account…</div>;
+  if (!auth.currentUser) return (
+    <div className="max-w-md mx-auto px-4 py-14">
+      <div className="bg-white border border-slate-200 rounded-3xl p-7 sm:p-9 shadow-sm text-center space-y-4">
+        <div className="mx-auto w-14 h-14 rounded-2xl bg-blue-50 text-[#0047FF] flex items-center justify-center"><Lock className="w-7 h-7" /></div>
+        <h1 className="text-2xl font-bold text-slate-900">Sign in to continue</h1>
+        <p className="text-sm leading-6 text-slate-600">Create a VISBUY account or sign in before checkout. Your orders, Pay Small Small contributions and Osusu activity will then be linked to your account so you can track them anytime.</p>
+        <button onClick={() => { sessionStorage.setItem('visbuy-guest-cart-v1', JSON.stringify(cart)); sessionStorage.setItem('visbuy-checkout-return', '1'); setActiveView('customer-dashboard'); }} className="w-full rounded-xl bg-[#0047FF] text-white py-3 font-semibold">Sign in / Create account</button>
+        <button onClick={() => setActiveView('cart')} className="w-full rounded-xl border border-slate-200 py-3 text-sm font-semibold text-slate-700">Back to cart</button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 md:py-10 space-y-8">

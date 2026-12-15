@@ -240,7 +240,16 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         const saved = localStorage.getItem('visbuy-cart-v1:' + user.uid);
         const parsed = saved ? JSON.parse(saved) : [];
-        setCart(Array.isArray(parsed) ? parsed : []);
+        const guestSaved = sessionStorage.getItem('visbuy-guest-cart-v1');
+        const guestCart = guestSaved ? JSON.parse(guestSaved) : [];
+        const merged = new Map<string, CartItem>();
+        for (const item of [...(Array.isArray(parsed) ? parsed : []), ...(Array.isArray(guestCart) ? guestCart : [])]) {
+          if (item?.product?.id) merged.set(item.product.id, { ...item, quantity: (merged.get(item.product.id)?.quantity || 0) + Number(item.quantity || 0) });
+        }
+        const restoredCart = Array.from(merged.values());
+        setCart(restoredCart);
+        localStorage.setItem('visbuy-cart-v1:' + user.uid, JSON.stringify(restoredCart));
+        sessionStorage.removeItem('visbuy-guest-cart-v1');
       } catch (error) {
         console.error('VISBUY saved cart could not be restored:', error);
         setCart([]);
@@ -253,9 +262,10 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     const user = auth.currentUser;
-    if (!cartHydrated || !user) return;
+    if (!cartHydrated) return;
     try {
-      localStorage.setItem('visbuy-cart-v1:' + user.uid, JSON.stringify(cart));
+      if (user) localStorage.setItem('visbuy-cart-v1:' + user.uid, JSON.stringify(cart));
+      else sessionStorage.setItem('visbuy-guest-cart-v1', JSON.stringify(cart));
     } catch (error) {
       console.error('VISBUY cart could not be saved locally:', error);
     }

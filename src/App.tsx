@@ -27,12 +27,29 @@ import { AppUpdatePrompt } from './components/AppUpdatePrompt';
 import { AffiliateDashboardView } from './components/AffiliateDashboardView';
 import { PaymentSuccessToast } from './components/PaymentSuccessToast';
 
+class MainContentErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(error: Error) { console.error('VISBUY page rendering failed:', error); }
+  render() {
+    if (this.state.hasError) return (
+      <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
+        <h1 className="text-2xl font-bold text-slate-900">This page could not be loaded</h1>
+        <p className="text-sm text-slate-600">Your cart and account have not been intentionally cleared. Please return to the store and try again.</p>
+        <button type="button" onClick={() => { this.setState({ hasError: false }); window.location.assign('/'); }} className="rounded-xl bg-[#0047FF] px-6 py-3 font-semibold text-white">Return to VISBUY</button>
+      </div>
+    );
+    return this.props.children;
+  }
+}
+
 const MainContent: React.FC = () => {
   const { activeView } = useVisbuy();
 
   return (
     <main className="min-h-screen flex flex-col justify-between pb-20 md:pb-0">
       <div className="flex-1">
+        <MainContentErrorBoundary>
         {activeView === 'marketplace' && <MarketplaceView />}
         {activeView === 'categories' && <CategoriesView />}
         {activeView === 'product-detail' && <ProductDetailView />}
@@ -47,6 +64,7 @@ const MainContent: React.FC = () => {
         {activeView === 'affiliate-dashboard' && <AffiliateDashboardView />}
         {activeView === 'support' && <SupportView />}
         {activeView === 'notifications' && <NotificationsView />}
+        </MainContentErrorBoundary>
       </div>
       {activeView !== 'categories' && <Footer />}
     </main>

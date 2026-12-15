@@ -289,7 +289,7 @@ export const ProductDetailView: React.FC = () => {
                   <button
                     onClick={() => {
                       addToCart(selectedProduct, 'payNow');
-                      setActiveView('cart');
+                      setActiveView('checkout');
                     }}
                     className="flex-1 py-3 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md cursor-pointer"
                   >
@@ -338,7 +338,7 @@ export const ProductDetailView: React.FC = () => {
                   if (!Number.isFinite(amount) || amount < 1000) { window.alert('Your contribution must be at least ₦1,000.'); return; }
                   if (amount > maxAmount) { window.alert('Your contribution cannot exceed the product balance.'); return; }
                   addToCart(selectedProduct, 'saveToBuy', { saveContributionNgn: amount, saveFrequency });
-                  setActiveView('cart');
+                  setActiveView('checkout');
                 }} className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-emerald-700">Continue with Pay Small Small</button>
               </div>
             )}

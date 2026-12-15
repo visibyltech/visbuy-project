@@ -360,7 +360,7 @@ export const AdminDashboardView: React.FC = () => {
               if (result.existing) return { kind: 'existing' as const };
               if (!result.product) throw new Error(result.error || 'Product import returned no product.');
               const product = result.product as Product;
-              await setDoc(doc(db, 'products', product.id), { ...product, specifications: {}, published: true }, { merge: false });
+              await setDoc(doc(db, 'products', product.id), { ...product, specifications: product.specifications || {}, published: true }, { merge: false });
               setProductList(previous => [product, ...previous.filter(item => item.id !== product.id)]);
               return { kind: 'imported' as const };
             } catch (error) {

@@ -773,7 +773,7 @@ export const AdminDashboardView: React.FC = () => {
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl bg-blue-50 p-3"><div className="text-lg font-extrabold text-blue-800 tabular-nums">{jumiaImportProgress.imported}</div><div className="text-[11px] text-slate-600">Imported</div></div>
               <div className="rounded-xl bg-slate-50 p-3"><div className="text-lg font-extrabold text-slate-800 tabular-nums">{jumiaImportProgress.skipped}</div><div className="text-[11px] text-slate-600">Duplicates skipped</div></div>
-              <div className="rounded-xl bg-amber-50 p-3"><div className="text-lg font-extrabold text-amber-800 tabular-nums">{jumiaImportProgress.failed}</div><div className="text-[11px] text-slate-600">Unavailable</div></div>
+              <div className="rounded-xl bg-amber-50 p-3"><div className="text-lg font-extrabold text-amber-800 tabular-nums">{jumiaImportProgress.failed}</div><div className="text-[11px] text-slate-600">Fetch failures</div></div>
             </div>
             <button onClick={() => void importJumiaProduct()} disabled={isImportingJumia} className="w-full rounded-xl bg-[#0047FF] px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
               {isImportingJumia ? 'Importing Jumia catalogue…' : 'Resume / import up to 1,000 Jumia products'}

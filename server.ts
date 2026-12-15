@@ -1965,7 +1965,7 @@ app.post('/api/payments/paystack/verify', requireAuth, async (req: AuthedRequest
         const members = Array.isArray(group.members) ? group.members : [];
         if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
         const position = Number(paymentContext.osusuPosition);
-        const reservedSlots = Number(group.maxMembers) === 8 ? [1] : (Array.isArray(group.reservedSlots) && [2, 3].includes(group.reservedSlots.length) ? group.reservedSlots.map(Number) : [1, 2, 3]);
+        const reservedSlots = Array.isArray(group.reservedSlots) && [1, 2, 3].includes(group.reservedSlots.length) ? group.reservedSlots.map(Number) : (Number(group.maxMembers) === 8 ? [1] : [1, 2, 3]);
         const participantCapacity = Number(group.maxMembers) - reservedSlots.length;
         if (group.status !== 'RECRUITING' || ![8, 10].includes(Number(group.maxMembers)) || Number(group.totalPriceUSD) * nigeriaCurrency.exchangeRateToUSD < 50000 || members.length >= participantCapacity || !Number.isInteger(position) || position < 1 || position > Number(group.maxMembers) || reservedSlots.includes(position) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
           throw new Error('This Osusu position is reserved or no longer available. Contact VISBUY support with your Paystack reference.');
@@ -2190,7 +2190,7 @@ app.post('/api/payments/flutterwave/verify', requireAuth, async (req: AuthedRequ
         const members = Array.isArray(group.members) ? group.members : [];
         if (members.some((member: any) => member.paymentReference === reference && member.userId === req.auth!.uid)) return;
         const position = Number(signed.paymentContext.osusuPosition);
-        const reservedSlots = Number(group.maxMembers) === 8 ? [1] : (Array.isArray(group.reservedSlots) && [2, 3].includes(group.reservedSlots.length) ? group.reservedSlots.map(Number) : [1, 2, 3]);
+        const reservedSlots = Array.isArray(group.reservedSlots) && [1, 2, 3].includes(group.reservedSlots.length) ? group.reservedSlots.map(Number) : (Number(group.maxMembers) === 8 ? [1] : [1, 2, 3]);
         const participantCapacity = Number(group.maxMembers) - reservedSlots.length;
         if (group.status !== 'RECRUITING' || ![8, 10].includes(Number(group.maxMembers)) || Number(group.totalPriceUSD) * nigeriaCurrency.exchangeRateToUSD < 50000 || members.length >= participantCapacity || !Number.isInteger(position) || position < 1 || position > Number(group.maxMembers) || reservedSlots.includes(position) || members.some((member: any) => member.userId === req.auth!.uid || Number(member.allocationPosition) === position)) {
           throw new Error('This Osusu position is reserved or no longer available. Contact VISBUY support with your Flutterwave reference.');

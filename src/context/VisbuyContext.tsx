@@ -590,10 +590,11 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const snapshot = await transaction.get(groupRef);
         if (!snapshot.exists()) throw new Error('This Osusu group is no longer available.');
         const group = snapshot.data() as OsusuGroup;
-        const participantCapacity = Math.max(0, group.maxMembers - 3);
+        const reservedSlots = Number(group.maxMembers) === 8 ? [1] : (Array.isArray(group.reservedSlots) && [2, 3].includes(group.reservedSlots.length) ? group.reservedSlots : [1, 2, 3]);
+        const participantCapacity = Math.max(0, Number(group.maxMembers) - reservedSlots.length);
         if (![8, 10].includes(Number(group.maxMembers))) throw new Error('This Osusu circle has an unsupported group size.');
         if (group.status !== 'RECRUITING' || group.members.length >= participantCapacity) throw new Error('This group is already full or has stopped accepting members.');
-        if (!Number.isInteger(position) || position < 4 || position > group.maxMembers) throw new Error('Slots #1–#3 are reserved. Choose an available slot from #4 onward.');
+        if (!Number.isInteger(position) || position < 1 || position > group.maxMembers || reservedSlots.includes(position)) throw new Error('That Osusu position is reserved or invalid. Choose an available position.');
         if (group.members.some((member) => member.userId === user.uid)) throw new Error('You have already joined this group.');
         if (group.members.some((member) => member.allocationPosition === position)) throw new Error('That allocation position was just taken. Please select another open position.');
         const member: OsusuMember = {
@@ -630,7 +631,12 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!isRent && totalPriceUSD * (ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500) < 50000) throw new Error('Osusu is available only for products priced at ₦50,000 or above.');
     if (!isRent && (!productId || !productName)) throw new Error('Select a currently published product for this Osusu circle.');
     if (!Number.isFinite(totalPriceUSD) || totalPriceUSD <= 0) throw new Error('Enter a valid group target amount.');
-    const contribution = Number((totalPriceUSD / (maxMembers - 3)).toFixed(2));
+    const reservedCount = maxMembers === 8 ? 1 : (crypto.getRandomValues(new Uint32Array(1))[0] % 2) + 2;
+    const shuffledPositions = Array.from({ length: maxMembers }, (_, index) => index + 1);
+    for (let i = shuffledPositions.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [shuffledPositions[i], shuffledPositions[j]] = [shuffledPositions[j], shuffledPositions[i]]; }
+    const reservedSlots = shuffledPositions.slice(0, reservedCount).sort((a, b) => a - b);
+    const participantCapacity = maxMembers - reservedSlots.length;
+    const contribution = Number((totalPriceUSD / participantCapacity).toFixed(2));
     const newGroup: OsusuGroup = {
       id: `osusu-${crypto.randomUUID()}`,
       purposeType: isRent ? 'rent' : 'product',
@@ -641,7 +647,7 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       productImage: data.productImage || (isRent ? '/src/assets/images/rent_savings_home_1793992278571.jpg' : productImage),
       totalPriceUSD,
       maxMembers,
-      reservedSlots: [1, 2, 3],
+      reservedSlots,
       contributionPerCycleUSD: contribution,
       frequency: data.frequency || 'monthly',
       commencementDate: new Date(Date.now() + 7 * 86400000).toLocaleDateString(),

@@ -236,10 +236,19 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         try {
           const guestSaved = sessionStorage.getItem('visbuy-guest-cart-v1');
           const guestCart = guestSaved ? JSON.parse(guestSaved) : [];
-          setCart(Array.isArray(guestCart) ? guestCart : []);
+          // Preserve products added while Firebase authentication is still resolving.
+          setCart((currentCart) => {
+            const merged = new Map<string, CartItem>();
+            for (const item of [...(Array.isArray(guestCart) ? guestCart : []), ...currentCart]) {
+              if (!item?.product?.id) continue;
+              const key = item.product.id + ':' + item.selectedPaymentMode;
+              const previous = merged.get(key);
+              merged.set(key, { ...item, quantity: Number(previous?.quantity || 0) + Number(item.quantity || 0) });
+            }
+            return Array.from(merged.values());
+          });
         } catch (error) {
           console.error('VISBUY guest cart could not be restored:', error);
-          setCart([]);
         }
         setCartHydrated(true);
         return;
@@ -251,11 +260,26 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const guestCart = guestSaved ? JSON.parse(guestSaved) : [];
         const merged = new Map<string, CartItem>();
         for (const item of [...(Array.isArray(parsed) ? parsed : []), ...(Array.isArray(guestCart) ? guestCart : [])]) {
-          if (item?.product?.id) merged.set(item.product.id, { ...item, quantity: (merged.get(item.product.id)?.quantity || 0) + Number(item.quantity || 0) });
+          if (!item?.product?.id) continue;
+          const key = item.product.id + ':' + item.selectedPaymentMode;
+          const previous = merged.get(key);
+          merged.set(key, { ...item, quantity: Number(previous?.quantity || 0) + Number(item.quantity || 0) });
         }
         const restoredCart = Array.from(merged.values());
-        setCart(restoredCart);
-        localStorage.setItem('visbuy-cart-v1:' + user.uid, JSON.stringify(restoredCart));
+        // Merge against the latest in-memory cart so an item added just before
+        // the auth callback cannot be replaced by an older saved-cart snapshot.
+        setCart((currentCart) => {
+          const combined = new Map<string, CartItem>();
+          for (const item of [...restoredCart, ...currentCart]) {
+            if (!item?.product?.id) continue;
+            const key = item.product.id + ':' + item.selectedPaymentMode;
+            const previous = combined.get(key);
+            combined.set(key, { ...item, quantity: Number(previous?.quantity || 0) + Number(item.quantity || 0) });
+          }
+          const safeCart = Array.from(combined.values());
+          localStorage.setItem('visbuy-cart-v1:' + user.uid, JSON.stringify(safeCart));
+          return safeCart;
+        });
         sessionStorage.removeItem('visbuy-guest-cart-v1');
       } catch (error) {
         console.error('VISBUY saved cart could not be restored:', error);

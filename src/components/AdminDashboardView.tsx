@@ -538,7 +538,7 @@ export const AdminDashboardView: React.FC = () => {
       </div>
 
       {/* Financial and inventory KPIs */}
-      <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
         {[
           { label: 'Total sales revenue', value: formatPrice(totalGMV_USD), note: 'Revenue from confirmed paid orders only.', color: 'text-emerald-700' },
           { label: 'Pay Small Small collected', value: formatPrice(totalPaySmallSmallUSD), note: 'Sum of successful, verified Pay Small Small payments. Savings-plan documents currently total ' + formatPrice(totalPlanDepositsUSD) + '; any difference needs reconciliation.', color: 'text-blue-700', action: 'saveToBuy' as const },
@@ -549,10 +549,12 @@ export const AdminDashboardView: React.FC = () => {
           { label: 'Products in inventory', value: productList.length.toLocaleString('en-NG'), note: 'Published catalogue products.', color: 'text-slate-900', action: 'products' as const },
         ].map((metric) => (
           <details key={metric.label} className="group rounded-xl border border-slate-200 bg-white shadow-sm">
-            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-              <span className="min-w-0 flex-1 text-xs font-semibold text-slate-600">{metric.label}</span>
-              <strong className={`shrink-0 text-base sm:text-lg font-extrabold font-mono ${metric.color}`}>{metric.value}</strong>
-              <span className="text-slate-400 transition-transform group-open:rotate-180">⌄</span>
+            <summary className="flex min-h-[92px] cursor-pointer list-none flex-col items-start justify-between gap-2 px-3 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="text-[11px] leading-4 font-semibold text-slate-600">{metric.label}</span>
+              <div className="flex w-full items-center justify-between gap-1">
+                <strong className={`min-w-0 break-words text-sm sm:text-base font-extrabold font-mono ${metric.color}`}>{metric.value}</strong>
+                <span className="shrink-0 text-slate-400 transition-transform group-open:rotate-180">⌄</span>
+              </div>
             </summary>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3">
               <p className="min-w-0 flex-1 text-[11px] leading-4 text-slate-500">{metric.note}</p>

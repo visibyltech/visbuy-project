@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isSuperAdmin() {
+      return signedIn()
+        && request.auth.token.email in ['visibyl.biz@gmail.com', 'talk2visibyl@gmail.com'];
+    }
+    function isAdmin() {
+      return isSuperAdmin()
+        || (signedIn() && exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid)));
+    }
+    match /adminUsers/{uid} {
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if isSuperAdmin()
+        && request.resource.data.uid == uid
+        && request.resource.data.email is string
+        && request.resource.data.role in ['super_admin', 'admin', 'finance', 'logistics'];
+      allow delete: if isSuperAdmin() && uid != request.auth.uid;
+    }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == uid;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && !('role' in request.resource.data)
+        && !('isAdmin' in request.resource.data);
+      allow delete: if isSuperAdmin();
+      // Device tokens are written only by the authenticated server endpoint using Admin SDK.
+      match /pushTokens/{tokenId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create, update, delete: if false;
+      }
+      match /saveToBuyPlans/{planId} {
+        allow read, create, update: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /bnplPlans/{planId} {
+        allow read, create, update: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /rentSavingsTargets/{targetId} {
+        allow read, create, update: if signedIn() && request.auth.uid == uid;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /notifications/{notificationId} {
+        allow read, create, update, delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /wallets/{walletId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if isSuperAdmin();
+      }
+      match /orders/{orderId} {
+        allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.ownerUid == uid
+          && (
+            (request.resource.data.paymentStatus == 'PENDING'
+              && !('paymentReference' in request.resource.data))
+            ||
+            (request.resource.data.paymentStatus in ['PAID', 'SAVINGS_ESCROW']
+              && request.resource.data.paymentReference is string
+              && request.resource.data.paymentAmountKobo is int
+              && exists(/databases/$(database)/documents/paymentVerifications/$(request.resource.data.paymentReference))
+              && get(/databases/$(database)/documents/paymentVerifications/$(request.resource.data.paymentReference)).data.uid == uid
+              && get(/databases/$(database)/documents/paymentVerifications/$(request.resource.data.paymentReference)).data.amountKobo == request.resource.data.paymentAmountKobo
+              && get(/databases/$(database)/documents/paymentVerifications/$(request.resource.data.paymentReference)).data.status == 'success')
+          );
+        allow update: if isAdmin();
+        allow delete: if isSuperAdmin();
+      }
+    }
+    match /platformSettings/{settingId} {
+      // Checkout needs to read the public delivery fee; only the verified super admin may change it.
+      allow read: if true;
+      allow create, update, delete: if isSuperAdmin();
+    }
+    match /paymentVerifications/{reference} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+    match /osusuGroups/{groupId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.status == 'RECRUITING'
+        && request.resource.data.members is list
+        && request.resource.data.members.size() == 0;
+      // Membership and payment state are changed only by the verified server-side payment flow.
+      allow update: if false;
+      allow delete: if isSuperAdmin();
+    }
+    match /osusuApplications/{applicationId} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.idCardKey is string
+        && request.resource.data.idCardKey.matches('identity/osusu/' + request.auth.uid + '/.*');
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update: if isAdmin();
+      allow delete: if isSuperAdmin();
+    }
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

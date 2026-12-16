@@ -504,8 +504,14 @@ export const AdminDashboardView: React.FC = () => {
   if (adminAccess !== 'granted') return <div className="max-w-xl mx-auto p-10 text-center space-y-3"><Shield className="w-10 h-10 mx-auto text-red-500"/><h2 className="text-xl font-bold">Administrator access required</h2><p className="text-sm text-slate-600">Sign in with an account that has been granted VISBUY administrator access.</p></div>;
 
   const totalGMV_USD = orders.reduce((sum, order) => sum + (String(order.paymentStatus).toUpperCase() === 'PAID' ? Number(order.totalUSD || 0) : 0), 0);
-  const totalPaySmallSmallUSD = adminSavePlans.reduce((sum, plan) => sum + Math.max(0, Number(plan.totalDepositedUSD || 0)), 0);
   const ngnPerUsd = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
+  // Use the verified payment ledger as the source of truth for money collected.
+  // Plan documents are a separate operational record and may lag a successful payment.
+  const saveToBuyPayments = paymentRecords.filter((payment) => String(payment.status || '').toLowerCase() === 'success' && (payment.paymentMode === 'saveToBuy' || payment.paymentContext?.paymentMode === 'saveToBuy'));
+  const totalPaySmallSmallUSD = saveToBuyPayments.reduce((sum, payment) => sum + Math.max(0, Number(payment.amountNgn ?? Number(payment.amountKobo || 0) / 100)) / ngnPerUsd, 0);
+  const totalPlanDepositsUSD = adminSavePlans.reduce((sum, plan) => sum + Math.max(0, Number(plan.totalDepositedUSD || 0)), 0);
+  const paidOrdersCount = orders.filter((order) => String(order.paymentStatus).toUpperCase() === 'PAID').length;
+  const pendingOrdersCount = orders.filter((order) => !['PAID','CANCELLED'].includes(String(order.paymentStatus).toUpperCase())).length;
   const getProductCostNgn = (product: Product) => {
     const specs = product.specifications || {};
     const direct = Number((product as any).sourcePriceNgn || (product as any).costPriceNgn || specs.OriginalPriceNGN || specs.CostPriceNGN || 0);
@@ -532,20 +538,27 @@ export const AdminDashboardView: React.FC = () => {
       </div>
 
       {/* Financial and inventory KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+      <div className="space-y-2">
         {[
-          { label: 'Total sales revenue', value: formatPrice(totalGMV_USD), note: 'Confirmed paid orders only', color: 'text-emerald-700' },
-          { label: 'Pay Small Small collected', value: formatPrice(totalPaySmallSmallUSD), note: 'Customer deposits recorded across plans', color: 'text-blue-700' },
-          { label: 'Inventory selling value', value: formatPrice(inventorySellingValueUSD), note: 'Selling price × available stock quantity', color: 'text-slate-900' },
-          { label: 'Inventory cost value', value: formatPrice(inventoryKnownCostUSD), note: costTrackedProducts + ' of ' + productList.length + ' products have a recorded unit cost; multiplied by stock', color: 'text-amber-700' },
-          { label: 'Estimated gross profit on stock', value: formatPrice(inventoryKnownGrossProfitUSD), note: 'Only products with a recorded cost price; not net profit', color: 'text-emerald-700' },
-          { label: 'Products in inventory', value: productList.length.toLocaleString('en-NG'), note: 'Published catalogue products', color: 'text-slate-900' },
+          { label: 'Total sales revenue', value: formatPrice(totalGMV_USD), note: 'Revenue from confirmed paid orders only.', color: 'text-emerald-700' },
+          { label: 'Pay Small Small collected', value: formatPrice(totalPaySmallSmallUSD), note: 'Sum of successful, verified Pay Small Small payments. Savings-plan documents currently total ' + formatPrice(totalPlanDepositsUSD) + '; any difference needs reconciliation.', color: 'text-blue-700', action: 'saveToBuy' as const },
+          { label: 'Total orders', value: orders.length.toLocaleString('en-NG'), note: paidOrdersCount + ' paid · ' + pendingOrdersCount + ' awaiting payment or processing.', color: 'text-slate-900', action: 'orders' as const },
+          { label: 'Inventory selling value', value: formatPrice(inventorySellingValueUSD), note: 'Selling price multiplied by available stock quantity.', color: 'text-slate-900' },
+          { label: 'Inventory cost value', value: formatPrice(inventoryKnownCostUSD), note: costTrackedProducts + ' of ' + productList.length + ' products have a recorded unit cost; multiplied by stock.', color: 'text-amber-700' },
+          { label: 'Estimated gross profit on stock', value: formatPrice(inventoryKnownGrossProfitUSD), note: 'Only products with a recorded cost price; this is not net profit.', color: 'text-emerald-700' },
+          { label: 'Products in inventory', value: productList.length.toLocaleString('en-NG'), note: 'Published catalogue products.', color: 'text-slate-900', action: 'products' as const },
         ].map((metric) => (
-          <div key={metric.label} className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm min-w-0">
-            <div className="text-xs font-semibold text-slate-500 mb-2">{metric.label}</div>
-            <div className={`text-xl sm:text-2xl font-extrabold font-mono break-words ${metric.color}`}>{metric.value}</div>
-            <div className="text-[11px] text-slate-500 mt-2 leading-4">{metric.note}</div>
-          </div>
+          <details key={metric.label} className="group rounded-xl border border-slate-200 bg-white shadow-sm">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0 flex-1 text-xs font-semibold text-slate-600">{metric.label}</span>
+              <strong className={`shrink-0 text-base sm:text-lg font-extrabold font-mono ${metric.color}`}>{metric.value}</strong>
+              <span className="text-slate-400 transition-transform group-open:rotate-180">⌄</span>
+            </summary>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3">
+              <p className="min-w-0 flex-1 text-[11px] leading-4 text-slate-500">{metric.note}</p>
+              {metric.action && <button onClick={() => setActiveTab(metric.action!)} className="shrink-0 rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700">View details</button>}
+            </div>
+          </details>
         ))}
       </div>
 

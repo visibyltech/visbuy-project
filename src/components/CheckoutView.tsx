@@ -90,23 +90,17 @@ export const CheckoutView: React.FC = () => {
     }
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in before using Buy Now, Pay Later.'); return; }
-    if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim()) { window.alert('Please complete your name, email address and phone number.'); return; }
     try {
       const item = cart[0];
       const orderId = 'ord-' + Date.now() + '-' + window.crypto.randomUUID().slice(0, 8);
       const token = await user.getIdToken();
-      const phoneDigits = customerPhone.replace(/\D/g, '');
-      const prefixDigits = currentCountry.phonePrefix.replace(/\D/g, '');
-      const nationalPhone = phoneDigits.startsWith(prefixDigits) ? phoneDigits.slice(prefixDigits.length) : phoneDigits.replace(/^0+/, '');
-      const phone = '+' + prefixDigits + nationalPhone;
       const response = await fetch('/api/credpal/sessions', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({
           countryCode: 'NG', currency: 'NGN', amountNgn: totalPayableNgn, orderId,
-          customer: { name: customerName.trim(), email: customerEmail.trim(), phone, stateOrRegion: stateRegion, city, streetAddress, nearestLandmark: landmark },
           items: [{ productId: item.product.id, name: item.product.name, quantity: 1, unitPriceNgn: Math.round(toLocalAmount(item.product.basePriceUSD)), imageUrl: (item.product as any).imageUrl || (item.product as any).image }],
           orderData: {
-            customer: { name: customerName.trim(), email: customerEmail.trim(), phone, countryCode: 'NG', stateOrRegion, city, streetAddress, nearestLandmark: landmark },
+            customer: { uid: user.uid, name: user.displayName || '', email: user.email || '' },
             items: cart.map(cartItem => ({ ...cartItem, selectedPaymentMode: 'bnpl' })),
             subtotalUSD: cartTotalUSD, shippingCostUSD, taxUSD, totalUSD: totalPayableUSD,
             paymentMethod: 'Buy Now, Pay Later · CredPal', paymentStatus: 'PENDING', deliveryMethod
@@ -138,12 +132,12 @@ export const CheckoutView: React.FC = () => {
   };
 
   const handleCompleteOrder = async () => {
-    if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim() || !stateRegion.trim() || !city.trim() || !streetAddress.trim()) { window.alert('Complete your name, email, phone number, state, city and street address before checkout.'); return; }
     if (selectedPaymentMode === 'bnpl') {
       if (currentCountry.code !== 'NG' || cart.length !== 1 || cart[0].quantity !== 1) { window.alert('CredPal checkout currently supports one product unit per order in Nigeria.'); return; }
       void handleCredPalCheckout();
       return;
     }
+    if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim() || !stateRegion.trim() || !city.trim() || !streetAddress.trim()) { window.alert('Complete your name, email, phone number, state, city and street address before checkout.'); return; }
     if (selectedPaymentMode === 'saveToBuy' && (cart.length !== 1 || cart[0].quantity !== 1)) { window.alert('Pay Small Small currently starts with one product unit per plan. Please check out one product at a time.'); return; }
     if (selectedPaymentMode === 'saveToBuy' && (!safeSaveContributionNgn || safeSaveContributionNgn < 1000)) { window.alert('Enter a valid Pay Small Small amount of at least ₦1,000.'); return; }
     if (selectedPaymentMode === 'osusu') {
@@ -273,7 +267,7 @@ export const CheckoutView: React.FC = () => {
         {/* Left Column: Multi-Step Forms */}
         <div className="lg:col-span-8 space-y-6">
           {/* STEP 1: DELIVERY ADDRESS */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+          {selectedPaymentMode !== 'bnpl' && <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full bg-[#0047FF] text-white flex items-center justify-center font-bold text-xs">
@@ -364,7 +358,7 @@ export const CheckoutView: React.FC = () => {
                 />
               </div>
             </div>
-          </div>
+          </div>}
 
           {/* STEP 2: DELIVERY METHOD */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">

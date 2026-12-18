@@ -100,7 +100,7 @@ export const CheckoutView: React.FC = () => {
           countryCode: 'NG', currency: 'NGN', amountNgn: totalPayableNgn, orderId,
           items: [{ productId: item.product.id, name: item.product.name, quantity: 1, unitPriceNgn: Math.round(toLocalAmount(item.product.basePriceUSD)), imageUrl: (item.product as any).imageUrl || (item.product as any).image }],
           orderData: {
-            customer: { uid: user.uid, name: user.displayName || '', email: user.email || '' },
+            customer: { uid: user.uid, name: customerName.trim(), email: customerEmail.trim(), phone: `${currentCountry.phonePrefix} ${customerPhone}`.trim(), countryCode: 'NG', stateOrRegion, city, streetAddress, nearestLandmark: landmark },
             items: cart.map(cartItem => ({ ...cartItem, selectedPaymentMode: 'bnpl' })),
             subtotalUSD: cartTotalUSD, shippingCostUSD, taxUSD, totalUSD: totalPayableUSD,
             paymentMethod: 'Buy Now, Pay Later · CredPal', paymentStatus: 'PENDING', deliveryMethod
@@ -268,7 +268,7 @@ export const CheckoutView: React.FC = () => {
         {/* Left Column: Multi-Step Forms */}
         <div className="lg:col-span-8 space-y-6">
           {/* STEP 1: DELIVERY ADDRESS */}
-          {selectedPaymentMode !== 'bnpl' && <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-full bg-[#0047FF] text-white flex items-center justify-center font-bold text-xs">
@@ -359,7 +359,7 @@ export const CheckoutView: React.FC = () => {
                 />
               </div>
             </div>
-          </div>}
+          </div>
 
           {/* STEP 2: DELIVERY METHOD */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">

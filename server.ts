@@ -214,11 +214,9 @@ function credpalVerifySignature(rawBody: Buffer, header: string, secret: string)
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const credpalTestMode = process.env.CREDPAL_MODE === 'test';
-  const apiKey = credpalTestMode ? process.env.CREDPAL_TEST_API_KEY : process.env.CREDPAL_API_KEY;
-  const baseUrl = credpalTestMode
-    ? (process.env.CREDPAL_TEST_BASE_URL || 'https://sandbox.credpal.com/api/connect')
-    : (process.env.CREDPAL_BASE_URL || 'https://api.credpal.com/api/connect');
+  // CredPal test-only integration while merchant live-payment approval is pending.
+  const apiKey = process.env.CREDPAL_TEST_API_KEY;
+  const baseUrl = process.env.CREDPAL_TEST_BASE_URL || 'https://sandbox.credpal.com/api/connect';
   if (!apiKey) return res.status(503).json({ error: 'CredPal API key is not configured on the server.' });
   if (req.body?.currency !== 'NGN' || req.body?.countryCode !== 'NG') return res.status(400).json({ error: 'CredPal checkout is currently available for Nigerian Naira orders only.' });
   const amountNgn = Number(req.body?.amountNgn);

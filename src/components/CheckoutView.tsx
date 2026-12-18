@@ -122,7 +122,9 @@ export const CheckoutView: React.FC = () => {
       await loadSdk();
       if (!(window as any).CredPal?.checkout) throw new Error('CredPal checkout SDK did not initialize.');
       (window as any).CredPal.checkout({
-        publicKey: import.meta.env.VITE_CREDPAL_PUBLIC_KEY,
+        publicKey: import.meta.env.VITE_CREDPAL_MODE === 'test'
+          ? import.meta.env.VITE_CREDPAL_TEST_PUBLIC_KEY
+          : import.meta.env.VITE_CREDPAL_PUBLIC_KEY,
         sessionId: result.sessionId, clientSecret: result.clientSecret,
         onSuccess: () => window.alert('CredPal has received your checkout. Your VISBUY order will be confirmed after secure server-side payment confirmation.'),
         onDeclined: (details: any) => window.alert(details?.reason || 'CredPal could not approve this purchase. You can choose another payment method.'),

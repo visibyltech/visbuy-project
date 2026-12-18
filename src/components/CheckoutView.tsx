@@ -84,79 +84,64 @@ export const CheckoutView: React.FC = () => {
     : 0;
   const estimatedDurationLabel = `${savePaymentCount} payment${savePaymentCount === 1 ? '' : 's'} · about ${estimatedDurationDays} days from the first payment`;
 
-  const handleCredablyApplication = async () => {
-    if (currentCountry.code !== 'NG' || currentCountry.currencyCode !== 'NGN') {
-      window.alert('Credably financing is currently available for Nigerian Naira purchases only.');
-      return;
-    }
-    if (cart.length !== 1 || cart[0].quantity !== 1) {
-      window.alert('Please apply for Credably financing for one product unit at a time.');
-      return;
+  const handleCredPalCheckout = async () => {
+    if (currentCountry.code !== 'NG' || currentCountry.currencyCode !== 'NGN' || cart.length !== 1 || cart[0].quantity !== 1) {
+      window.alert('CredPal checkout currently supports one product per order in Nigeria.'); return;
     }
     const user = auth.currentUser;
-    if (!user) {
-      window.alert('Please sign in before applying for Buy Now, Pay Later.');
-      return;
-    }
-    if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim()) {
-      window.alert('Please complete your name, email address and phone number before continuing.');
-      return;
-    }
+    if (!user) { window.alert('Please sign in before using Buy Now, Pay Later.'); return; }
+    if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim()) { window.alert('Please complete your name, email address and phone number.'); return; }
     try {
-      const token = await user.getIdToken();
       const item = cart[0];
-      const phoneDigits = customerPhone.replace(/\D/g, '');
-      const countryPrefixDigits = currentCountry.phonePrefix.replace(/\D/g, '');
-      const nationalPhone = phoneDigits.startsWith(countryPrefixDigits) ? phoneDigits.slice(countryPrefixDigits.length) : phoneDigits.replace(/^0+/, '');
-      const normalizedPhone = `+${countryPrefixDigits}${nationalPhone}`;
-      const response = await fetch('/api/credably/apply', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+      const orderId = 'ord-' + Date.now() + '-' + crypto.randomUUID().slice(0, 8);
+      const token = await user.getIdToken();
+      const phoneDigits = customerPhone.replace(/\\D/g, '');
+      const prefixDigits = currentCountry.phonePrefix.replace(/\\D/g, '');
+      const nationalPhone = phoneDigits.startsWith(prefixDigits) ? phoneDigits.slice(prefixDigits.length) : phoneDigits.replace(/^0+/, '');
+      const phone = '+' + prefixDigits + nationalPhone;
+      const response = await fetch('/api/credpal/sessions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({
-          applicationNumber: `VISBUY_${user.uid}_${Date.now()}`,
-          customerName: customerName.trim(),
-          customerEmail: customerEmail.trim(),
-          customerPhone: normalizedPhone,
-          items: [{
-            productId: item.product.id,
-            name: item.product.name,
-            quantity: 1,
-            unitPriceNgn: Math.round(toLocalAmount(item.product.basePriceUSD)),
-            brand: item.product.brand,
-            category: item.product.category,
-          }],
-        }),
+          countryCode: 'NG', currency: 'NGN', amountNgn: totalPayableNgn, orderId,
+          customer: { name: customerName.trim(), email: customerEmail.trim(), phone, stateOrRegion: stateRegion, city, streetAddress, nearestLandmark: landmark },
+          items: [{ productId: item.product.id, name: item.product.name, quantity: 1, unitPriceNgn: Math.round(toLocalAmount(item.product.basePriceUSD)), imageUrl: item.product.imageUrl || item.product.image }],
+          orderData: {
+            customer: { name: customerName.trim(), email: customerEmail.trim(), phone, countryCode: 'NG', stateOrRegion, city, streetAddress, nearestLandmark: landmark },
+            items: cart.map(cartItem => ({ ...cartItem, selectedPaymentMode: 'bnpl' })),
+            subtotalUSD: cartTotalUSD, shippingCostUSD, taxUSD, totalUSD: totalPayableUSD,
+            paymentMethod: 'Buy Now, Pay Later · CredPal', paymentStatus: 'PENDING', deliveryMethod
+          }
+        })
       });
-      const responseText = await response.text();
-      let result: any;
-      try { result = JSON.parse(responseText); } catch { throw new Error(`Credably endpoint returned HTTP ${response.status} without JSON: ${responseText.slice(0, 140).replace(/<[^>]*>/g, ' ').trim() || 'Check the API route.'}`); }
-      if (!response.ok) throw new Error(result.providerMessage || result.error || 'Credably could not process this application.');
-      if (result.checkoutUrl) {
-        window.location.assign(result.checkoutUrl);
-        return;
-      }
-      if (result.status === 'customer_invited') {
-        window.alert(result.providerMessage || 'Credably sent you an invitation. Complete your Credably profile, then return to checkout.');
-        return;
-      }
-      if (result.status === 'awaiting_credentials' && result.checkoutUrl) {
-        window.location.assign(result.checkoutUrl);
-        return;
-      }
-      window.alert(result.providerMessage || 'Credably received the request but has not returned a checkout link yet. No approval has been assumed.');
+      const responseText = await response.text(); let result: any;
+      try { result = JSON.parse(responseText); } catch { throw new Error('CredPal session endpoint returned an invalid response (' + response.status + ').'); }
+      if (!response.ok) throw new Error(result.error || 'Unable to start CredPal checkout.');
+      const loadSdk = () => new Promise<void>((resolve, reject) => {
+        if ((window as any).CredPal?.checkout) { resolve(); return; }
+        const existing = document.querySelector('script[data-credpal-sdk="true"]') as HTMLScriptElement | null;
+        if (existing) { existing.addEventListener('load', () => resolve(), { once: true }); existing.addEventListener('error', () => reject(new Error('CredPal checkout SDK could not load.')), { once: true }); return; }
+        const script = document.createElement('script'); script.src = 'https://checkout.credpal.com/checkout.js'; script.async = true; script.dataset.credpalSdk = 'true';
+        script.onload = () => resolve(); script.onerror = () => reject(new Error('CredPal checkout SDK could not load.'));
+        document.head.appendChild(script);
+      });
+      await loadSdk();
+      if (!(window as any).CredPal?.checkout) throw new Error('CredPal checkout SDK did not initialize.');
+      (window as any).CredPal.checkout({
+        sessionId: result.sessionId, clientSecret: result.clientSecret,
+        onSuccess: () => window.alert('CredPal has received your checkout. Your VISBUY order will be confirmed after secure server-side payment confirmation.'),
+        onDeclined: (details: any) => window.alert(details?.reason || 'CredPal could not approve this purchase. You can choose another payment method.'),
+        onClose: () => {}
+      });
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Unable to connect to Credably. Please try again.');
+      window.alert(error instanceof Error ? error.message : 'Unable to connect to CredPal. Please try again.');
     }
   };
 
   const handleCompleteOrder = async () => {
     if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim() || !stateRegion.trim() || !city.trim() || !streetAddress.trim()) { window.alert('Complete your name, email, phone number, state, city and street address before checkout.'); return; }
     if (selectedPaymentMode === 'bnpl') {
-      if (currentCountry.code !== 'NG' || cart.length !== 1 || cart[0].quantity !== 1) { window.alert('Credably applications are currently for one product unit per checkout in Nigeria.'); return; }
-      void handleCredablyApplication();
+      if (currentCountry.code !== 'NG' || cart.length !== 1 || cart[0].quantity !== 1) { window.alert('CredPal checkout currently supports one product unit per order in Nigeria.'); return; }
+      void handleCredPalCheckout();
       return;
     }
     if (selectedPaymentMode === 'saveToBuy' && (cart.length !== 1 || cart[0].quantity !== 1)) { window.alert('Pay Small Small currently starts with one product unit per plan. Please check out one product at a time.'); return; }
@@ -442,7 +427,7 @@ export const CheckoutView: React.FC = () => {
                 </button>;
               })}
             </div>
-            {selectedPaymentMode === 'bnpl' && <p className="rounded-xl bg-indigo-50 p-3 text-xs text-indigo-900">Credably will assess your application and show the repayment terms available to you. No down payment is collected by VISBUY for this application.</p>}
+            {selectedPaymentMode === 'bnpl' && <p className="rounded-xl bg-indigo-50 p-3 text-xs text-indigo-900">Pay with CredPal directly from VISBUY. CredPal will show the available repayment options during secure checkout.</p>}
             {selectedPaymentMode === 'saveToBuy' && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-3"><div><h4 className="text-sm font-bold text-emerald-950">Choose your contribution amount</h4><p className="text-xs text-emerald-800 mt-1">Select a suggested amount or enter what you can afford. Minimum: ₦1,000.</p></div><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{(['1000','2000','5000','10000'] as const).map((amount) => <button key={amount} type="button" onClick={() => setSaveContributionChoice(amount)} aria-pressed={saveContributionChoice === amount} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (saveContributionChoice === amount ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>₦{Number(amount).toLocaleString('en-NG')}</button>)}<button type="button" onClick={() => setSaveContributionChoice('custom')} aria-pressed={saveContributionChoice === 'custom'} className={'rounded-lg border px-3 py-2 text-sm font-semibold ' + (saveContributionChoice === 'custom' ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>Custom amount</button></div>{saveContributionChoice === 'custom' && <label className="block text-xs font-semibold text-emerald-950">Enter your amount (₦)<input type="number" min="1000" step="100" inputMode="numeric" value={customSaveContributionNgn} onChange={(event) => setCustomSaveContributionNgn(event.target.value)} placeholder="e.g. 3500" className="mt-1 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-sm text-slate-900" /></label>}<div><h4 className="text-sm font-bold text-emerald-950 mb-2">How often would you like to pay?</h4><div className="grid grid-cols-3 gap-2">{(['daily','weekly','monthly'] as const).map((frequency) => <button key={frequency} type="button" onClick={() => setSelectedSaveFrequency(frequency)} aria-pressed={selectedSaveFrequency === frequency} className={'rounded-lg border px-2 py-2.5 text-xs font-semibold capitalize ' + (selectedSaveFrequency === frequency ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-emerald-200 bg-white text-emerald-900')}>{frequency}</button>)}</div></div><div className="rounded-lg border border-emerald-200 bg-white/80 p-3 space-y-2"><h4 className="text-sm font-bold text-emerald-950">Your Pay Small Small breakdown</h4><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Total amount to pay</span><strong>₦{totalPayableNgn.toLocaleString('en-NG')}</strong></div><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Contribution each {saveFrequency === 'daily' ? 'day' : saveFrequency === 'weekly' ? 'week' : 'month'}</span><strong>₦{plannedContributionNgn.toLocaleString('en-NG')}</strong></div><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Number of payments</span><strong>{savePaymentCount || '—'}</strong></div><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Estimated time to complete</span><strong className="text-right">{savePaymentCount ? estimatedDurationLabel : 'Enter a valid amount'}</strong></div><div className="flex justify-between gap-3 text-xs text-emerald-900"><span>Final payment</span><strong>₦{finalContributionNgn.toLocaleString('en-NG')}</strong></div><p className="text-[11px] leading-relaxed text-emerald-800">Estimate based on the total including delivery and tax. Your final contribution is adjusted so you do not overpay. Monthly estimates use 30 days per month.</p></div><p className="text-xs text-emerald-900">First contribution: ₦{Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')} ({saveFrequency}).</p></div>}
             {selectedPaymentMode === 'osusu' && <p className="text-xs text-blue-800 bg-blue-50 rounded-lg p-3">Continue to Osusu to select an available group and contribution slot for your product.</p>}
           </div>
@@ -518,7 +503,7 @@ export const CheckoutView: React.FC = () => {
               className="w-full py-3.5 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />
-              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')} (${saveFrequency})` : selectedPaymentMode === 'bnpl' ? 'Continue to Credably assessment' : checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' ? (receiptUploading ? 'Uploading receipt…' : 'Submit receipt & place order') : `Pay ${formatPrice(totalPayableUSD)}`}</span>
+              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')} (${saveFrequency})` : selectedPaymentMode === 'bnpl' ? 'Continue to CredPal checkout' : checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' ? (receiptUploading ? 'Uploading receipt…' : 'Submit receipt & place order') : `Pay ${formatPrice(totalPayableUSD)}`}</span>
             </button>
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">

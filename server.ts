@@ -243,14 +243,14 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     const reference = 'VISBUY_' + req.auth!.uid.slice(0, 10) + '_' + crypto.randomUUID().replace(/-/g, '');
     const payload = {
       amount: amountKobo, currency: 'NGN', reference,
-      items: [{ name: String(item.name).slice(0, 160), quantity: 1, unit_amount: minimumProductNgn * 100, sku: productId, description: String(item.name).slice(0, 240), image_url: String(item.imageUrl || '') }],
+      items: [{ name: String(item.name).slice(0, 160), quantity: 1, unit_amount: amountKobo, sku: productId, description: String(item.name).slice(0, 240), image_url: String(item.imageUrl || '') }],
       customer: { email: String(customer.email).trim(), phone: String(customer.phone).trim() },
       redirect_url: 'https://shop.visibyltechnologies.biz/checkout?credpal=return',
       cancel_url: 'https://shop.visibyltechnologies.biz/checkout?credpal=cancelled',
       metadata: { order_id: orderId, user_id: req.auth!.uid },
       expires_in_minutes: 60, recovery_enabled: true
     };
-    const response = await fetch(new URL('/v1/checkout/sessions', parsedBase.origin), {
+    const response = await fetch(new URL(parsedBase.toString().replace(/\\/+$/, '') + '/v1/checkout/sessions'), {
       method: 'POST', headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload)
     });
     const raw = await response.text(); let data: any = {};

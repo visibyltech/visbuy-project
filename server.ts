@@ -192,6 +192,151 @@ function validateExternalHttpsUrl(rawUrl: string, allowedHosts?: string[]): URL 
 }
 
 
+// CredPal Connect BNPL: create a server-side checkout session and fulfil only from a verified webhook.
+function credpalFindString(value: any, keys: string[]): string | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  for (const key of keys) if (typeof value[key] === 'string' && value[key].trim()) return value[key].trim();
+  for (const child of Object.values(value)) { const found = credpalFindString(child, keys); if (found) return found; }
+  return undefined;
+}
+function credpalVerifySignature(rawBody: Buffer, header: string, secret: string): boolean {
+  const parts = Object.fromEntries(header.split(',').map(part => {
+    const index = part.indexOf('=');
+    return index > 0 ? [part.slice(0, index).trim(), part.slice(index + 1).trim()] : ['', ''];
+  }).filter(([key]) => Boolean(key)));
+  const timestamp = String(parts.t || '');
+  const received = String(parts.v1 || '');
+  if (!/^\\d{10}$/.test(timestamp) || !/^[a-f0-9]{128}$/i.test(received)) return false;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const expected = crypto.createHmac('sha512', secret).update(timestamp + '.' ).update(rawBody).digest('hex');
+  const a = Buffer.from(expected, 'hex'); const b = Buffer.from(received, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const apiKey = process.env.CREDPAL_API_KEY;
+  const baseUrl = process.env.CREDPAL_BASE_URL || 'https://sandbox.credpal.com/api/connect';
+  if (!apiKey) return res.status(503).json({ error: 'CredPal API key is not configured on the server.' });
+  if (req.body?.currency !== 'NGN' || req.body?.countryCode !== 'NG') return res.status(400).json({ error: 'CredPal checkout is currently available for Nigerian Naira orders only.' });
+  const amountNgn = Number(req.body?.amountNgn);
+  const amountKobo = Math.round(amountNgn * 100);
+  const orderId = String(req.body?.orderId || '');
+  const orderData = req.body?.orderData;
+  const customer = req.body?.customer || {};
+  const item = Array.isArray(req.body?.items) ? req.body.items[0] : null;
+  if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || !/^[-a-zA-Z0-9_]{6,100}$/.test(orderId)
+      || !customer.email || !customer.phone || !customer.name || !orderData || !item || req.body.items.length !== 1 || Number(item.quantity) !== 1) {
+    return res.status(400).json({ error: 'Complete customer details and one product are required for CredPal checkout.' });
+  }
+  try {
+    const parsedBase = new URL(baseUrl);
+    if (parsedBase.protocol !== 'https:' || !['sandbox.credpal.com','api.credpal.com'].includes(parsedBase.hostname)) throw new Error('CREDPAL_BASE_URL must be CredPal’s official sandbox or live API URL.');
+    const db = getVerifiedPaymentFirestore();
+    const productId = String(item.productId || '');
+    const productSnapshot = await db.collection('products').doc(productId).get();
+    const catalogProduct: any = productSnapshot.exists ? productSnapshot.data() : PRODUCTS.find((p: any) => p.id === productId);
+    const priceUsd = Number(catalogProduct?.basePriceUSD);
+    if (!catalogProduct || !Number.isFinite(priceUsd) || priceUsd <= 0 || String(item.name) !== String(catalogProduct.name)) {
+      return res.status(409).json({ error: 'The selected product could not be validated. Refresh the product and try again.' });
+    }
+    const minimumProductNgn = Math.round(priceUsd * nigeriaCurrency.exchangeRateToUSD);
+    if (amountNgn < minimumProductNgn) return res.status(409).json({ error: 'Checkout amount is below the verified product price.' });
+    const reference = 'VISBUY_' + req.auth!.uid.slice(0, 10) + '_' + crypto.randomUUID().replace(/-/g, '');
+    const payload = {
+      amount: amountKobo, currency: 'NGN', reference,
+      items: [{ name: String(item.name).slice(0, 160), quantity: 1, unit_amount: minimumProductNgn * 100, sku: productId, description: String(item.name).slice(0, 240), image_url: String(item.imageUrl || '') }],
+      customer: { email: String(customer.email).trim(), phone: String(customer.phone).trim() },
+      redirect_url: 'https://shop.visibyltechnologies.biz/checkout?credpal=return',
+      cancel_url: 'https://shop.visibyltechnologies.biz/checkout?credpal=cancelled',
+      metadata: { order_id: orderId, user_id: req.auth!.uid },
+      expires_in_minutes: 60, recovery_enabled: true
+    };
+    const response = await fetch(new URL('/v1/checkout/sessions', parsedBase.origin), {
+      method: 'POST', headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload)
+    });
+    const raw = await response.text(); let data: any = {};
+    try { data = raw ? JSON.parse(raw) : {}; } catch { data = { message: raw.slice(0, 300) }; }
+    if (!response.ok) return res.status(502).json({ error: data?.message || data?.error || 'CredPal could not create the checkout session.', providerStatus: response.status });
+    const sessionId = credpalFindString(data, ['id','session_id','sessionId']);
+    const clientSecret = credpalFindString(data, ['client_secret','clientSecret']);
+    if (!sessionId || !clientSecret) return res.status(502).json({ error: 'CredPal returned an incomplete checkout session. Check the CredPal API response format.' });
+    await db.collection('pendingPaymentIntents').doc(reference).create({
+      uid: req.auth!.uid, provider: 'credpal', reference, sessionId, amountKobo, amountNgn,
+      currency: 'NGN', orderId, orderData, customer, paymentMode: 'bnpl',
+      status: 'awaiting_payment', createdAt: new Date().toISOString()
+    });
+    return res.status(201).json({ sessionId, clientSecret, reference });
+  } catch (error) {
+    console.error('CredPal session creation failed:', error);
+    return res.status(502).json({ error: error instanceof Error ? error.message : 'CredPal checkout initialization failed.' });
+  }
+});
+
+app.post('/api/webhooks/credpal', async (req: any, res: Response) => {
+  const secret = process.env.CREDPAL_WEBHOOK_SECRET;
+  const rawBody: Buffer | undefined = req.rawBody;
+  const signature = String(req.headers['x-credpal-signature'] || '');
+  if (!secret || !rawBody || !credpalVerifySignature(rawBody, signature, secret)) {
+    return res.status(401).json({ received: false, error: 'Invalid CredPal webhook signature.' });
+  }
+  let event: any;
+  try { event = JSON.parse(rawBody.toString('utf8')); } catch { return res.status(400).json({ received: false }); }
+  const eventId = String(event?.id || req.headers['x-credpal-event-id'] || '');
+  const eventType = String(event?.type || req.headers['x-credpal-event'] || '');
+  const data = event?.data || {};
+  const reference = String(data?.reference || data?.order?.reference || '');
+  if (!eventId || !reference) return res.status(400).json({ received: false, error: 'CredPal event ID and order reference are required.' });
+  try {
+    const db = getVerifiedPaymentFirestore();
+    const eventRef = db.collection('paymentWebhookEvents').doc('credpal_' + crypto.createHash('sha256').update(eventId).digest('hex'));
+    const existingEvent = await eventRef.get();
+    if (existingEvent.exists) return res.status(200).json({ received: true, duplicate: true });
+    const intentRef = db.collection('pendingPaymentIntents').doc(reference);
+    const intentSnapshot = await intentRef.get();
+    if (!intentSnapshot.exists || intentSnapshot.data()?.provider !== 'credpal') {
+      await eventRef.create({ provider: 'credpal', eventId, eventType, reference, ignored: true, receivedAt: new Date().toISOString() });
+      return res.status(200).json({ received: true, ignored: true });
+    }
+    const intent: any = intentSnapshot.data();
+    const status = String(data?.status || '').toLowerCase();
+    const confirmed = eventType === 'order.created' && status === 'confirmed';
+    const updates: any = { lastEventType: eventType, lastEventId: eventId, providerStatus: status, updatedAt: new Date().toISOString() };
+    if (confirmed) {
+      const order = {
+        ...intent.orderData, id: intent.orderId, ownerUid: intent.uid,
+        orderNumber: 'VB-' + Math.floor(100000 + Math.random() * 900000) + '-NG',
+        date: new Date().toISOString(), paymentMethod: 'Buy Now, Pay Later · CredPal',
+        paymentStatus: 'PAID', paymentReference: reference, paymentAmountKobo: intent.amountKobo,
+        paymentProvider: 'credpal', deliveryStatus: 'ORDER_CONFIRMED',
+        trackingNumber: 'VBLOG-NG-' + Math.floor(10000000 + Math.random() * 90000000),
+        createdAt: new Date().toISOString(), credpalOrderId: String(data?.id || '')
+      };
+      const orderRef = db.collection('users').doc(intent.uid).collection('orders').doc(intent.orderId);
+      await db.runTransaction(async transaction => {
+        const [currentOrder, currentEvent] = await Promise.all([transaction.get(orderRef), transaction.get(eventRef)]);
+        if (!currentOrder.exists) transaction.set(orderRef, order);
+        else transaction.set(orderRef, { paymentStatus: 'PAID', paymentReference: reference, paymentProvider: 'credpal', updatedAt: new Date().toISOString() }, { merge: true });
+        if (!currentEvent.exists) transaction.create(eventRef, { provider: 'credpal', eventId, eventType, reference, confirmed: true, receivedAt: new Date().toISOString() });
+        transaction.set(intentRef, { ...updates, status: 'confirmed', confirmedAt: new Date().toISOString() }, { merge: true });
+        transaction.set(db.collection('paymentVerifications').doc(reference), {
+          uid: intent.uid, email: String(intent.customer?.email || ''), amountKobo: intent.amountKobo,
+          amountNgn: intent.amountNgn, currency: 'NGN', status: 'success', provider: 'credpal',
+          reference, paymentMode: 'bnpl', verifiedAt: new Date().toISOString(), source: 'webhook'
+        }, { merge: true });
+      });
+    } else {
+      await db.runTransaction(async transaction => {
+        const currentEvent = await transaction.get(eventRef);
+        if (!currentEvent.exists) transaction.create(eventRef, { provider: 'credpal', eventId, eventType, reference, providerStatus: status, receivedAt: new Date().toISOString() });
+        transaction.set(intentRef, updates, { merge: true });
+      });
+    }
+    return res.status(200).json({ received: true, confirmed });
+  } catch (error) {
+    console.error('CredPal webhook processing failed:', error);
+    return res.status(500).json({ received: false, error: 'CredPal webhook processing failed.' });
+  }
+});
+
 // Credably Merchant API integration (official v1 customer + installment flow)
 function findStringDeep(value: unknown, keys: string[]): string | undefined {
   if (!value || typeof value !== 'object') return undefined;

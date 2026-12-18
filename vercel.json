@@ -1,4 +1,14 @@
 {
+  "rewrites": [
+    {
+      "source": "/api/credpal/sessions",
+      "destination": "/api/credably/apply?__visbuy_route=credpal-session"
+    },
+    {
+      "source": "/api/webhooks/credpal",
+      "destination": "/api/credably/apply?__visbuy_route=credpal-webhook"
+    }
+  ],
   "crons": [
     {
       "path": "/api/notifications/process-reminders",

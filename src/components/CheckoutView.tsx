@@ -41,6 +41,7 @@ export const CheckoutView: React.FC = () => {
   const [checkoutMethod, setCheckoutMethod] = useState<'paystack' | 'flutterwave' | 'bankTransfer'>('paystack');
   const [bankReceipt, setBankReceipt] = useState<File | null>(null);
   const [receiptUploading, setReceiptUploading] = useState(false);
+  const [credPalLoading, setCredPalLoading] = useState(false);
   const [accountCopied, setAccountCopied] = useState(false);
   const [deliveryFeeNgn, setDeliveryFeeNgn] = useState(9000);
   const [saveContributionChoice, setSaveContributionChoice] = useState<'1000' | '2000' | '5000' | '10000' | 'custom'>('1000');
@@ -90,6 +91,7 @@ export const CheckoutView: React.FC = () => {
     }
     const user = auth.currentUser;
     if (!user) { window.alert('Please sign in before using Buy Now, Pay Later.'); return; }
+    setCredPalLoading(true);
     try {
       const item = cart[0];
       const orderId = 'ord-' + Date.now() + '-' + window.crypto.randomUUID().slice(0, 8);
@@ -132,6 +134,8 @@ export const CheckoutView: React.FC = () => {
       });
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Unable to connect to CredPal. Please try again.');
+    } finally {
+      setCredPalLoading(false);
     }
   };
 
@@ -497,11 +501,11 @@ export const CheckoutView: React.FC = () => {
             </div>
 
             <button
-              onClick={() => { void handleCompleteOrder(); }} disabled={receiptUploading}
+              onClick={() => { void handleCompleteOrder(); }} disabled={receiptUploading || credPalLoading}
               className="w-full py-3.5 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Lock className="w-4 h-4" />
-              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')} (${saveFrequency})` : selectedPaymentMode === 'bnpl' ? 'Continue to CredPal checkout' : checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' ? (receiptUploading ? 'Uploading receipt…' : 'Submit receipt & place order') : `Pay ${formatPrice(totalPayableUSD)}`}</span>
+              {credPalLoading ? <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-label="Loading" /> : <Lock className="w-4 h-4" />}
+              <span>{selectedPaymentMode === 'osusu' ? 'Continue to Osusu Groups' : selectedPaymentMode === 'saveToBuy' ? `Start Pay Small Small · ₦${Math.round(firstContributionUSD * nigeriaExchangeRate).toLocaleString('en-NG')} (${saveFrequency})` : selectedPaymentMode === 'bnpl' ? (credPalLoading ? 'Connecting to CredPal…' : 'Continue to CredPal checkout') : checkoutMethod === 'bankTransfer' && selectedPaymentMode === 'payNow' ? (receiptUploading ? 'Uploading receipt…' : 'Submit receipt & place order') : `Pay ${formatPrice(totalPayableUSD)}`}</span>
             </button>
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">

@@ -110,6 +110,7 @@ export const CheckoutView: React.FC = () => {
       const responseText = await response.text(); let result: any;
       try { result = JSON.parse(responseText); } catch { throw new Error('CredPal session endpoint returned an invalid response (' + response.status + ').'); }
       if (!response.ok) throw new Error(result.error || 'Unable to start CredPal checkout.');
+      if (result.checkoutUrl) { window.location.assign(result.checkoutUrl); return; }
       const loadSdk = () => new Promise<void>((resolve, reject) => {
         if ((window as any).CredPal?.checkout) { resolve(); return; }
         const existing = document.querySelector('script[data-credpal-sdk="true"]') as HTMLScriptElement | null;

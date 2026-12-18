@@ -251,7 +251,7 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
       metadata: { order_id: orderId, user_id: req.auth!.uid },
       expires_in_minutes: 60, recovery_enabled: true
     };
-    const response = await fetch(new URL(parsedBase.toString().replace(/\\/+$/, '') + '/v1/checkout/sessions'), {
+    const response = await fetch(new URL(parsedBase.toString().replace(/\/+$/, '') + '/v1/checkout/sessions'), {
       method: 'POST', headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload)
     });
     const raw = await response.text(); let data: any = {};

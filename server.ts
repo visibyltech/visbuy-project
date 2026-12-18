@@ -257,13 +257,18 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     if (!response.ok) return res.status(502).json({ error: data?.message || data?.error || 'CredPal could not create the checkout session.', providerStatus: response.status });
     const sessionId = credpalFindString(data, ['id','session_id','sessionId']);
     const clientSecret = credpalFindString(data, ['client_secret','clientSecret']);
-    if (!sessionId || !clientSecret) return res.status(502).json({ error: 'CredPal returned an incomplete checkout session. Check the CredPal API response format.' });
+    const checkoutUrl = credpalFindString(data, ['checkout_url','checkoutUrl','redirect_url','redirectUrl','payment_url','paymentUrl']);
+    if (!checkoutUrl && (!sessionId || !clientSecret)) return res.status(502).json({ error: 'CredPal did not return a hosted checkout URL or a complete SDK session.' });
+    if (checkoutUrl) {
+      const hostedUrl = new URL(checkoutUrl);
+      if (hostedUrl.protocol !== 'https:' || !['checkout.credpal.com','sandbox.credpal.com','api.credpal.com'].includes(hostedUrl.hostname)) return res.status(502).json({ error: 'CredPal returned an untrusted checkout URL.' });
+    }
     await db.collection('pendingPaymentIntents').doc(reference).create({
       uid: req.auth!.uid, provider: 'credpal', reference, sessionId, amountKobo, amountNgn,
       currency: 'NGN', orderId, orderData, customer, paymentMode: 'bnpl',
       status: 'awaiting_payment', createdAt: new Date().toISOString()
     });
-    return res.status(201).json({ sessionId, clientSecret, reference });
+    return res.status(201).json({ sessionId, clientSecret, checkoutUrl, reference });
   } catch (error) {
     console.error('CredPal session creation failed:', error);
     return res.status(502).json({ error: error instanceof Error ? error.message : 'CredPal checkout initialization failed.' });

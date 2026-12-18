@@ -95,8 +95,8 @@ export const CheckoutView: React.FC = () => {
       const item = cart[0];
       const orderId = 'ord-' + Date.now() + '-' + window.crypto.randomUUID().slice(0, 8);
       const token = await user.getIdToken();
-      const phoneDigits = customerPhone.replace(/\\D/g, '');
-      const prefixDigits = currentCountry.phonePrefix.replace(/\\D/g, '');
+      const phoneDigits = customerPhone.replace(/\D/g, '');
+      const prefixDigits = currentCountry.phonePrefix.replace(/\D/g, '');
       const nationalPhone = phoneDigits.startsWith(prefixDigits) ? phoneDigits.slice(prefixDigits.length) : phoneDigits.replace(/^0+/, '');
       const phone = '+' + prefixDigits + nationalPhone;
       const response = await fetch('/api/credpal/sessions', {

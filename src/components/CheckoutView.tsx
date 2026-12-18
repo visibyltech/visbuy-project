@@ -93,7 +93,7 @@ export const CheckoutView: React.FC = () => {
     if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim()) { window.alert('Please complete your name, email address and phone number.'); return; }
     try {
       const item = cart[0];
-      const orderId = 'ord-' + Date.now() + '-' + crypto.randomUUID().slice(0, 8);
+      const orderId = 'ord-' + Date.now() + '-' + window.crypto.randomUUID().slice(0, 8);
       const token = await user.getIdToken();
       const phoneDigits = customerPhone.replace(/\\D/g, '');
       const prefixDigits = currentCountry.phonePrefix.replace(/\\D/g, '');

@@ -222,11 +222,10 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
   const amountKobo = Math.round(amountNgn * 100);
   const orderId = String(req.body?.orderId || '');
   const orderData = req.body?.orderData;
-  const customer = req.body?.customer || {};
   const item = Array.isArray(req.body?.items) ? req.body.items[0] : null;
   if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || !/^[-a-zA-Z0-9_]{6,100}$/.test(orderId)
-      || !customer.email || !customer.phone || !customer.name || !orderData || !item || req.body.items.length !== 1 || Number(item.quantity) !== 1) {
-    return res.status(400).json({ error: 'Complete customer details and one product are required for CredPal checkout.' });
+      || !orderData || !item || req.body.items.length !== 1 || Number(item.quantity) !== 1) {
+    return res.status(400).json({ error: 'A valid order and one product are required for CredPal checkout.' });
   }
   try {
     const parsedBase = new URL(baseUrl);
@@ -245,7 +244,6 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     const payload = {
       amount: amountKobo, currency: 'NGN', reference,
       items: [{ name: String(item.name).slice(0, 160), quantity: 1, unit_amount: amountKobo, sku: productId, description: String(item.name).slice(0, 240), image_url: String(item.imageUrl || '') }],
-      customer: { email: String(customer.email).trim(), phone: String(customer.phone).trim() },
       redirect_url: 'https://shop.visibyltechnologies.biz/checkout?credpal=return',
       cancel_url: 'https://shop.visibyltechnologies.biz/checkout?credpal=cancelled',
       metadata: { order_id: orderId, user_id: req.auth!.uid },

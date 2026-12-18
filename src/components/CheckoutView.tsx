@@ -104,7 +104,7 @@ export const CheckoutView: React.FC = () => {
         body: JSON.stringify({
           countryCode: 'NG', currency: 'NGN', amountNgn: totalPayableNgn, orderId,
           customer: { name: customerName.trim(), email: customerEmail.trim(), phone, stateOrRegion: stateRegion, city, streetAddress, nearestLandmark: landmark },
-          items: [{ productId: item.product.id, name: item.product.name, quantity: 1, unitPriceNgn: Math.round(toLocalAmount(item.product.basePriceUSD)), imageUrl: item.product.imageUrl || item.product.image }],
+          items: [{ productId: item.product.id, name: item.product.name, quantity: 1, unitPriceNgn: Math.round(toLocalAmount(item.product.basePriceUSD)), imageUrl: (item.product as any).imageUrl || (item.product as any).image }],
           orderData: {
             customer: { name: customerName.trim(), email: customerEmail.trim(), phone, countryCode: 'NG', stateOrRegion, city, streetAddress, nearestLandmark: landmark },
             items: cart.map(cartItem => ({ ...cartItem, selectedPaymentMode: 'bnpl' })),

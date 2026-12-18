@@ -265,7 +265,7 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     }
     await db.collection('pendingPaymentIntents').doc(reference).create({
       uid: req.auth!.uid, provider: 'credpal', reference, sessionId, amountKobo, amountNgn,
-      currency: 'NGN', orderId, orderData, customer, paymentMode: 'bnpl',
+      currency: 'NGN', orderId, orderData, customer: orderData.customer || {}, paymentMode: 'bnpl',
       status: 'awaiting_payment', createdAt: new Date().toISOString()
     });
     return res.status(201).json({ sessionId, clientSecret, checkoutUrl, reference });

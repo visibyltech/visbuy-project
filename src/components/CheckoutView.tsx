@@ -100,7 +100,7 @@ export const CheckoutView: React.FC = () => {
           countryCode: 'NG', currency: 'NGN', amountNgn: totalPayableNgn, orderId,
           items: [{ productId: item.product.id, name: item.product.name, quantity: 1, unitPriceNgn: Math.round(toLocalAmount(item.product.basePriceUSD)), imageUrl: (item.product as any).imageUrl || (item.product as any).image }],
           orderData: {
-            customer: { uid: user.uid, name: customerName.trim(), email: customerEmail.trim(), phone: `${currentCountry.phonePrefix} ${customerPhone}`.trim(), countryCode: 'NG', stateOrRegion, city, streetAddress, nearestLandmark: landmark },
+            customer: { uid: user.uid, name: customerName.trim(), email: customerEmail.trim(), phone: `${currentCountry.phonePrefix} ${customerPhone}`.trim(), countryCode: 'NG', stateOrRegion: stateRegion, city, streetAddress, nearestLandmark: landmark },
             items: cart.map(cartItem => ({ ...cartItem, selectedPaymentMode: 'bnpl' })),
             subtotalUSD: cartTotalUSD, shippingCostUSD, taxUSD, totalUSD: totalPayableUSD,
             paymentMethod: 'Buy Now, Pay Later · CredPal', paymentStatus: 'PENDING', deliveryMethod

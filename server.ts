@@ -206,9 +206,9 @@ function credpalVerifySignature(rawBody: Buffer, header: string, secret: string)
   }).filter(([key]) => Boolean(key)));
   const timestamp = String(parts.t || '');
   const received = String(parts.v1 || '');
-  if (!/^\d{10}$/.test(timestamp) || !/^[a-f0-9]{64}$/i.test(received)) return false;
+  if (!/^\d{10}$/.test(timestamp) || !/^[a-f0-9]{128}$/i.test(received)) return false;
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
-  const expected = crypto.createHmac('sha256', secret).update(timestamp + '.').update(rawBody).digest('hex');
+  const expected = crypto.createHmac('sha512', secret).update(timestamp + '.').update(rawBody).digest('hex');
   const a = Buffer.from(expected, 'hex');
   const b = Buffer.from(received, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -303,7 +303,10 @@ app.post('/api/webhooks/credpal', async (req: any, res: Response) => {
     }
     const intent: any = intentSnapshot.data();
     const status = String(data?.status || '').toLowerCase();
-    const confirmed = eventType === 'order.created' && status === 'confirmed';
+    // CredPal Connect emits checkout.session.completed for successful hosted checkout.
+    // Retain order.created/confirmed for compatible partner-order flows.
+    const confirmed = (eventType === 'checkout.session.completed' && (!status || status === 'completed' || status === 'confirmed' || status === 'success'))
+      || (eventType === 'order.created' && status === 'confirmed');
     const updates: any = { lastEventType: eventType, lastEventId: eventId, providerStatus: status, updatedAt: new Date().toISOString() };
     if (confirmed) {
       const order = {

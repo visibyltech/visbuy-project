@@ -216,7 +216,7 @@ function credpalVerifySignature(rawBody: Buffer, header: string, secret: string)
 app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: Response) => {
   // CredPal test-only integration while merchant live-payment approval is pending.
   const apiKey = process.env.CREDPAL_TEST_API_KEY;
-  const baseUrl = process.env.CREDPAL_TEST_BASE_URL || 'https://sandbox.credpal.com/api/connect';
+  const baseUrl = process.env.CREDPAL_TEST_BASE_URL || 'https://sandbox.credpal.com';
   if (!apiKey) return res.status(503).json({ error: 'CredPal API key is not configured on the server.' });
   if (req.body?.currency !== 'NGN' || req.body?.countryCode !== 'NG') return res.status(400).json({ error: 'CredPal checkout is currently available for Nigerian Naira orders only.' });
   const amountNgn = Number(req.body?.amountNgn);
@@ -250,8 +250,10 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
       metadata: { order_id: orderId, user_id: req.auth!.uid },
       expires_in_minutes: 60, recovery_enabled: true
     };
-    const response = await fetch(new URL(parsedBase.toString().replace(/\/+$/, '') + '/v1/checkout/sessions'), {
-      method: 'POST', headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload)
+    const credpalBase = parsedBase.toString().replace(/\/+$/, '').replace(/\/api\/connect$/i, '');
+    const checkoutEndpoint = new URL(credpalBase + '/api/connect/v1/checkout/sessions');
+    const response = await fetch(checkoutEndpoint, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + apiKey.trim(), 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload)
     });
     const raw = await response.text(); let data: any = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch { data = { message: raw.slice(0, 300) }; }

@@ -25,6 +25,7 @@ export const ProductDetailView: React.FC = () => {
 
   // Always run hooks before conditional returns to prevent React hook-order crashes when a product loads.
   const [activeImage, setActiveImage] = useState(0);
+  const [cartAdded, setCartAdded] = useState(false);
 
   if (!selectedProduct) {
     return (
@@ -187,12 +188,13 @@ export const ProductDetailView: React.FC = () => {
               disabled={selectedProduct.stockCount <= 0}
               onClick={() => {
                 addToCart(selectedProduct, 'payNow');
-                setActiveView('cart');
+                setCartAdded(true);
               }}
               className="w-full py-3.5 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition-all shadow-md"
             >
-              Add to Cart
+              {cartAdded ? 'Added to Cart ✓' : 'Add to Cart'}
             </button>
+            {cartAdded && <div role="status" aria-live="polite" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">This item is in your cart. You can continue shopping or open your cart from the shopping bag icon.</div>}
           </div>
 
           {/* Description */}

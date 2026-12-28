@@ -23,6 +23,9 @@ export const ProductDetailView: React.FC = () => {
     addToCart,
   } = useVisbuy();
 
+  // Always run hooks before conditional returns to prevent React hook-order crashes when a product loads.
+  const [activeImage, setActiveImage] = useState(0);
+
   if (!selectedProduct) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-16 text-center">

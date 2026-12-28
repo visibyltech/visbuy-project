@@ -1,18 +1,3 @@
-import React, { useState } from 'react';
-import { useVisbuy } from '../context/VisbuyContext';
-import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
-import {
-  ArrowLeft,
-  Star,
-  ShieldCheck,
-  Truck,
-  RotateCcw,
-  CheckCircle2,
-  ChevronRight,
-  Info,
-  Share2,
-} from 'lucide-react';
-
 export const ProductDetailView: React.FC = () => {
   const {
     selectedProduct,
@@ -23,6 +8,10 @@ export const ProductDetailView: React.FC = () => {
     addToCart,
   } = useVisbuy();
 
+  // Keep this hook before conditional returns to preserve React hook order.
+  const [activeImage, setActiveImage] = useState(0);
+
+  if (!selectedProduct) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-16 text-center">
         <p className="text-slate-600">Product not found.</p>
@@ -237,6 +226,3 @@ export const ProductDetailView: React.FC = () => {
     </div>
   );
 };
-  // Hook must run before the conditional product-not-found return.
-  const [activeImage, setActiveImage] = useState(0);
-

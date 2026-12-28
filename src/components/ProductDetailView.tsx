@@ -7,12 +7,7 @@ import {
   ShieldCheck,
   Truck,
   RotateCcw,
-  Clock,
-  PiggyBank,
-  Users2,
-  Zap,
   CheckCircle2,
-  Lock,
   ChevronRight,
   Info,
   Share2,
@@ -26,8 +21,6 @@ export const ProductDetailView: React.FC = () => {
     toLocalAmount,
     currentCountry,
     addToCart,
-    osusuGroups,
-    openPaymentModal,
   } = useVisbuy();
 
   if (!selectedProduct) {
@@ -45,9 +38,6 @@ export const ProductDetailView: React.FC = () => {
   }
 
   const [activeImage, setActiveImage] = useState(0);
-  const [selectedPaymentTab, setSelectedPaymentTab] = useState<'payNow' | 'bnpl' | 'saveToBuy' | 'osusu'>('payNow');
-  const [saveFrequency, setSaveFrequency] = useState<'daily' | 'weekly' | 'monthly'>('daily');
-  const [saveAmountNgn, setSaveAmountNgn] = useState('1000');
   const shareProduct = async () => {
     const productCode = selectedProduct.id.replace(/^jumia-/i, '');
     const shareUrl = new URL('/?product=' + encodeURIComponent(productCode), 'https://shop.visibyltechnologies.biz');
@@ -68,14 +58,6 @@ export const ProductDetailView: React.FC = () => {
     }
   };
 
-
-  // Osusu states
-  const nigeriaExchangeRate = ALL_54_AFRICAN_COUNTRIES.find((country) => country.code === 'NG')?.exchangeRateToUSD || 1500;
-  const isOsusuEligible = selectedProduct.basePriceUSD * nigeriaExchangeRate >= 50000;
-  const productOsusuGroups = osusuGroups.filter((g) => g.productId === selectedProduct.id && [8, 10].includes(Number(g.maxMembers)) && g.status === 'RECRUITING' && (Array.isArray(g.members) ? g.members.length : 0) < Number(g.maxMembers) - 3);
-  // Product Osusu options use the same shared Firestore listings as the Osusu hub.
-  const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
-  const [selectedSlotGroupId, setSelectedSlotGroupId] = useState<string | null>(null);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 md:py-8 space-y-8">
@@ -195,252 +177,19 @@ export const ProductDetailView: React.FC = () => {
             <button type="button" onClick={shareProduct} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-[#0757ee] hover:bg-blue-50"><Share2 className="w-4 h-4"/> Share Product</button>
           </div>
 
-          {/* 4 PAYMENT TABS MODULE */}
-          <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Select Your Payment Option
-              </h2>
-              <span className="text-[11px] text-[#0047FF] font-semibold flex items-center gap-1">
-                <Lock className="w-3 h-3" />
-                Escrow Protected
-              </span>
-            </div>
-
-            {/* Tabs Selector Buttons */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-slate-200/70 rounded-xl">
-              <button
-                type="button"
-                onClick={() => setSelectedPaymentTab('payNow')}
-                className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
-                  selectedPaymentTab === 'payNow'
-                    ? 'bg-white text-[#0047FF] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span>Pay Now</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={currentCountry.code !== 'NG' || selectedProduct.stockCount <= 0}
-                onClick={() => setSelectedPaymentTab('bnpl')}
-                className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
-                  selectedPaymentTab === 'bnpl'
-                    ? 'bg-white text-indigo-700 shadow-xs'
-                    : currentCountry.code === 'NG' && selectedProduct.stockCount > 0
-                    ? 'text-slate-600 hover:text-slate-900'
-                    : 'text-slate-400 opacity-50 cursor-not-allowed'
-                }`}
-              >
-                <Clock className="w-3.5 h-3.5 text-indigo-600" />
-                <span>BNPL</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={!selectedProduct.paymentOptions.saveToBuy}
-                onClick={() => setSelectedPaymentTab('saveToBuy')}
-                className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
-                  selectedPaymentTab === 'saveToBuy'
-                    ? 'bg-white text-emerald-800 shadow-xs'
-                    : selectedProduct.paymentOptions.saveToBuy
-                    ? 'text-slate-600 hover:text-slate-900'
-                    : 'text-slate-400 opacity-50 cursor-not-allowed'
-                }`}
-              >
-                <PiggyBank className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Pay Small Small</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={!isOsusuEligible}
-                onClick={() => setSelectedPaymentTab('osusu')}
-                className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all ${
-                  selectedPaymentTab === 'osusu'
-                    ? 'bg-white text-blue-900 shadow-xs'
-                    : isOsusuEligible
-                    ? 'text-slate-600 hover:text-slate-900'
-                    : 'text-slate-400 opacity-50 cursor-not-allowed'
-                }`}
-              >
-                <Users2 className="w-3.5 h-3.5 text-[#0047FF]" />
-                <span>Osusu</span>
-              </button>
-            </div>
-
-            {/* TAB CONTENT 1: PAY NOW */}
-            {selectedPaymentTab === 'payNow' && (
-              <div className="space-y-4 pt-1">
-                <div className="p-3 bg-white rounded-xl border border-slate-200 text-xs text-slate-600 space-y-1">
-                  <div className="flex justify-between font-medium">
-                    <span>Immediate Settlement:</span>
-                    <strong className="text-slate-900 font-mono">{formatPrice(selectedProduct.basePriceUSD)}</strong>
-                  </div>
-                  <div className="flex justify-between text-slate-500">
-                    <span>Delivery:</span>
-                    <span>VISBUY will confirm arrangements with you</span>
-                  </div>
-                </div>
-
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addToCart(selectedProduct, 'payNow');
-                      setActiveView('checkout');
-                    }}
-                    className="flex-1 py-3 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition-all shadow-md cursor-pointer"
-                  >
-                    Pay Now ({formatPrice(selectedProduct.basePriceUSD)})
-                  </button>
-                  <button
-                    onClick={() => addToCart(selectedProduct, 'payNow')}
-                    className="py-3 px-4 bg-slate-200 hover:bg-slate-300 active:scale-[0.99] text-slate-800 font-semibold rounded-xl text-sm transition-all cursor-pointer"
-                  >
-                    Add to Cart
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* TAB CONTENT 2: BNPL */}
-            {selectedPaymentTab === 'bnpl' && (
-              <div className="space-y-4 pt-1">
-                <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-xs text-indigo-950">
-                  <div className="font-bold">Buy Now, Pay Later with Credably</div>
-                  <p className="mt-1">Continue to checkout to submit your application. Credably checks eligibility and presents any available repayment terms. VISBUY does not collect a down payment for this application.</p>
-                </div>
-                <button type="button" onClick={() => { addToCart(selectedProduct, 'bnpl'); setActiveView('checkout'); }} className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-indigo-700">Continue with Credably</button>
-              </div>
-            )}
-
-            {/* TAB CONTENT 3: PAY SMALL SMALL */}
-            {selectedPaymentTab === 'saveToBuy' && (
-              <div className="space-y-4 pt-1">
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-xs text-emerald-950 space-y-3">
-                  <div className="font-bold">Choose your Pay Small Small plan</div>
-                  <label className="block font-semibold">Contribution frequency
-                    <select value={saveFrequency} onChange={(event) => setSaveFrequency(event.target.value as 'daily' | 'weekly' | 'monthly')} className="mt-1 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm text-slate-800">
-                      <option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
-                    </select>
-                  </label>
-                  <label className="block font-semibold">Contribution amount (NGN)
-                    <input type="number" inputMode="numeric" min="1000" step="100" value={saveAmountNgn} onChange={(event) => setSaveAmountNgn(event.target.value)} className="mt-1 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm text-slate-800" />
-                  </label>
-                  <p className="text-[11px]">Minimum: ₦1,000 per {saveFrequency === 'daily' ? 'day' : saveFrequency === 'weekly' ? 'week' : 'month'}.</p>
-                  <p>Delivery arrangements are confirmed after the product is fully paid.</p>
-                </div>
-                <button onClick={() => {
-                  const amount = Number(saveAmountNgn);
-                  const maxAmount = Math.round(selectedProduct.basePriceUSD * currentCountry.exchangeRateToUSD);
-                  if (!Number.isFinite(amount) || amount < 1000) { window.alert('Your contribution must be at least ₦1,000.'); return; }
-                  if (amount > maxAmount) { window.alert('Your contribution cannot exceed the product balance.'); return; }
-                  addToCart(selectedProduct, 'saveToBuy', { saveContributionNgn: amount, saveFrequency });
-                  setActiveView('checkout');
-                }} className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md hover:bg-emerald-700">Continue with Pay Small Small</button>
-              </div>
-            )}
-
-            {/* TAB CONTENT 4: BUY WITH OSUSU */}
-            {selectedPaymentTab === 'osusu' && (
-              <div className="space-y-4 pt-1">
-                <div className="text-xs text-slate-600 leading-relaxed">
-                  Join a verified circle of buyers. Members take turns receiving the product brand-new each cycle!
-                </div>
-
-                {!isOsusuEligible ? (
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">Osusu is available only on eligible products priced at ₦50,000 or above.</div>
-                ) : productOsusuGroups.length > 0 ? (
-                  <div className="space-y-2">
-                    <div className="text-xs font-bold text-slate-800">Available Circles:</div>
-                    {productOsusuGroups.map((group) => {
-                      const spacesLeft = Math.max(0, group.maxMembers - 3 - group.members.length);
-                      return (
-                        <div key={group.id} className="p-3 bg-white rounded-xl border border-slate-200 space-y-2">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-slate-900">{group.maxMembers} Members · {group.frequency === 'biweekly' ? 'Every 2 Weeks' : group.frequency === 'weekly' ? 'Weekly' : 'Monthly'}</span>
-                            <span className="text-blue-700 font-bold font-mono">
-                              {formatPrice(group.contributionPerCycleUSD)}/cycle
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between text-[11px] text-slate-500">
-                            <span>Status: {group.status}</span>
-                            <span className="font-semibold text-emerald-700">{spacesLeft} space(s) available</span>
-                          </div>
-
-                          {/* Member Positions Selection */}
-                          <div className="pt-2 border-t border-slate-100">
-                            <div className="text-[11px] text-slate-600 mb-1.5 font-medium">Select Allocation Slot:</div>
-                            <div className="flex items-center gap-2">
-                              {Array.from({ length: group.maxMembers }).map((_, idx) => {
-                                const pos = idx + 1;
-                                const isReserved = pos <= 3;
-                                const isTaken = isReserved || group.members.some((m) => m.allocationPosition === pos);
-                                const isSelected = selectedSlotGroupId === group.id && selectedSlot === pos;
-                                return (
-                                  <button
-                                    key={pos}
-                                    disabled={isTaken}
-                                    onClick={() => { setSelectedSlot(pos); setSelectedSlotGroupId(group.id); }}
-                                    className={`flex-1 py-1.5 rounded-lg text-xs font-semibold font-mono transition-all ${
-                                      isReserved
-                                        ? 'bg-amber-50 text-amber-700 border border-amber-200 cursor-not-allowed'
-                                        : isTaken
-                                        ? 'bg-slate-100 text-slate-400 cursor-not-allowed line-through'
-                                        : isSelected
-                                        ? 'bg-[#0047FF] text-white shadow-xs'
-                                        : 'bg-blue-50 text-[#0047FF] hover:bg-blue-100'
-                                    }`}
-                                  >
-                                    {isReserved ? `#${pos} Reserved` : `#${pos}`}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          <button
-                            disabled={!selectedSlot || selectedSlotGroupId !== group.id}
-                            onClick={() => {
-                              if (selectedSlot && selectedSlotGroupId === group.id) {
-                                openPaymentModal(
-                                  `Osusu Initial Contribution: ${group.title}`,
-                                  group.contributionPerCycleUSD,
-                                  `Osusu Round 1 Contribution (Slot #${selectedSlot})`,
-                                  () => {
-                                    // The verified payment endpoint has already added this member in Firestore.
-                                    setActiveView('osusu-hub');
-                                  },
-                                  { paymentMode: 'osusu', countryCode: currentCountry.code, osusuGroupId: group.id, osusuPosition: selectedSlot, gateway: 'paystack' }
-                                );
-                              }
-                            }}
-                            className="w-full mt-2 py-2.5 px-3 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] text-white rounded-xl text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
-                          >
-                            {selectedSlot
-                              ? `Confirm Slot #${selectedSlot} & Pay ${formatPrice(group.contributionPerCycleUSD)}`
-                              : 'Select an Available Slot Above'}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="p-4 bg-white rounded-xl border border-dashed border-slate-300 text-center space-y-2">
-                    <p className="text-xs text-slate-600">The eligible 8- and 10-position circles for this product are being prepared. Please check again shortly.</p>
-                    <button
-                      onClick={() => setActiveView('osusu-hub')}
-                      className="px-4 py-2 bg-[#0047FF] text-white text-xs font-semibold rounded-xl hover:bg-[#0036cc] transition-colors"
-                    >
-                      Browse & Join Available Groups
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+          {/* Payment methods are selected during checkout, not on the product page. */}
+          <div className="pt-1">
+            <button
+              type="button"
+              disabled={selectedProduct.stockCount <= 0}
+              onClick={() => {
+                addToCart(selectedProduct, 'payNow');
+                setActiveView('cart');
+              }}
+              className="w-full py-3.5 px-4 bg-[#0047FF] hover:bg-[#0036cc] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl text-sm transition-all shadow-md"
+            >
+              Add to Cart
+            </button>
           </div>
 
           {/* Description */}

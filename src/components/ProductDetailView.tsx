@@ -23,7 +23,6 @@ export const ProductDetailView: React.FC = () => {
     addToCart,
   } = useVisbuy();
 
-  // Keep hooks unconditional: product data can arrive after the detail view mounts (e.g. deep links).\n  const [activeImage, setActiveImage] = useState(0);\n\n  // Hooks must run unconditionally before any early return.\n  const [activeImage, setActiveImage] = useState(0);\n\n  if (!selectedProduct) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-16 text-center">
         <p className="text-slate-600">Product not found.</p>
@@ -37,7 +36,6 @@ export const ProductDetailView: React.FC = () => {
     );
   }
 
-  const [activeImage, setActiveImage] = useState(0);
   const shareProduct = async () => {
     const productCode = selectedProduct.id.replace(/^jumia-/i, '');
     const shareUrl = new URL('/?product=' + encodeURIComponent(productCode), 'https://shop.visibyltechnologies.biz');
@@ -239,3 +237,6 @@ export const ProductDetailView: React.FC = () => {
     </div>
   );
 };
+  // Hook must run before the conditional product-not-found return.
+  const [activeImage, setActiveImage] = useState(0);
+

@@ -1,3 +1,18 @@
+import React, { useState } from 'react';
+import { useVisbuy } from '../context/VisbuyContext';
+import { ALL_54_AFRICAN_COUNTRIES } from '../data/africanCountries';
+import {
+  ArrowLeft,
+  Star,
+  ShieldCheck,
+  Truck,
+  RotateCcw,
+  CheckCircle2,
+  ChevronRight,
+  Info,
+  Share2,
+} from 'lucide-react';
+
 export const ProductDetailView: React.FC = () => {
   const {
     selectedProduct,

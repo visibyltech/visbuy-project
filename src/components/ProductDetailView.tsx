@@ -40,7 +40,12 @@ export const ProductDetailView: React.FC = () => {
     );
   }
 
-  // Live supplier/catalog records may omit or corrupt image arrays; never crash PDP rendering.\n  const productImages = Array.isArray(selectedProduct.images) && selectedProduct.images.length > 0\n    ? selectedProduct.images.filter((image): image is string => typeof image === 'string' && image.trim().length > 0)\n    : ['/placeholder-product.png'];\n\n  const shareProduct = async () => {
+  // Live supplier/catalog records may omit or corrupt image arrays; never crash PDP rendering.
+  const productImages = Array.isArray(selectedProduct.images) && selectedProduct.images.length > 0
+    ? selectedProduct.images.filter((image): image is string => typeof image === 'string' && image.trim().length > 0)
+    : ['/placeholder-product.png'];
+
+  const shareProduct = async () => {
     const productCode = selectedProduct.id.replace(/^jumia-/i, '');
     const shareUrl = new URL('/?product=' + encodeURIComponent(productCode), 'https://shop.visibyltechnologies.biz');
     const affiliateCode = localStorage.getItem('visbuy-affiliate-code');

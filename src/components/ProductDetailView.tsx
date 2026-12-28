@@ -23,7 +23,7 @@ export const ProductDetailView: React.FC = () => {
     addToCart,
   } = useVisbuy();
 
-  if (!selectedProduct) {
+  // Keep hooks unconditional: product data can arrive after the detail view mounts (e.g. deep links).\n  const [activeImage, setActiveImage] = useState(0);\n\n  if (!selectedProduct) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-16 text-center">
         <p className="text-slate-600">Product not found.</p>

@@ -26,6 +26,11 @@ export const ProductDetailView: React.FC = () => {
   // Always run hooks before conditional returns to prevent React hook-order crashes when a product loads.
   const [activeImage, setActiveImage] = useState(0);
   const [cartAdded, setCartAdded] = useState(false);
+  const [imageViewerOpen, setImageViewerOpen] = useState(false);
+  const productImages = (selectedProduct?.images || []).filter((image) => typeof image === 'string' && image.trim());
+  const safeActiveImage = productImages.length ? Math.min(activeImage, productImages.length - 1) : 0;
+  const showPreviousImage = () => setActiveImage((current) => (current - 1 + productImages.length) % productImages.length);
+  const showNextImage = () => setActiveImage((current) => (current + 1) % productImages.length);
 
   if (!selectedProduct) {
     return (
@@ -87,11 +92,11 @@ export const ProductDetailView: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
         {/* Left Column: Image Gallery */}
         <div className="lg:col-span-6 space-y-4">
-          <div className="relative aspect-4/3 bg-slate-100 rounded-2xl overflow-hidden border border-slate-200">
+          <div className="relative aspect-4/3 bg-white rounded-2xl overflow-hidden border border-slate-200">
             <img
-              src={selectedProduct.images[activeImage] || selectedProduct.images[0]}
+              src={productImages[safeActiveImage] || productImages[0]}
               alt={selectedProduct.name}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain cursor-zoom-in" onClick={() => setImageViewerOpen(true)}
               referrerPolicy="no-referrer"
             />
             {selectedProduct.discountPercent && (
@@ -102,23 +107,25 @@ export const ProductDetailView: React.FC = () => {
           </div>
 
           {/* Thumbnails */}
-          {selectedProduct.images.length > 1 && (
-            <div className="flex items-center gap-3">
-              {selectedProduct.images.map((img, idx) => (
+          {productImages.length > 1 && (
+            <div className="flex items-center gap-3 overflow-x-auto pb-2 snap-x snap-mandatory">
+              {productImages.map((img, idx) => (
                 <button
                   key={idx}
                   onClick={() => setActiveImage(idx)}
-                  className={`w-20 h-20 rounded-xl overflow-hidden border-2 transition-all ${
+                  className={`w-20 h-20 shrink-0 rounded-xl overflow-hidden border-2 transition-all ${
                     activeImage === idx ? 'border-[#0047FF] ring-2 ring-[#0047FF]/20' : 'border-slate-200 opacity-70 hover:opacity-100'
                   }`}
                 >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                  <img src={img} alt={`Product image ${idx + 1}`} className="w-full h-full object-contain bg-white" />
                 </button>
               ))}
             </div>
           )}
 
-          {/* Trust Guarantees */}
+          {imageViewerOpen && productImages.length > 0 && <div role="dialog" aria-modal="true" aria-label="Product photo gallery" onClick={() => setImageViewerOpen(false)} className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center p-3 sm:p-8"><button type="button" onClick={() => setImageViewerOpen(false)} className="absolute top-4 right-4 z-10 rounded-full bg-white/20 text-white w-11 h-11 text-2xl">×</button>{productImages.length > 1 && <button type="button" onClick={(event) => { event.stopPropagation(); showPreviousImage(); }} className="absolute left-2 z-10 rounded-full bg-white/20 text-white w-11 h-11 text-2xl">‹</button>}<div className="w-full h-full max-w-6xl flex flex-col items-center justify-center gap-3" onClick={(event) => event.stopPropagation()} onTouchStart={(event) => { (event.currentTarget as HTMLDivElement).dataset.touchX = String(event.touches[0].clientX); }} onTouchEnd={(event) => { const start = Number((event.currentTarget as HTMLDivElement).dataset.touchX || 0); const delta = event.changedTouches[0].clientX - start; if (Math.abs(delta) > 45 && productImages.length > 1) delta < 0 ? showNextImage() : showPreviousImage(); }}><img src={productImages[safeActiveImage]} alt={selectedProduct.name} className="max-w-full max-h-[80vh] w-auto h-auto object-contain"/><div className="text-white text-xs">{safeActiveImage + 1} / {productImages.length} · Swipe to view photos</div>{productImages.length > 1 && <div className="flex gap-2 max-w-full overflow-x-auto">{productImages.map((image, index) => <button key={index} onClick={() => setActiveImage(index)} className={`w-14 h-14 shrink-0 rounded-lg overflow-hidden border-2 ${index === safeActiveImage ? 'border-blue-400' : 'border-white/30'}`}><img src={image} alt="" className="w-full h-full object-contain bg-white"/></button>)}</div>}</div>{productImages.length > 1 && <button type="button" onClick={(event) => { event.stopPropagation(); showNextImage(); }} className="absolute right-2 z-10 rounded-full bg-white/20 text-white w-11 h-11 text-2xl">›</button>}</div>}
+
+      {/* Trust Guarantees */}
           <div className="grid grid-cols-3 gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-center">
             <div className="space-y-1">
               <ShieldCheck className="w-5 h-5 text-[#0047FF] mx-auto" />

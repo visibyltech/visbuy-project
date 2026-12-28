@@ -23,9 +23,6 @@ export const ProductDetailView: React.FC = () => {
     addToCart,
   } = useVisbuy();
 
-  // Keep this hook before conditional returns to preserve React hook order.
-  const [activeImage, setActiveImage] = useState(0);
-
   if (!selectedProduct) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-16 text-center">
@@ -40,11 +37,7 @@ export const ProductDetailView: React.FC = () => {
     );
   }
 
-  // Live supplier/catalog records may omit or corrupt image arrays; never crash PDP rendering.
-  const productImages = Array.isArray(selectedProduct.images) && selectedProduct.images.length > 0
-    ? selectedProduct.images.filter((image): image is string => typeof image === 'string' && image.trim().length > 0)
-    : ['/placeholder-product.png'];
-
+  const [activeImage, setActiveImage] = useState(0);
   const shareProduct = async () => {
     const productCode = selectedProduct.id.replace(/^jumia-/i, '');
     const shareUrl = new URL('/?product=' + encodeURIComponent(productCode), 'https://shop.visibyltechnologies.biz');
@@ -92,7 +85,7 @@ export const ProductDetailView: React.FC = () => {
         <div className="lg:col-span-6 space-y-4">
           <div className="relative aspect-4/3 bg-slate-100 rounded-2xl overflow-hidden border border-slate-200">
             <img
-              src={productImages[activeImage] || productImages[0]}
+              src={selectedProduct.images[activeImage] || selectedProduct.images[0]}
               alt={selectedProduct.name}
               className="w-full h-full object-cover"
               referrerPolicy="no-referrer"
@@ -105,9 +98,9 @@ export const ProductDetailView: React.FC = () => {
           </div>
 
           {/* Thumbnails */}
-          {productImages.length > 1 && (
+          {selectedProduct.images.length > 1 && (
             <div className="flex items-center gap-3">
-              {productImages.map((img, idx) => (
+              {selectedProduct.images.map((img, idx) => (
                 <button
                   key={idx}
                   onClick={() => setActiveImage(idx)}

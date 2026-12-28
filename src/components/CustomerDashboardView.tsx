@@ -112,6 +112,7 @@ export const CustomerDashboardView: React.FC = () => {
       }
       if (sessionStorage.getItem('visbuy-checkout-return') === '1') {
         sessionStorage.removeItem('visbuy-checkout-return');
+        window.history.replaceState({ ...(window.history.state || {}), visbuyView: 'checkout' }, '', window.location.href);
         setActiveView('checkout');
       }
     } catch (error) { setAuthError(error instanceof Error ? error.message : 'Authentication failed.'); }

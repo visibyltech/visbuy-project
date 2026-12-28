@@ -40,7 +40,7 @@ export const ProductDetailView: React.FC = () => {
     );
   }
 
-  const shareProduct = async () => {
+  // Live supplier/catalog records may omit or corrupt image arrays; never crash PDP rendering.\n  const productImages = Array.isArray(selectedProduct.images) && selectedProduct.images.length > 0\n    ? selectedProduct.images.filter((image): image is string => typeof image === 'string' && image.trim().length > 0)\n    : ['/placeholder-product.png'];\n\n  const shareProduct = async () => {
     const productCode = selectedProduct.id.replace(/^jumia-/i, '');
     const shareUrl = new URL('/?product=' + encodeURIComponent(productCode), 'https://shop.visibyltechnologies.biz');
     const affiliateCode = localStorage.getItem('visbuy-affiliate-code');
@@ -87,7 +87,7 @@ export const ProductDetailView: React.FC = () => {
         <div className="lg:col-span-6 space-y-4">
           <div className="relative aspect-4/3 bg-slate-100 rounded-2xl overflow-hidden border border-slate-200">
             <img
-              src={selectedProduct.images[activeImage] || selectedProduct.images[0]}
+              src={productImages[activeImage] || productImages[0]}
               alt={selectedProduct.name}
               className="w-full h-full object-cover"
               referrerPolicy="no-referrer"
@@ -100,9 +100,9 @@ export const ProductDetailView: React.FC = () => {
           </div>
 
           {/* Thumbnails */}
-          {selectedProduct.images.length > 1 && (
+          {productImages.length > 1 && (
             <div className="flex items-center gap-3">
-              {selectedProduct.images.map((img, idx) => (
+              {productImages.map((img, idx) => (
                 <button
                   key={idx}
                   onClick={() => setActiveImage(idx)}

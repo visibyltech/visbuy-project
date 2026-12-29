@@ -71,12 +71,12 @@ const MainContent: React.FC = () => {
   );
 };
 
-class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(error: Error) { console.error('VISBUY application crashed:', error); }
+class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean; error?: Error }> {
+  state = { failed: false, error: undefined as Error | undefined };
+  static getDerivedStateFromError(error: Error) { return { failed: true, error }; }
+  componentDidCatch(error: Error, info: React.ErrorInfo) { console.error('VISBUY application crashed:', error, info.componentStack); }
   render() {
-    if (this.state.failed) return <div className="min-h-screen bg-slate-50 px-5 py-16 text-center"><h1 className="text-xl font-bold text-slate-900">VISBUY had a loading error</h1><p className="mx-auto mt-3 max-w-md text-slate-600">Your account and cart are still saved. Reload the store to continue.</p><button onClick={() => window.location.reload()} className="mt-6 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white">Reload VISBUY</button></div>;
+    if (this.state.failed) return <div className="min-h-screen bg-slate-50 px-5 py-16 text-center"><h1 className="text-xl font-bold text-slate-900">VISBUY loading error</h1><p className="mx-auto mt-3 max-w-md text-slate-600">The app caught a frontend error. Your cart and account data are not deliberately cleared.</p><details className="mx-auto mt-4 max-w-xl rounded-lg bg-white p-3 text-left text-xs text-red-700"><summary>Technical error details</summary><pre className="mt-2 whitespace-pre-wrap break-words">{this.state.error?.message || 'No error message captured'}</pre></details><button onClick={() => window.location.assign('/?recover=' + Date.now())} className="mt-6 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white">Reload VISBUY</button></div>;
     return this.props.children;
   }
 }

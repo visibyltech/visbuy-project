@@ -496,7 +496,11 @@ export const VisbuyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const serialized = JSON.stringify(notifications);
     if (persistedSnapshots.current.notifications === serialized) return;
     persistedSnapshots.current.notifications = serialized;
-    notifications.forEach((notification) => void setDoc(doc(db, 'users', uid, 'notifications', notification.id), notification, { merge: true }).catch((error) => console.error(error)));
+    notifications.forEach((notification) => {
+      // Firestore rejects undefined values (notably optional notification.link); omit absent fields before writing.
+      const safeNotification = Object.fromEntries(Object.entries(notification).filter(([, value]) => value !== undefined));
+      void setDoc(doc(db, 'users', uid, 'notifications', notification.id), safeNotification, { merge: true }).catch((error) => console.error('VISBUY notification save failed:', error));
+    });
   }, [notifications]);;
 
 

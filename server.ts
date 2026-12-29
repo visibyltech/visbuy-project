@@ -289,6 +289,9 @@ app.post('/api/webhooks/credpal', async (req: any, res: Response) => {
   try { event = JSON.parse(rawBody.toString('utf8')); } catch { return res.status(400).json({ received: false }); }
   const eventId = String(event?.id || req.headers['x-credpal-event-id'] || '');
   const eventType = String(event?.type || req.headers['x-credpal-event'] || '');
+  // CredPal dashboard's Send test event is a signed webhook.test notification, not a paid order.
+  // Verify its signature above, then acknowledge it without requiring an order reference or event ID.
+  if (eventType === 'webhook.test') return res.status(200).json({ received: true, test: true });
   const data = event?.data || {};
   const reference = String(data?.reference || data?.order?.reference || '');
   if (!eventId || !reference) return res.status(400).json({ received: false, error: 'CredPal event ID and order reference are required.' });

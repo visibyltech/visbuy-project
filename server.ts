@@ -236,10 +236,11 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     if (parsedBase.protocol !== 'https:' || !['sandbox.credpal.com','api.credpal.com'].includes(parsedBase.hostname)) throw new Error('CREDPAL_BASE_URL must be CredPal’s official sandbox or live API URL.');
     const db = getVerifiedPaymentFirestore();
     const productId = String(item.productId || '').trim();
-    // Validate against the same live Firestore inventory that powers the storefront,
-    // rather than the bundled static seed list (which can be stale or lack imported items).
-    const productSnapshot = productId ? await db.collection('products').doc(productId).get() : null;
-    const catalogProduct: any = productSnapshot?.exists ? productSnapshot.data() : null;
+    // Reuse the same warm/CDN-cached live catalogue as the storefront. This avoids
+    // a separate Firestore document read on every BNPL attempt while retaining
+    // server-side validation against trusted inventory data.
+    const cachedCatalog = await getCachedProductCatalog();
+    const catalogProduct: any = cachedCatalog.find((product: any) => String(product.id) === productId) || null;
     const priceUsd = Number(catalogProduct?.basePriceUSD);
     const productName = String(catalogProduct?.name || '').trim();
     if (!catalogProduct || !Number.isFinite(priceUsd) || priceUsd <= 0 || String(item.name || '').trim() !== productName) {
@@ -674,7 +675,10 @@ async function getCachedProductCatalog(): Promise<any[]> {
 
 // API: serve the shared public catalogue with bounded refreshes and stale-on-error fallback.
 app.get('/api/products', async (req: Request, res: Response) => {
-  res.setHeader('Cache-Control', 'no-store');
+  // Browser and Vercel CDN cache the public catalogue to avoid repeated full
+  // Firestore collection scans from cold serverless instances. Admin writes should
+  // invalidate this cache explicitly or allow the bounded TTL to expire.
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600');
   try {
     const products = await getCachedProductCatalog();
     let result = products;

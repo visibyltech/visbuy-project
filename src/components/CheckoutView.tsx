@@ -238,6 +238,8 @@ export const CheckoutView: React.FC = () => {
     </div>
   );
     if (!authResolved) return <div className="max-w-xl mx-auto p-10 text-center text-slate-500">Checking your VISBUY account…</div>;
+  if (!authResolved) return <div className="max-w-xl mx-auto p-10 text-center text-slate-500">Restoring VISBUY session…</div>;
+
   if (!auth.currentUser) return (
     <div className="max-w-md mx-auto px-4 py-14">
       <div className="bg-white border border-slate-200 rounded-3xl p-7 sm:p-9 shadow-sm text-center space-y-4">

@@ -111,7 +111,7 @@ export const CheckoutView: React.FC = () => {
       });
       const responseText = await response.text(); let result: any;
       try { result = JSON.parse(responseText); } catch { throw new Error('CredPal session endpoint returned an invalid response (' + response.status + ').'); }
-      if (!response.ok) throw new Error(result.error || 'Unable to start CredPal checkout.');
+      if (!response.ok) { const apiError = result?.error ?? result?.message ?? result?.diagnostic ?? result; const readableError = typeof apiError === 'string' ? apiError : apiError && typeof apiError === 'object' ? (apiError.message || apiError.error || JSON.stringify(apiError)) : String(apiError); throw new Error(readableError || 'Unable to start CredPal checkout (HTTP ' + response.status + ').'); }
       if (!result.checkoutUrl) throw new Error('CredPal did not return a hosted checkout link. Please try again or choose another payment method.');
       window.location.assign(result.checkoutUrl);
       return;

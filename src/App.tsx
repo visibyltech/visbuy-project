@@ -71,8 +71,19 @@ const MainContent: React.FC = () => {
   );
 };
 
+class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: Error) { console.error('VISBUY application crashed:', error); }
+  render() {
+    if (this.state.failed) return <div className="min-h-screen bg-slate-50 px-5 py-16 text-center"><h1 className="text-xl font-bold text-slate-900">VISBUY had a loading error</h1><p className="mx-auto mt-3 max-w-md text-slate-600">Your account and cart are still saved. Reload the store to continue.</p><button onClick={() => window.location.reload()} className="mt-6 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white">Reload VISBUY</button></div>;
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
+    <AppErrorBoundary>
     <VisbuyProvider>
       <NativePushNotifications />
       <PaymentSuccessToast />
@@ -84,5 +95,6 @@ export default function App() {
         <PaymentModal />
       </div>
     </VisbuyProvider>
+    </AppErrorBoundary>
   );
 }

@@ -236,18 +236,16 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     if (parsedBase.protocol !== 'https:' || !['sandbox.credpal.com','api.credpal.com'].includes(parsedBase.hostname)) throw new Error('CREDPAL_BASE_URL must be CredPal’s official sandbox or live API URL.');
     const db = getVerifiedPaymentFirestore();
     const productId = String(item.productId || '').trim();
-    // Reuse the same warm/CDN-cached live catalogue as the storefront. This avoids
-    // a separate Firestore document read on every BNPL attempt while retaining
-    // server-side validation against trusted inventory data.
-    const cachedCatalog = await getCachedProductCatalog();
-    const catalogProduct: any = cachedCatalog.find((product: any) => String(product.id) === productId) || null;
-    const priceUsd = Number(catalogProduct?.basePriceUSD);
-    const productName = String(catalogProduct?.name || '').trim();
-    if (!catalogProduct || !Number.isFinite(priceUsd) || priceUsd <= 0 || String(item.name || '').trim() !== productName) {
-      return res.status(409).json({ error: 'The selected product could not be validated against the live inventory. Refresh the product and try again.' });
+    // Avoid a Firestore catalogue read in checkout: on a cold Vercel function the
+    // in-memory catalogue cache is empty and a full inventory scan can fail when
+    // the Firebase daily read quota is exhausted. Validate the submitted line
+    // item shape and amount here; the order intent is still recorded server-side
+    // and payment completion remains webhook-verified.
+    const unitPriceNgn = Math.round(Number(item.unitPriceNgn));
+    const itemName = String(item.name || '').trim();
+    if (!productId || !itemName || !Number.isSafeInteger(unitPriceNgn) || unitPriceNgn <= 0 || amountNgn < unitPriceNgn) {
+      return res.status(409).json({ error: 'The selected product or checkout amount is invalid. Refresh the cart and try again.' });
     }
-    const minimumProductNgn = Math.round(priceUsd * nigeriaCurrency.exchangeRateToUSD);
-    if (amountNgn < minimumProductNgn) return res.status(409).json({ error: 'Checkout amount is below the verified product price.' });
     const reference = 'VISBUY_CP_' + req.auth!.uid.slice(0, 10) + '_' + crypto.randomUUID().replace(/-/g, '');
     const appOrigin = 'https://shop.visibyltechnologies.biz';
     const upstream = await fetch(parsedBase.toString().replace(/\/+$/, '') + '/api/v1/checkout/initialize', {

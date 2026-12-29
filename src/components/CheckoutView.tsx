@@ -112,24 +112,9 @@ export const CheckoutView: React.FC = () => {
       const responseText = await response.text(); let result: any;
       try { result = JSON.parse(responseText); } catch { throw new Error('CredPal session endpoint returned an invalid response (' + response.status + ').'); }
       if (!response.ok) throw new Error(result.error || 'Unable to start CredPal checkout.');
-      if (result.checkoutUrl) { window.location.assign(result.checkoutUrl); return; }
-      const loadSdk = () => new Promise<void>((resolve, reject) => {
-        if ((window as any).CredPal?.checkout) { resolve(); return; }
-        const existing = document.querySelector('script[data-credpal-sdk="true"]') as HTMLScriptElement | null;
-        if (existing) { existing.addEventListener('load', () => resolve(), { once: true }); existing.addEventListener('error', () => reject(new Error('CredPal checkout SDK could not load.')), { once: true }); return; }
-        const script = document.createElement('script'); script.src = 'https://checkout.credpal.com/checkout.js'; script.async = true; script.dataset.credpalSdk = 'true';
-        script.onload = () => resolve(); script.onerror = () => reject(new Error('CredPal checkout SDK could not load.'));
-        document.head.appendChild(script);
-      });
-      await loadSdk();
-      if (!(window as any).CredPal?.checkout) throw new Error('CredPal checkout SDK did not initialize.');
-      (window as any).CredPal.checkout({
-        publicKey: import.meta.env.VITE_CREDPAL_TEST_PUBLIC_KEY,
-        sessionId: result.sessionId, clientSecret: result.clientSecret,
-        onSuccess: () => window.alert('CredPal has received your checkout. Your VISBUY order will be confirmed after secure server-side payment confirmation.'),
-        onDeclined: (details: any) => window.alert(details?.reason || 'CredPal could not approve this purchase. You can choose another payment method.'),
-        onClose: () => {}
-      });
+      if (!result.checkoutUrl) throw new Error('CredPal did not return a hosted checkout link. Please try again or choose another payment method.');
+      window.location.assign(result.checkoutUrl);
+      return;
     } catch (error) {
       window.alert(error instanceof Error ? error.message : 'Unable to connect to CredPal. Please try again.');
     } finally {

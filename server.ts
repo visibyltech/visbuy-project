@@ -235,13 +235,15 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     const parsedBase = new URL(baseUrl);
     if (parsedBase.protocol !== 'https:' || !['sandbox.credpal.com','api.credpal.com'].includes(parsedBase.hostname)) throw new Error('CREDPAL_BASE_URL must be CredPal’s official sandbox or live API URL.');
     const db = getVerifiedPaymentFirestore();
-    const productId = String(item.productId || '');
-    // Use the exact checkout payload from the authenticated cart. Avoid a Firestore catalogue lookup here:
-    // the store catalogue may live in a different collection/provider and should not block hosted BNPL checkout.
-    const catalogProduct: any = PRODUCTS.find((p: any) => p.id === productId) || { id: productId, name: item.name, basePriceUSD: Number(item.priceUSD || item.unitPriceUSD || 0) };
+    const productId = String(item.productId || '').trim();
+    // Validate against the same live Firestore inventory that powers the storefront,
+    // rather than the bundled static seed list (which can be stale or lack imported items).
+    const productSnapshot = productId ? await db.collection('products').doc(productId).get() : null;
+    const catalogProduct: any = productSnapshot?.exists ? productSnapshot.data() : null;
     const priceUsd = Number(catalogProduct?.basePriceUSD);
-    if (!catalogProduct || !Number.isFinite(priceUsd) || priceUsd <= 0 || String(item.name) !== String(catalogProduct.name)) {
-      return res.status(409).json({ error: 'The selected product could not be validated. Refresh the product and try again.' });
+    const productName = String(catalogProduct?.name || '').trim();
+    if (!catalogProduct || !Number.isFinite(priceUsd) || priceUsd <= 0 || String(item.name || '').trim() !== productName) {
+      return res.status(409).json({ error: 'The selected product could not be validated against the live inventory. Refresh the product and try again.' });
     }
     const minimumProductNgn = Math.round(priceUsd * nigeriaCurrency.exchangeRateToUSD);
     if (amountNgn < minimumProductNgn) return res.status(409).json({ error: 'Checkout amount is below the verified product price.' });

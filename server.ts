@@ -218,7 +218,7 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
   // Public/API key goes in x-api-key; secret key authenticates via Bearer.
   const apiKey = process.env.CREDPAL_API_KEY?.trim();
   const secretKey = process.env.CREDPAL_SECRET_KEY?.trim();
-  const baseUrl = (process.env.CREDPAL_BASE_URL || 'https://api.credpal.com').trim().replace(/\\/+$/, '');
+  const baseUrl = (process.env.CREDPAL_BASE_URL || 'https://api.credpal.com').trim().replace(/\/+$/, '');
   if (!apiKey || !secretKey) return res.status(503).json({ error: 'CredPal credentials are not configured. Add CREDPAL_API_KEY and CREDPAL_SECRET_KEY in Vercel.' });
   if (req.body?.currency !== 'NGN' || req.body?.countryCode !== 'NG') return res.status(400).json({ error: 'CredPal checkout is currently available for Nigerian Naira orders only.' });
   const amountNgn = Math.round(Number(req.body?.amountNgn));
@@ -247,7 +247,7 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     if (amountNgn < minimumProductNgn) return res.status(409).json({ error: 'Checkout amount is below the verified product price.' });
     const reference = 'VISBUY_CP_' + req.auth!.uid.slice(0, 10) + '_' + crypto.randomUUID().replace(/-/g, '');
     const appOrigin = 'https://shop.visibyltechnologies.biz';
-    const upstream = await fetch(parsedBase.toString().replace(/\\/+$/, '') + '/api/v1/checkout/initialize', {
+    const upstream = await fetch(parsedBase.toString().replace(/\/+$/, '') + '/api/v1/checkout/initialize', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + secretKey, 'x-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({

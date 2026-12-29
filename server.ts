@@ -214,19 +214,22 @@ function credpalVerifySignature(rawBody: Buffer, header: string, secret: string)
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: Response) => {
-  // CredPal test-only integration while merchant live-payment approval is pending.
-  const apiKey = process.env.CREDPAL_TEST_API_KEY;
-  const baseUrl = process.env.CREDPAL_TEST_BASE_URL || 'https://sandbox.credpal.com';
-  if (!apiKey) return res.status(503).json({ error: 'CredPal API key is not configured on the server.' });
+  // CredPal hosted checkout initialization, adapted from the working Tomaski Gadgets integration.
+  // Public/API key goes in x-api-key; secret key authenticates via Bearer.
+  const apiKey = process.env.CREDPAL_API_KEY?.trim();
+  const secretKey = process.env.CREDPAL_SECRET_KEY?.trim();
+  const baseUrl = (process.env.CREDPAL_BASE_URL || 'https://api.credpal.com').trim().replace(/\\/+$/, '');
+  if (!apiKey || !secretKey) return res.status(503).json({ error: 'CredPal credentials are not configured. Add CREDPAL_API_KEY and CREDPAL_SECRET_KEY in Vercel.' });
   if (req.body?.currency !== 'NGN' || req.body?.countryCode !== 'NG') return res.status(400).json({ error: 'CredPal checkout is currently available for Nigerian Naira orders only.' });
-  const amountNgn = Number(req.body?.amountNgn);
-  const amountKobo = Math.round(amountNgn * 100);
+  const amountNgn = Math.round(Number(req.body?.amountNgn));
   const orderId = String(req.body?.orderId || '');
   const orderData = req.body?.orderData;
   const item = Array.isArray(req.body?.items) ? req.body.items[0] : null;
-  if (!Number.isSafeInteger(amountKobo) || amountKobo < 100 || !/^[-a-zA-Z0-9_]{6,100}$/.test(orderId)
-      || !orderData || !item || req.body.items.length !== 1 || Number(item.quantity) !== 1) {
-    return res.status(400).json({ error: 'A valid order and one product are required for CredPal checkout.' });
+  const customer = orderData?.customer || {};
+  if (!Number.isSafeInteger(amountNgn) || amountNgn < 5000 || !/^[-a-zA-Z0-9_]{6,100}$/.test(orderId)
+      || !orderData || !item || req.body.items.length !== 1 || Number(item.quantity) !== 1
+      || !String(customer.name || '').trim() || !String(customer.email || '').trim() || !String(customer.phone || '').trim()) {
+    return res.status(400).json({ error: 'CredPal requires one item, a valid order, and complete customer name, email, and phone details.' });
   }
   try {
     const parsedBase = new URL(baseUrl);
@@ -241,43 +244,39 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     }
     const minimumProductNgn = Math.round(priceUsd * nigeriaCurrency.exchangeRateToUSD);
     if (amountNgn < minimumProductNgn) return res.status(409).json({ error: 'Checkout amount is below the verified product price.' });
-    const reference = 'VISBUY_' + req.auth!.uid.slice(0, 10) + '_' + crypto.randomUUID().replace(/-/g, '');
-    const payload = {
-      amount: amountKobo, currency: 'NGN', reference,
-      items: [{ name: String(item.name).slice(0, 160), quantity: 1, unit_amount: amountKobo, sku: productId, description: String(item.name).slice(0, 240), image_url: String(item.imageUrl || '') }],
-      redirect_url: 'https://shop.visibyltechnologies.biz/checkout?credpal=return',
-      cancel_url: 'https://shop.visibyltechnologies.biz/checkout?credpal=cancelled',
-      metadata: { order_id: orderId, user_id: req.auth!.uid },
-      expires_in_minutes: 60, recovery_enabled: true
-    };
-    const credpalBase = parsedBase.toString().replace(/\/+$/, '').replace(/\/api\/connect$/i, '');
-    const checkoutEndpoint = new URL(credpalBase + '/api/connect/v1/checkout/sessions');
-    const response = await fetch(checkoutEndpoint, {
-      method: 'POST', headers: { Authorization: 'Bearer ' + apiKey.trim(), 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload)
+    const reference = 'VISBUY_CP_' + req.auth!.uid.slice(0, 10) + '_' + crypto.randomUUID().replace(/-/g, '');
+    const appOrigin = 'https://shop.visibyltechnologies.biz';
+    const upstream = await fetch(parsedBase.toString().replace(/\\/+$/, '') + '/api/v1/checkout/initialize', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + secretKey, 'x-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        reference, order_id: orderId, amount: amountNgn, currency: 'NGN',
+        product: String(item.name).slice(0, 240),
+        customer: { name: String(customer.name).trim(), email: String(customer.email).trim(), phone: String(customer.phone).trim() },
+        redirect_url: appOrigin + '/checkout?credpal=return&reference=' + encodeURIComponent(reference)
+      })
     });
-    const raw = await response.text(); let data: any = {};
+    const raw = await upstream.text(); let data: any = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch { data = { message: raw.slice(0, 300) }; }
-    if (!response.ok) return res.status(502).json({ error: data?.message || data?.error || 'CredPal could not create the checkout session.', providerStatus: response.status });
-    const sessionId = credpalFindString(data, ['id','session_id','sessionId']);
-    const clientSecret = credpalFindString(data, ['client_secret','clientSecret']);
-    const checkoutUrl = credpalFindString(data, ['checkout_url','checkoutUrl','redirect_url','redirectUrl','payment_url','paymentUrl']);
-    if (!checkoutUrl && (!sessionId || !clientSecret)) return res.status(502).json({ error: 'CredPal did not return a hosted checkout URL or a complete SDK session.' });
-    if (checkoutUrl) {
-      const hostedUrl = new URL(checkoutUrl);
-      if (hostedUrl.protocol !== 'https:' || !['checkout.credpal.com','sandbox.credpal.com','api.credpal.com'].includes(hostedUrl.hostname)) return res.status(502).json({ error: 'CredPal returned an untrusted checkout URL.' });
+    if (!upstream.ok) {
+      console.error('[credpal/initialize] provider rejected request:', upstream.status, data?.message || data?.error || raw.slice(0, 300));
+      return res.status(502).json({ error: data?.message || data?.error || 'CredPal rejected checkout initialization.', providerStatus: upstream.status });
     }
+    const checkoutUrl = data?.data?.checkout_url || data?.checkout_url || data?.data?.authorization_url || data?.authorization_url;
+    if (!checkoutUrl) return res.status(502).json({ error: 'CredPal response did not contain a hosted checkout URL.' });
+    const hostedUrl = new URL(checkoutUrl);
+    if (hostedUrl.protocol !== 'https:' || !['connect.credpal.com','checkout.credpal.com','sandbox.credpal.com','api.credpal.com'].includes(hostedUrl.hostname)) return res.status(502).json({ error: 'CredPal returned an untrusted checkout URL.' });
     await db.collection('pendingPaymentIntents').doc(reference).create({
-      uid: req.auth!.uid, provider: 'credpal', reference, sessionId, amountKobo, amountNgn,
-      currency: 'NGN', orderId, orderData, customer: orderData.customer || {}, paymentMode: 'bnpl',
+      uid: req.auth!.uid, provider: 'credpal', reference, amountKobo: amountNgn * 100, amountNgn,
+      currency: 'NGN', orderId, orderData, customer, paymentMode: 'bnpl',
       status: 'awaiting_payment', createdAt: new Date().toISOString()
     });
-    return res.status(201).json({ sessionId, clientSecret, checkoutUrl, reference });
+    return res.status(201).json({ checkoutUrl: hostedUrl.toString(), reference });
   } catch (error) {
-    console.error('CredPal session creation failed:', error);
+    console.error('CredPal checkout initialization failed:', error);
     return res.status(502).json({ error: error instanceof Error ? error.message : 'CredPal checkout initialization failed.' });
   }
 });
-
 app.post('/api/webhooks/credpal', async (req: any, res: Response) => {
   const secret = process.env.CREDPAL_WEBHOOK_SECRET;
   const rawBody: Buffer | undefined = req.rawBody;

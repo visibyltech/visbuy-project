@@ -248,7 +248,7 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     }
     const reference = 'VISBUY_CP_' + req.auth!.uid.slice(0, 10) + '_' + crypto.randomUUID().replace(/-/g, '');
     const appOrigin = 'https://shop.visibyltechnologies.biz';
-    const upstream = await fetch(parsedBase.toString().replace(/\/+$/, '') + '/api/v1/checkout/initialize', {
+    const upstream = await fetch(parsedBase.toString().replace(/\/+$/, '') + '/api/connect/v1/checkout/sessions', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + secretKey, 'x-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({

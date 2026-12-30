@@ -242,9 +242,12 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     // item shape and amount here; the order intent is still recorded server-side
     // and payment completion remains webhook-verified.
     const unitPriceNgn = Math.round(Number(item.unitPriceNgn));
+    const shippingFeeNgn = Math.max(0, Math.round(Number(item.shippingFeeNgn || 0)));
     const itemName = String(item.name || '').trim();
-    if (!productId || !itemName || !Number.isSafeInteger(unitPriceNgn) || unitPriceNgn <= 0 || amountNgn < unitPriceNgn) {
-      return res.status(409).json({ error: 'The selected product or checkout amount is invalid. Refresh the cart and try again.' });
+    const expectedTotalNgn = unitPriceNgn + shippingFeeNgn;
+    if (!productId || !itemName || !Number.isSafeInteger(unitPriceNgn) || unitPriceNgn <= 0
+      || !Number.isSafeInteger(shippingFeeNgn) || amountNgn !== expectedTotalNgn) {
+      return res.status(409).json({ error: 'CredPal order total must exactly equal the product price plus delivery fee. Refresh checkout and try again.' });
     }
     const reference = 'VISBUY_CP_' + req.auth!.uid.slice(0, 10) + '_' + crypto.randomUUID().replace(/-/g, '');
     const appOrigin = 'https://shop.visibyltechnologies.biz';
@@ -263,11 +266,18 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
       body: JSON.stringify({
         amount: amountNgn * 100,
         reference,
-        items: [{
-          name: itemName.slice(0, 240),
-          quantity: 1,
-          unit_amount: unitPriceNgn * 100
-        }],
+        items: [
+          {
+            name: itemName.slice(0, 240),
+            quantity: 1,
+            unit_amount: unitPriceNgn * 100
+          },
+          ...(shippingFeeNgn > 0 ? [{
+            name: 'VISBUY Delivery',
+            quantity: 1,
+            unit_amount: shippingFeeNgn * 100
+          }] : [])
+        ],
         redirect_url: appOrigin + '/checkout?credpal=return&reference=' + encodeURIComponent(reference)
       })
     });

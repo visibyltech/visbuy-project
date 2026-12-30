@@ -248,13 +248,26 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
     }
     const reference = 'VISBUY_CP_' + req.auth!.uid.slice(0, 10) + '_' + crypto.randomUUID().replace(/-/g, '');
     const appOrigin = 'https://shop.visibyltechnologies.biz';
-    const upstream = await fetch(parsedBase.toString().replace(/\/+$/, '') + '/api/connect/v1/checkout/sessions', {
+    const basePath = parsedBase.pathname.replace(/\/+$/, '');
+    const endpointPath = basePath.endsWith('/api/connect')
+      ? basePath + '/v1/checkout/sessions'
+      : basePath + '/api/connect/v1/checkout/sessions';
+    const upstream = await fetch(parsedBase.origin + endpointPath, {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + secretKey, 'x-api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        'x-api-key': secretKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Idempotency-Key': reference
+      },
       body: JSON.stringify({
-        reference, order_id: orderId, amount: amountNgn, currency: 'NGN',
-        product: String(item.name).slice(0, 240),
-        customer: { name: String(customer.name).trim(), email: String(customer.email).trim(), phone: String(customer.phone).trim() },
+        amount: amountNgn * 100,
+        reference,
+        items: [{
+          name: itemName.slice(0, 240),
+          quantity: 1,
+          unit_amount: unitPriceNgn * 100
+        }],
         redirect_url: appOrigin + '/checkout?credpal=return&reference=' + encodeURIComponent(reference)
       })
     });
@@ -264,7 +277,7 @@ app.post('/api/credpal/sessions', requireAuth, async (req: AuthedRequest, res: R
       console.error('[credpal/initialize] provider rejected request:', upstream.status, data?.message || data?.error || raw.slice(0, 300));
       return res.status(502).json({ error: data?.message || data?.error || 'CredPal rejected checkout initialization.', providerStatus: upstream.status });
     }
-    const checkoutUrl = data?.data?.checkout_url || data?.checkout_url || data?.data?.authorization_url || data?.authorization_url;
+    const checkoutUrl = data?.data?.url || data?.url || data?.data?.checkout_url || data?.checkout_url || data?.data?.authorization_url || data?.authorization_url;
     if (!checkoutUrl) return res.status(502).json({ error: 'CredPal response did not contain a hosted checkout URL.' });
     const hostedUrl = new URL(checkoutUrl);
     if (hostedUrl.protocol !== 'https:' || !['connect.credpal.com','checkout.credpal.com','sandbox.credpal.com','api.credpal.com'].includes(hostedUrl.hostname)) return res.status(502).json({ error: 'CredPal returned an untrusted checkout URL.' });
